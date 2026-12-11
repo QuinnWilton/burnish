@@ -103,7 +103,14 @@ argument has to be in the code: `find/2` follows a parent only when it
 is a smaller non-negative integer, a check that holds of every
 union-find `union/3` builds, so it costs nothing and makes a corrupted
 map end a chain rather than loop. Lean still cannot see the guard (see
-`lynx-limitations.md`), so termination is a theorem, not a `termination_by`.
+`lynx-limitations.md`), so termination is a theorem, not a `termination_by`. With
+the checker in place, though, an engine bug costs a missed
+simplification and never a wrong one, so laws about the engine buy
+completeness, not soundness; Lynx's effort belongs on the trusted path
+(rules, analyses, checker, lowering). The rest of the engine is also
+hard to bring to Lynx as written: `Enum` on an arbitrary enumerable does
+not translate, and a closure argument lifts a function to the `apply`
+level (see `lynx-limitations.md`).
 
 **What should the engine leave out?** Binders, colored contexts and
 relational e-matching: a formatter's rules rewrite one expression in
@@ -126,46 +133,87 @@ the precedent for a formatter plugin that rewrites, and its
 documentation lists the semantic changes it accepts; burnish's
 position is that it accepts none.
 
-## Questions open
-
-**How does the engine produce the steps?** Each union in the e-graph
-records why: a rule at a matched node, or congruence. From that proof
-forest, egg's explanations produce a path of rewrites between any two
-terms of a class, which is what `check/2` replays. This is the largest
-part of the engine not yet built.
+**How does the engine produce the steps?** From a proof forest: every
+union records its reason (a rule, or congruence), and `explain/3` walks
+the path between two members, turning a rule edge into a step (forwards
+or backwards) and a congruence edge into the explanations of its
+children, one path deeper. A backward step names the left side it
+restores, as going from `0` back to `x * 0` loses `x`; the checker
+verifies the rule rewrites that left side to exactly the subterm in
+place, and its law still holds for any steps.
 
 **Can a class's analysis justify a step the checker decides on a
-term?** Not directly, and this is the sharpest open question. An
-e-class analysis is semantic: a class is integer-valued if any member
-is, since its members evaluate alike. The checker decides `integer?/1`
-on the concrete subterm at the step it replays, which may be a member
-whose syntax shows nothing (`y + 0` where only `if c, do: 1, else: 2`
-is integer by syntax). Three ways out:
+term?** Yes, through witnesses. A class is integer-valued if any member
+is, but the checker decides `integer?/1` on the concrete subterm in
+front of it. So each class keeps, per side condition, a member whose
+own syntax shows it, built from its children's witnesses; a rule is
+instantiated with witnesses, and the explanation carries the original
+subterm to the witness through congruence before the rule applies. Over
+2,000 random expressions the engine simplified 884 and the checker
+refused none.
 
-- The explanation rewrites the subterm to the member that shows the
-  condition, applies the rule, and rewrites back. The steps stay a flat
-  path, but the path can grow with each condition it justifies.
-- Certificates carry side-condition proofs: "`x` is integer because
-  `x ≡ x′` by these steps and `integer?(x′)`". The checker's language
-  and its proof grow, but a condition is justified once.
-- The analysis is restricted to what is invariant under the rules in
-  use, so that every member of a class agrees with its syntax. This is
-  the simplest to check, and the weakest.
+**What does running it over real code show?** Run over the corpus
+(5,082 files of real Elixir projects), the first version rewrote five
+files, and every rewrite was in a place where code is data:
+`Ash.Expr.expr(1 + 1)` (a macro that reads its argument's AST) became
+`Ash.Expr.expr(2)`, and `assert x == 4 + 45` (whose failure message
+quotes the expression) became `assert x == 49`. The proofs are about
+evaluation, but whether an argument is evaluated is decided by
+lowering, outside them, and without compiling any call may be a macro.
+The formatter now descends only into arguments known to be evaluated
+(`Kernel`'s functions, the forms that run their blocks, Erlang modules
+and standard modules that define no macros), and it rewrites nothing in
+the corpus. A file it does not rewrite comes out byte-identical to
+`mix format`'s output: every file of roux, argus and burnish does.
 
-**What is lowered, and what stays opaque?** The core covers integer
-arithmetic, booleans and `if`. Real code needs calls (opaque, never
-total unless an analysis says so), pattern matching, pipes, and
-guards. Each new form needs `eval/2` clauses, `replace/3` and `at/2`
-clauses, and an arm in every induction; the proofs grow with the forms,
-not with the rules.
+**Which rules are worth proving?** Not the arithmetic identities: `x + 0`
+and `x * 1` occur five times in the corpus's library code, and constant
+folding hides intent (`60 + 60 + 345` says where `465` came from). The
+patterns that do occur compare with booleans (`== true` 209 times,
+`== false` 233, `!!x` 52) or test emptiness (`length(x) == 0`, 45). Each
+rewrite is sound only for a value of the right type: `x == true → x`
+needs `x` boolean, and `length(x) == 0 → x == []` needs `x` a list, as
+`length/1` raises where `==` does not. Most of them compare a variable
+or a field that may be `nil`, where `== true` is a deliberate strictness
+check; only nine compare a `?` predicate's result. The rules worth
+proving next need result-type facts about calls, which is where Lynx
+can prove a library function's result type (that `Map.has_key?/2`
+returns a boolean for a map, say) and the formatter can use it.
 
-**Does saturation terminate within a budget a formatter can afford?**
-Equality saturation is unbounded in general; a formatter must stop in
-milliseconds per file. The budget (iterations, nodes, time) needs
-measuring on real code, and whatever it stops at is still sound, as the
-checker decides.
+**Is a formatter's output stable?** Checking that burnish's output is
+stable under a second run found that Elixir's own formatter is not, on
+one shape of call: since 1.19, a call without parentheses whose first
+argument is a multi-line call with two or more keywords, followed by
+two or more keywords of its own, takes two passes to settle. Elixir
+1.18 settles it in one.
+
+## Questions open
+
+**How are calls modelled?** The core covers integer arithmetic,
+booleans and `if`; a subtree holding a call is not lowered at all. The
+rules real code would use need a call as an opaque leaf that may raise
+or have effects, with what is known of its result (boolean, list) as an
+analysis fact proved per function. Each new form needs `eval/2` clauses,
+`replace/3` and `at/2` clauses, and an arm in every induction: the
+proofs grow with the forms, not with the rules.
+
+**Can lowering itself be proved?** Lowering and raising are trusted:
+the checker proves the core term, and the printed code means what the
+core term does only if `Core.eval/2` mirrors Elixir on the forms
+lowered. Lynx cannot state that directly (it does not model
+`Code.eval_quoted/2`), but each form's correspondence is a law over the
+compiled operator (`eval({:op, :add, a, b})` against `a + b`), and
+`lower(raise_ast(t)) == {:ok, t}` is a property test now and could be a
+law.
+
+**Does saturation stay within a formatter's budget?** Over the corpus
+the rewriting took under a second for all 5,082 files, but those had
+little to rewrite. Commutativity and richer rules grow the e-graph
+quickly; the budget (rounds, nodes) needs measuring on code that gives
+the rules work.
 
 **Does extraction keep the code readable?** Cost by AST size is the
-default; a formatter also wants stability (no rewrite unless it is a
-clear simplification), so the cost should prefer the original when two
-are close.
+default, and a rewrite is kept only when it is strictly smaller. Among
+equally small terms extraction may pick a reordering (`b + a` for
+`a + b`) the author did not write; the cost should prefer the
+original's shape when two are close.
