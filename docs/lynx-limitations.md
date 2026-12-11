@@ -169,3 +169,41 @@ no `termination_by`/`decreasing_by` suffix can use it.
 - A law whose proof passes deletes its `tmp/` translation, so reading
   the Lean a function became means making a law fail first, as with a
   `sorry`. A flag to keep it would help.
+
+## `Enum` on an arbitrary enumerable does not translate
+
+A law that reaches `Enum.reduce/3` (here, through
+`Burnish.EGraph.explain/3`) fails before Lean starts: "cyclic module call
+to Enum.reduce/3 (… -> Enum -> Enumerable -> Enumerable.File.Stream ->
+Enum)". Protocol dispatch brings in every `Enumerable` implementation,
+and `File.Stream`'s calls back into `Enum`.
+
+- Hit in: `test/laws/e_graph_test.exs`.
+- Instead: code a law reaches recurses over lists itself, or calls
+  `:lists`; the e-graph's search is untrusted, so only the parts worth a
+  law are written that way.
+- Would help: dispatching on the argument's type where it is known (a
+  list, a map), or translating protocol implementations only as a law
+  reaches them.
+
+## A law's name is also a function name
+
+`law add_term(term)` defines `add_term/1` in the test module, so a
+helper of the same name, written for the law to call, is silently
+shadowed: the compiler warns that the law's clause "cannot match", and
+Lynx then translates the wrong function.
+
+- Would help: law functions under a name no helper can take, or an
+  error when a law's name is already defined.
+
+## A closure argument lifts a function to the `apply` level
+
+`Burnish.EGraph.term/2` maps over a node's children with
+`map_children(node, &term(g, &1))`. The closure is always the same local
+function, but passing it makes `term/2` (and every law that reaches it)
+take Lynx's dispatcher and a depth bound, so its law is stated as "for
+some bound, at every depth past it", and proofs go through
+`Lynx.apply`.
+
+- Would help: specialising a higher-order local function to the closure
+  it is always given, as the compiler might inline it.
