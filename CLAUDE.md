@@ -20,6 +20,11 @@ engine is proved correct as far as Lynx allows. Research stage.
 - `Burnish.Simplify` — saturates with the checker's rules, instantiated
   with witnesses, extracts the smallest term and has `Burnish.Check`
   replay its explanation; a refused explanation keeps the original.
+- `Burnish.Lower` — Elixir AST to the core and back. Lowers only whole
+  subtrees of modelled forms (a call may raise); `raise_like/2` reuses
+  the original AST wherever the rewrite left it alone.
+- `Burnish.Formatter` — the `mix format` plugin. Descends only into
+  arguments known to be evaluated: a macro's arguments are data.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising.

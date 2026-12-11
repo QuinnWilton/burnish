@@ -10,8 +10,11 @@ defmodule Burnish.Simplify do
 
   alias Burnish.{Check, Core, EGraph}
 
-  @typedoc "Options: rounds of rule application, and the node budget."
-  @type option() :: {:iterations, pos_integer()} | {:nodes, pos_integer()}
+  @typedoc "Options: rounds of rule application, the node budget, and the rules to use."
+  @type option() ::
+          {:iterations, pos_integer()} | {:nodes, pos_integer()} | {:rules, [Check.rule()]}
+
+  @rules [:add_zero, :mul_zero, :add_comm, :if_same, :fold_add]
 
   @typedoc "What a simplification gives, and how the checker got there."
   @type result() :: %{term: Core.t(), steps: [Check.step()], checked?: boolean()}
@@ -20,7 +23,9 @@ defmodule Burnish.Simplify do
   @spec simplify(Core.t(), [option()]) :: result()
   def simplify(term, opts \\ []) do
     {g, root} = EGraph.add(EGraph.new(), term)
-    g = saturate(g, Keyword.get(opts, :iterations, 6), Keyword.get(opts, :nodes, 2_000))
+    rules = Keyword.get(opts, :rules, @rules)
+    budget = Keyword.get(opts, :nodes, 2_000)
+    g = saturate(g, Keyword.get(opts, :iterations, 6), budget, rules)
     best = extract(g, EGraph.find(g, root))
 
     if EGraph.size(best) < EGraph.size(term) do
@@ -38,9 +43,9 @@ defmodule Burnish.Simplify do
     end
   end
 
-  defp saturate(g, 0, _budget), do: g
+  defp saturate(g, 0, _budget, _rules), do: g
 
-  defp saturate(g, rounds, budget) do
+  defp saturate(g, rounds, budget, rules) do
     if map_size(g.nodes) > budget do
       g
     else
@@ -50,6 +55,7 @@ defmodule Burnish.Simplify do
       {next, changed?} =
         g.nodes
         |> Enum.flat_map(fn {_id, node} -> matches(g, node, witnesses, lits) end)
+        |> Enum.filter(fn {rule, _lhs, _rhs} -> rule in rules end)
         |> Enum.uniq()
         |> Enum.reduce({g, false}, fn {rule, lhs, rhs}, {g, changed?} ->
           {g, l} = EGraph.add(g, lhs)
@@ -59,7 +65,7 @@ defmodule Burnish.Simplify do
         end)
 
       next = EGraph.rebuild(next)
-      if changed?, do: saturate(next, rounds - 1, budget), else: next
+      if changed?, do: saturate(next, rounds - 1, budget, rules), else: next
     end
   end
 
