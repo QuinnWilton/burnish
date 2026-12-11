@@ -230,34 +230,54 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 
-theorem step_spec (t st : Term) (hc : Term.Canonical t) :
+theorem step_spec (t st : Term) (hc : Term.Canonical t) (hst : Term.Canonical st) :
     «step/2» t st = .ok (.atom "error") ∨
     ∃ t', «step/2» t st = .ok (.tuple #[.atom "ok", t']) ∧ Term.Canonical t' ∧ Kept t t' := by
   unfold «step/2»
   split
   · rename_i rule path
     rcases at_spec t path hc with ha | ⟨s, ha, hcs, hr, hn⟩
-    · left; simp [ha, pure, Except.pure]
+    · left; simp [ha, bind, Except.bind]
     · rcases rewrite_spec rule s hcs with hw | ⟨s2, hw, hcs2, kept⟩
-      · left; simp [ha, hw, pure, Except.pure]
+      · left; simp [ha, hw, bind, Except.bind]
       · right
         obtain ⟨t', ht', hct'⟩ := hn s2 hcs2
-        exact ⟨t', by simp [ha, hw, ht', pure, Except.pure], hct',
+        exact ⟨t', by simp [ha, hw, ht', bind, Except.bind, pure, Except.pure], hct',
           replace_congr MapEnv t path s s2 kept t t' hr ht'⟩
+  · -- Backwards: `lhs` rewrites to the subexpression in place, so it
+    -- evaluates as that does.
+    rename_i rule path lhs
+    have hcl : Term.Canonical lhs := by simp_all
+    rcases at_spec t path hc with ha | ⟨s, ha, hcs, hr, hn⟩
+    · left; simp [ha, bind, Except.bind]
+    · rcases rewrite_spec rule lhs hcl with hw | ⟨s2, hw, hcs2, kept⟩
+      · left; simp [ha, hw, bind, Except.bind]
+      · by_cases same : s2 = s
+        · subst same
+          right
+          obtain ⟨t', ht', hct'⟩ := hn lhs hcl
+          exact ⟨t', by simp [ha, hw, ht', bind, Except.bind, pure, Except.pure], hct',
+            replace_congr MapEnv t path s2 lhs (fun env hm => (kept env hm).symm) t t' hr ht'⟩
+        · left
+          have ne : Term.compareExact (Term.fuel s2 s) s2 s ≠ .eq :=
+            fun e => same (Term.eq_of_canonical hcs2 hcs e)
+          simp [ha, hw, bind, Except.bind, Erlang.erlang.«=:=/2», ne, Term.false]
   · left; rfl
 
-theorem check_spec (steps t : Term) (hc : Term.Canonical t) :
+theorem check_spec (steps t : Term) (hc : Term.Canonical t) (hs : Term.Canonical steps) :
     «check/2» t steps = .ok (.atom "error") ∨
     ∃ f, «check/2» t steps = .ok (.tuple #[.atom "ok", f]) ∧ Kept t f := by
   induction t, steps using «check/2».induct with
   | case1 t => exact .inr ⟨t, by simp [«check/2», pure, Except.pure], fun _ _ => rfl⟩
   | case2 t st steps ih =>
-    rcases step_spec t st hc with hs | ⟨t', hs, hct', kept⟩
-    · left; simp [«check/2», hs, pure, Except.pure]
-    · rcases ih t' hct' with hk | ⟨f, hk, kept'⟩
-      · left; simp [«check/2», hs, hk]
+    have hst : Term.Canonical st := by cases hs; assumption
+    have hsteps : Term.Canonical steps := by cases hs; assumption
+    rcases step_spec t st hc hst with h | ⟨t', h, hct', kept⟩
+    · left; simp [«check/2», h, bind, Except.bind, pure, Except.pure]
+    · rcases ih t' hct' hsteps with hk | ⟨f, hk, kept'⟩
+      · left; simp [«check/2», h, hk, bind, Except.bind]
       · right
-        exact ⟨f, by simp [«check/2», hs, hk],
+        exact ⟨f, by simp [«check/2», h, hk, bind, Except.bind],
           fun env hm => (kept env hm).trans (kept' env hm)⟩
   | case3 t steps n0 n1 =>
     left
@@ -267,12 +287,12 @@ theorem check_spec (steps t : Term) (hc : Term.Canonical t) :
     · exact (n1 _ _ rfl).elim
     · rfl
 
-theorem check_sound (e steps env : Term) (hc : Term.Canonical e)
+theorem check_sound (e steps env : Term) (hc : Term.Canonical e) (hs : Term.Canonical steps)
     (requires : «check_sound:requires/3» e steps env = .ok Term.true) :
     «check_sound:ensures/3» e steps env = .ok Term.true := by
   unfold «check_sound:requires/3» at requires
   unfold «check_sound:ensures/3» «kept?/3»
-  rcases check_spec steps e hc with h | ⟨f, h, kept⟩
+  rcases check_spec steps e hc hs with h | ⟨f, h, kept⟩
   · simp [h, pure, Except.pure]
   · have same : «outcome/2» f env = «outcome/2» e env := by
       unfold «outcome/2»

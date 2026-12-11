@@ -25,6 +25,6 @@ defmodule Burnish.CheckLawsTest do
     law check_sound(expr, steps, env),
       requires: is_map(env),
       ensures: kept?(expr, steps, env),
-      proof: ~LEAN"exact CheckLaws.check_sound _ _ _ canonical_expr requires"
+      proof: ~LEAN"exact CheckLaws.check_sound _ _ _ canonical_expr canonical_steps requires"
   end
 end

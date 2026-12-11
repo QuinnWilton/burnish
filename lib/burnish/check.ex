@@ -17,8 +17,11 @@ defmodule Burnish.Check do
   @typedoc "A rewrite rule."
   @type rule() :: :add_zero | :mul_zero | :add_comm | :if_same | :fold_add
 
-  @typedoc "One step of a rewrite: a rule, and the path of what it rewrites."
-  @type step() :: {rule(), [pos_integer()]}
+  @typedoc """
+  One step of a rewrite: a rule and the path of what it rewrites, or a
+  rule applied backwards, with the left side it rewrites back to.
+  """
+  @type step() :: {rule(), [pos_integer()]} | {:back, rule(), [pos_integer()], Core.t()}
 
   # The steps come from the untrusted engine, so whatever they are,
   # `check/2` refuses what it cannot replay rather than raising.
@@ -43,6 +46,29 @@ defmodule Burnish.Check do
         case rewrite(rule, sub) do
           {:ok, new} -> {:ok, Core.replace(expr, path, new)}
           :error -> :error
+        end
+
+      :error ->
+        :error
+    end
+  end
+
+  # The engine's explanations run through its proof forest in either
+  # direction, so a rule may be applied backwards: the subexpression at
+  # `path` is replaced by `lhs` when `rule` rewrites `lhs` to exactly it.
+  # Going back loses nothing the step needs, as it names `lhs` in full.
+  def step(expr, {:back, rule, path, lhs}) do
+    case at(expr, path) do
+      {:ok, sub} ->
+        case rewrite(rule, lhs) do
+          {:ok, new} ->
+            case new === sub do
+              true -> {:ok, Core.replace(expr, path, lhs)}
+              false -> :error
+            end
+
+          :error ->
+            :error
         end
 
       :error ->
