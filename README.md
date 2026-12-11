@@ -7,6 +7,8 @@
 A mix format plugin that simplifies Elixir by equality saturation, with
 every rewrite proved in Lean.
 
+burnish is at the research stage: see `docs/research.md`.
+
 ## Installation
 
 ```elixir

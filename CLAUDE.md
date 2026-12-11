@@ -29,7 +29,6 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   some term are refuted in `Proofs.lean` by a concrete counterexample.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
   `total?/1` analyses sound, and rules over the core.
-
 - `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
   any steps at all, what it accepts evaluates as the original does.
 - `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`
@@ -40,7 +39,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   sound, and `replace_congr`.
 
 Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:
-add to it whenever Lynx gets in the way of a proof.
+add to it whenever Lynx gets in the way of a proof. What the system
+needs, and the questions answered and open, are in `docs/research.md`.
 
 ## Development commands
 
