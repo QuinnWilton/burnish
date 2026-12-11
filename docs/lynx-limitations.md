@@ -153,3 +153,19 @@ no `termination_by`/`decreasing_by` suffix can use it.
 - Would help: guards translated so their success is a hypothesis in the
   body (`if h : … then`, or `match h : …`), which would let a
   `termination_by` suffix name the measure the code already checks.
+
+## Smaller frictions
+
+- No Mathlib: `by_contra`, `tauto` and `Nat.strong_induction_on` are not
+  there, so proofs spell out `by_cases`, reorder disjunctions by hand and
+  use core's `Nat.strongRecOn`. A short list of what core offers instead
+  would save the search.
+- `Term` has no `DecidableEq`, so a statement like "`find/2` gives `ra`
+  where it gave `rb`" needs `open Classical` for its `if`.
+- `requires` hypotheses say `= .ok Term.true`, but Lynx's simp lemmas,
+  such as `andAlso_eq_true`, are stated over `.ok (.atom "true")`; they
+  fire only after unfolding `Term.true` by hand, and nothing says why
+  they did not.
+- A law whose proof passes deletes its `tmp/` translation, so reading
+  the Lean a function became means making a law fail first, as with a
+  `sorry`. A flag to keep it would help.
