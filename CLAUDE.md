@@ -11,6 +11,9 @@ engine is proved correct as far as Lynx allows. Research stage.
   meaning; every rule is proved against `eval/2`. One clause per form,
   with literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
+- `Burnish.Check` — the trusted part: replays the steps the (untrusted)
+  engine hands back, deciding each rule's side condition itself, and
+  refuses whatever it cannot replay rather than raising.
 
 ## Laws
 
@@ -23,9 +26,13 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   value or raise the same exception. Unguarded rules that are wrong on
   some term are refuted in `Proofs.lean` by a concrete counterexample.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
-  `total?/1` analyses sound, rules over the core, and in its postlude
-  `replace_congr`, that rewriting a subexpression to one that evaluates
-  alike leaves the whole evaluating alike.
+  `total?/1` analyses sound, and rules over the core.
+
+- `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
+  any steps at all, what it accepts evaluates as the original does.
+- `test/laws/semantics` is a postlude shared by the groups that reason
+  about `Burnish.Core`: evaluation never exhausts, the analyses are
+  sound, and `replace_congr`.
 
 Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:
 add to it whenever Lynx gets in the way of a proof.
