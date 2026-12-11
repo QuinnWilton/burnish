@@ -24,11 +24,11 @@ theorem integer_sound (e env : Term)
   cases he : «eval/2» e env with
   | ok v =>
     obtain ⟨n, rfl⟩ := integer_spec e hi env _ he
-    simp [outcome_ok he, bind, Except.bind]
+    simp [outcome_ok he]
   | error ex =>
     have nx : ex ≠ .exhausted := fun h => eval_nx e env (by rw [he, h])
     rw [outcome_error he nx]
-    cases ex <;> simp_all [bind, Except.bind, Exception.classTerm]
+    cases ex <;> simp_all [Exception.classTerm]
 
 theorem total_sound (e env : Term)
     (requires : «total_sound:requires/2» e env = .ok Term.true) :
@@ -37,7 +37,7 @@ theorem total_sound (e env : Term)
   obtain ⟨hm, ht⟩ := andAlso_true requires
   obtain ⟨v, hv⟩ := total_spec e ht env hm
   unfold «total_sound:ensures/2» «returns?/2»
-  simp [outcome_ok hv, bind, Except.bind]
+  simp [outcome_ok hv]
 
 theorem add_zero (e env : Term)
     (requires : «add_zero:requires/2» e env = .ok Term.true) :
@@ -52,7 +52,7 @@ theorem add_zero (e env : Term)
     rw [eval_add_zero e env hi]
   rw [same]
   obtain ⟨o, ho⟩ := outcome_ret e env
-  simp [ho, bind, Except.bind]
+  simp [ho]
 
 theorem mul_zero (e env : Term)
     (requires : «mul_zero:requires/2» e env = .ok Term.true) :
@@ -64,11 +64,11 @@ theorem mul_zero (e env : Term)
   obtain ⟨n, rfl⟩ := integer_spec e hi env _ hv
   have he : «eval/2» (.tuple #[.atom "op", .atom "mul", e, .tuple #[.atom "lit", .integer 0]])
       env = .ok (.integer 0) := by
-    simp [«eval/2», hv, bind, Except.bind, «apply_op/3»]
+    simp [«eval/2», hv, «apply_op/3»]
   unfold «mul_zero:ensures/2»
-  simp [outcome_ok he, bind, Except.bind]
+  simp [outcome_ok he]
 
 theorem replace_root (e n : Term) : «replace_root:ensures/2» e n = .ok Term.true := by
-  simp [«replace_root:ensures/2», «replace/3», bind, Except.bind]
+  simp [«replace_root:ensures/2», «replace/3»]
 
 end CoreLaws

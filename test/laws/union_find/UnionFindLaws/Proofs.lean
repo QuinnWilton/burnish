@@ -96,7 +96,7 @@ theorem find_idempotent (uf x : Term)
     (requires : «find_idempotent:requires/2» uf x = .ok Term.true) :
     «find_idempotent:ensures/2» uf x = .ok Term.true := by
   obtain ⟨r, hr, root, -⟩ := find_returns uf x
-  simp [«find_idempotent:ensures/2», hr, find_root root, bind, Except.bind]
+  simp [«find_idempotent:ensures/2», hr, find_root root]
 
 /-! A union points one root at the other. -/
 
@@ -214,7 +214,7 @@ theorem union_spec (entries : List (Term × Term)) (a b : Int) (ha : 0 ≤ a) (h
   simp only [«union/3», fa, fb, bind, Except.bind]
   rcases Int.lt_trichotomy i j with h | rfl | h
   · right; left
-    exact ⟨h, by simp [h, show i ≠ j by omega, Erlang.maps.«put/3», pure, Except.pure]⟩
+    exact ⟨h, by simp [h, show i ≠ j by omega, Erlang.maps.«put/3»]⟩
   · left; exact ⟨rfl, by simp [pure, Except.pure]⟩
   · right; right
     exact ⟨h, by simp [show ¬ i < j by omega, show i ≠ j by omega, Erlang.maps.«put/3»]⟩
@@ -222,7 +222,7 @@ theorem union_spec (entries : List (Term × Term)) (a b : Int) (ha : 0 ≤ a) (h
 theorem same_of {uf x y rx ry : Term} (hx : «find/2» uf x = .ok rx) (hy : «find/2» uf y = .ok ry)
     (h : rx = ry) : «same?/3» uf x y = .ok Term.true := by
   subst h
-  simp [«same?/3», hx, hy, bind, Except.bind]
+  simp [«same?/3», hx, hy]
 
 theorem union_joins (uf a b : Term)
     (requires : «union_joins:requires/3» uf a b = .ok Term.true) :

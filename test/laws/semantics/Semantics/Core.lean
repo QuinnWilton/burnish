@@ -59,7 +59,7 @@ theorem eval_if (c t e env : Term) :
         split
         · next h' => exact absurd h' h
         · rfl
-      simp only [picked, ↓reduceIte]
+      simp only [↓reduceIte]
 
 /-! Evaluation never exhausts: it is structurally recursive, and every
 operator and library call it makes returns or raises an exception. The
@@ -218,7 +218,7 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) :
     obtain ⟨vb, eb⟩ := ihb htb env hm
     obtain ⟨n, rfl⟩ := integer_spec a hia env _ ea
     obtain ⟨k, rfl⟩ := integer_spec b hib env _ eb
-    simp [Ret, «eval/2», ea, eb, «apply_op/3», bind, Except.bind]
+    simp [Ret, «eval/2», ea, eb, «apply_op/3»]
   | case7 a ih =>
     intro env hm
     simp only [«total?/1»] at h
@@ -258,7 +258,7 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) :
 
 theorem outcome_ok {x env v : Term} (h : «eval/2» x env = .ok v) :
     Elixir.Burnish.Test.Outcome.«outcome/2» x env = .ok (.tuple #[.atom "ok", v]) := by
-  simp [Elixir.Burnish.Test.Outcome.«outcome/2», h, bind, Except.bind]
+  simp [Elixir.Burnish.Test.Outcome.«outcome/2», h]
 
 theorem outcome_error {x env : Term} {ex : Exception} (h : «eval/2» x env = .error ex)
     (nx : ex ≠ .exhausted) :
@@ -281,7 +281,7 @@ theorem eval_add_zero (e env : Term) (hi : «integer?/1» e = .ok Term.true) :
   cases he : «eval/2» e env with
   | ok v =>
     obtain ⟨n, rfl⟩ := integer_spec e hi env _ he
-    simp [«eval/2», he, bind, Except.bind, «apply_op/3»]
+    simp [«eval/2», he, «apply_op/3»]
   | error ex => simp [«eval/2», he, bind, Except.bind]
 
 theorem bind_pure_ok {r : Except Exception Term} {f : Term → Term} {t : Term}
