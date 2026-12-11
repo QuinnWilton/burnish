@@ -4,15 +4,9 @@ defmodule Burnish.CoreLawsTest do
 
   alias Burnish.Core
 
-  @moduletag timeout: :infinity
+  import Burnish.Test.Outcome
 
-  # What evaluating `expr` gives: its value, or the exception it raises.
-  @doc false
-  def outcome(expr, env) do
-    {:ok, Core.eval(expr, env)}
-  catch
-    kind, reason -> {kind, reason}
-  end
+  @moduletag timeout: :infinity
 
   # Whether `expr` gives an integer, or raises.
   @doc false
@@ -28,7 +22,7 @@ defmodule Burnish.CoreLawsTest do
   def returns?(expr, env), do: match?({:ok, _}, outcome(expr, env))
 
   laws "the core semantics" do
-    postlude "core"
+    postlude ["semantics", "core"]
 
     # The analyses: what they claim of an expression holds in every
     # environment.
