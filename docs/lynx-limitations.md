@@ -94,3 +94,46 @@ of its own, through every operator and library call it makes.
 - Would help: Lynx proving, for each translated function that neither
   is cut off nor has a termination suffix, that it never returns
   `.error .exhausted`, and exporting the lemma.
+
+## `===` is not Lean's equality, so canonicity must be carried by hand
+
+A rule whose side condition compares terms (`if_same`: `t === e`) gets
+`«=:=/2» t e = .ok true`, which does not make `t` and `e` the same Lean
+term: two maps can hold their keys in different orders. Lynx's
+`Term.eq_of_canonical` bridges the two for canonical terms, and a law's
+inputs come with `Canonical` hypotheses, but every term built while the
+code runs must be shown canonical by hand: here, every subterm `at/2`
+finds, every term `replace/3` builds, and every rewrite's result, at
+every step the checker takes.
+
+- Hit in: `test/laws/check/CheckLaws/Proofs.lean`.
+- Instead: `canonical_tuple_iff` (a tuple is canonical exactly when its
+  elements are) as a simp lemma, and canonicity in each lemma's
+  conclusion.
+- Would help: `canonical_tuple_iff`, `canonical_atom` and the like in
+  Lynx as simp lemmas; better, Lynx proving that a translated function
+  given canonical arguments returns a canonical term when it builds no
+  map, which covers most code over tuples and lists.
+
+## Facts about what a function returns are proved by hand
+
+To show the checker never raises, every side condition must be shown
+to return a boolean, since `and` raises on anything else: `integer?/1`
+and `total?/1` each need an induction of their own (`integer_bool`,
+`total_bool`), though the type of both is plainly `boolean()`.
+
+- Would help: Lynx proving a translated function's results lie in the
+  shape its clauses return (here, `true` or `false`), or checking a
+  `@spec` of literal returns.
+
+## A function's catch-all clause costs a case per other clause
+
+Lean's functional induction gives a catch-all clause one hypothesis per
+earlier clause, each saying the arguments do not match it. Closing that
+case means re-splitting the match and refuting each arm by hand
+(`exact (n3 _ _ rfl).elim` for each), as `simp_all` on the hypotheses
+times out at the default heartbeats for `total?/1`'s eleven clauses.
+
+- Hit in: every `case…` for a catch-all in burnish's proofs.
+- Would help: an equation lemma Lynx emits for the catch-all, or a
+  tactic that closes these arms.
