@@ -13,6 +13,13 @@ engine is proved correct as far as Lynx allows. Research stage.
   functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a
   smaller non-negative parent, so the id is its termination measure.
+- `Burnish.EGraph` — the untrusted search: one id per node, a proof
+  forest recording why each union happened, `witnesses/1` (per class, a
+  member whose own syntax shows each side condition) and `explain/3`
+  (the steps between two members, forwards and backwards).
+- `Burnish.Simplify` — saturates with the checker's rules, instantiated
+  with witnesses, extracts the smallest term and has `Burnish.Check`
+  replay its explanation; a refused explanation keeps the original.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising.
