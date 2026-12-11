@@ -93,7 +93,7 @@ theorem find_returns (uf i : Term) :
     exact ⟨r, hr, root, .inr shape⟩
 
 theorem find_idempotent (uf x : Term)
-    (requires : «find_idempotent:requires/2» uf x = .ok Term.true) :
+    (_requires : «find_idempotent:requires/2» uf x = .ok Term.true) :
     «find_idempotent:ensures/2» uf x = .ok Term.true := by
   obtain ⟨r, hr, root, -⟩ := find_returns uf x
   simp [«find_idempotent:ensures/2», hr, find_root root]
@@ -145,7 +145,7 @@ theorem find_put_step (x r : Term) (hx : «find/2» (.map entries) x = .ok r)
       rw [parentOf_put entries hi hij]
       simpa [show i ≠ j by omega] using hra
     simp [find_root root, moved]
-  · simp only [hxj, if_false]
+  · simp only [hxj, ite_false]
     rw [find_unfold] at hx
     cases hp : parentOf (.map entries) x with
     | none =>
