@@ -137,3 +137,19 @@ times out at the default heartbeats for `total?/1`'s eleven clauses.
 - Hit in: every `case…` for a catch-all in burnish's proofs.
 - Would help: an equation lemma Lynx emits for the catch-all, or a
   tactic that closes these arms.
+
+## A guard that makes recursion terminate is invisible to Lean
+
+`Burnish.UnionFind.find/2` recurses only on a parent that is a smaller
+non-negative integer, checked in the clause's guard, so the id is a
+decreasing measure. Lean still fails to show termination: the guard is
+translated to `Lynx.Except.guard (...) (fun _ => «find/2» ...)`, so the
+recursive call's context carries no hypothesis that the guard held, and
+no `termination_by`/`decreasing_by` suffix can use it.
+
+- Hit in: `test/laws/union_find_test.exs`.
+- Instead: `partial_fixpoint`, and termination proved as a theorem by
+  strong induction on the id, unfolding the fixpoint's equation.
+- Would help: guards translated so their success is a hypothesis in the
+  body (`if h : … then`, or `match h : …`), which would let a
+  `termination_by` suffix name the measure the code already checks.

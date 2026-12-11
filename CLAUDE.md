@@ -11,6 +11,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   meaning; every rule is proved against `eval/2`. One clause per form,
   with literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
+- `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a
+  smaller non-negative parent, so the id is its termination measure.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising.
@@ -30,6 +32,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 
 - `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
   any steps at all, what it accepts evaluates as the original does.
+- `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`
+  returns from every id and is idempotent, and a union joins its two
+  classes, keeps every class joined before and joins nothing else.
 - `test/laws/semantics` is a postlude shared by the groups that reason
   about `Burnish.Core`: evaluation never exhausts, the analyses are
   sound, and `replace_congr`.
