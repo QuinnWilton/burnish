@@ -473,7 +473,13 @@ that is an atom matches that atom alone, which is what `==` with an
 atom decides (Lynx's `compare_eq_atom`), and the wildcard takes every
 other value, so this one holds whatever the subject. Integers stay out:
 `1` as a pattern matches only the integer, where `== 1` takes `1.0`
-too. So does a last clause that binds (`y -> y`), whose variable the
+too. They could come in with `===` and `!==` as core operators, which
+a pattern on an integer is; prototyped (the operators, their lowering,
+and an integer clause and a wildcard to an `if` on `===`), it changed
+no file of the workspace or the corpus, as no such `case` there has
+bodies the rules simplify, and the `===` the code writes sit where no
+rule applies. Rules for `x === true` and the like would reach the few
+sites that write it, under ten. So does a last clause that binds (`y -> y`), whose variable the
 core would have to substitute. Lowered and printed back as a `case`
 while the condition still compares the subject with the atom, it
 leaves the code as written; what the rules then find is a `case` whose
