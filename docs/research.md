@@ -400,6 +400,19 @@ are proved and available through the `:burnish` option, but off. Over
 the corpus the literal rules rewrote one file, an elixir-ls test
 fixture holding `if true do :ok else :error end` on purpose.
 
+Counted by the rules behind each rewrite over the workspace and the
+corpus, the default set is carried by a few. Of some eight hundred and
+fifty rewrites, two in five use no rule: a default dropped, or a `cond`
+of one condition printed as an `if`. Of the rest, `if_not` (an `if !c`
+or `unless c` with an `else`, turned around) is in about a third and
+`not_eq` (`!(a == b)`, mostly from an `unless a == b`, printed `a !=
+b`) in a fifth; the `if` rules that make a boolean `&&` or `||`
+(`if_or`, `if_true`, `if_false`, `if_bool`, `if_not_or`, `if_not_and`)
+and `nested_and` share most of what is left. The arithmetic identities
+(`x + 0`, `x * 1`, `x - 0`), `== true`, `== false`, `!!` and `||
+false` rewrite nothing: real code does not write them, or writes them
+of a value whose type the core does not know.
+
 **What does the formatter owe the code around a rewrite?** Two things
 the core does not see. Comments stay on their lines, so a rewrite that
 swaps `if !c`'s branches leaves each comment above the other branch:
