@@ -412,6 +412,38 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "simplifies and, or and not on a boolean, keeping the operator" do
+    assert format("""
+           def f(a, b, c) do
+             if not (a > b) and c do
+               is_atom(a) or false
+             else
+               not not is_nil(b)
+             end
+           end
+           """) == """
+           def f(a, b, c) do
+             if a <= b and c do
+               is_atom(a)
+             else
+               is_nil(b)
+             end
+           end
+           """
+  end
+
+  test "leaves alone and, or and not on what may not be a boolean" do
+    # Each raises on an `x` that is not a boolean, where its simplified
+    # form would not.
+    source = """
+    def f(x, y) do
+      {x and true, x or false, not not x, not (x and y)}
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "leaves alone a case on what may not be a boolean" do
     source = """
     def f(x) do

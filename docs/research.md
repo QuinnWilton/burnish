@@ -429,6 +429,19 @@ which `raise_like/2`'s check catches. Other literal patterns (atoms,
 `nil` and a wildcard) would need a core form of their own, with a test
 of equality where `if` tests truthiness.
 
+**Can the strict operators join the core?** The same way, and they are
+the commonest boolean forms the workspace's code writes. `a and b`,
+`a or b` and `not a` raise on a left operand that is not a boolean
+(`BadBooleanError`, or `ArgumentError` from `:erlang.not/1`), where
+`&&`, `||` and `!` take it as truthy or falsy; on a boolean the two
+agree. So `Lower` lowers them to the core's `and`, `or` and `not` only
+when `Core.boolean?/1` holds of the left operand, and each meaning law
+assumes the same. Only the left operand matters: `a and b` returns `b`
+itself, whatever it is, once `a` is `true`, as `&&` does. Each is
+printed with the operator it was written with, and a strict operator
+the rewrite builds anew is printed as `&&`, `||` or `!`, which the
+original's left operand being a boolean makes no different.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

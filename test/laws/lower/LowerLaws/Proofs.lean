@@ -184,6 +184,7 @@ macro "reuse_clause" : tactic => `(tactic| repeat' (first
   | exact kept_returns _ _ _
   | (apply ret_bind (key_returns _))
   | (apply ret_bind (line_returns _))
+  | (apply ret_bind; focus (apply raise_ast_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true]; done))
   | (apply ret_bind; apply_assumption; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
   | (apply ret_bind)
   | intro _
@@ -397,6 +398,48 @@ theorem case_shape (s t e md m1 m2 kd pt pf : Term)
       simp only [caseNode] at tf ft
       simp_all [Erlang.erlang.«=:=/2», Term.true]
     · simp [hb, Term.true]
+  · rfl
+
+/-- `and`, `or` and `not` on a left operand that lowers to a boolean. -/
+theorem lower_and {a b md a1 b1 : Term}
+    (ha : «lower/1» a = .ok (.tuple ⟨[.atom "ok", a1]⟩))
+    (hb : «lower/1» b = .ok (.tuple ⟨[.atom "ok", b1]⟩))
+    (hbool : Elixir.Burnish.Core.«boolean?/1» a1 = .ok (.atom "true")) :
+    «lower/1» (.tuple #[.atom "and", md, Term.list [a, b]]) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "and", a1, b1]]) := by
+  rw [«lower/1».eq_def]
+  simp_all [Term.list, Erlang.erlang.«is_atom/1»]
+
+theorem lower_or {a b md a1 b1 : Term}
+    (ha : «lower/1» a = .ok (.tuple ⟨[.atom "ok", a1]⟩))
+    (hb : «lower/1» b = .ok (.tuple ⟨[.atom "ok", b1]⟩))
+    (hbool : Elixir.Burnish.Core.«boolean?/1» a1 = .ok (.atom "true")) :
+    «lower/1» (.tuple #[.atom "or", md, Term.list [a, b]]) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "or", a1, b1]]) := by
+  rw [«lower/1».eq_def]
+  simp_all [Term.list, Erlang.erlang.«is_atom/1»]
+
+theorem lower_not {a md a1 : Term}
+    (ha : «lower/1» a = .ok (.tuple ⟨[.atom "ok", a1]⟩))
+    (hbool : Elixir.Burnish.Core.«boolean?/1» a1 = .ok (.atom "true")) :
+    «lower/1» (.tuple #[.atom "not", md, Term.list [a]]) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "not", a1]]) := by
+  rw [«lower/1».eq_def]
+  simp_all [Term.list, Erlang.erlang.«is_atom/1»]
+
+theorem strict_shape (a b md : Term) : «strict_shape:ensures/3» a b md = .ok Term.true := by
+  obtain ⟨la, ha⟩ := lower_returns a
+  obtain ⟨lb, hb⟩ := lower_returns b
+  simp only [«strict_shape:ensures/3», «strict_lowers?/3», ha, hb, bind, Except.bind, pure,
+    Except.pure]
+  split
+  · rename_i a1 b1
+    rcases boolean_bool a1 with hbool | hbool
+    · have e1 := lower_and (md := md) ha hb hbool
+      have e2 := lower_or (md := md) ha hb hbool
+      have e3 := lower_not (md := md) ha hbool
+      simp_all [Erlang.erlang.«=:=/2», Term.true]
+    · simp [hbool, Term.true]
   · rfl
 
 /-! The leaves: literals and variables. -/

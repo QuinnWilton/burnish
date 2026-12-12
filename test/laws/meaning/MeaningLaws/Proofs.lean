@@ -188,6 +188,70 @@ theorem case_false_true_lowers (c t e env s : Term)
   obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
   simp [«case_false_true_lowers:ensures/5», h, hv]
 
+/-- `and`, `or` and `not` on a boolean are `&&`, `||` and `!`. -/
+theorem strict_and_lowers (a b env s : Term)
+    (requires : «strict_and_lowers:requires/4» a b env s = .ok Term.true) :
+    «strict_and_lowers:ensures/4» a b env s = .ok Term.true := by
+  have h : «strict_and/4» a b env s = «outcome/3» (.tuple #[.atom "and", a, b]) env s := by
+    rw [outcome_eq, eval_and, caught_andThen (eval_nx _ _ _)]
+    simp only [«strict_and_lowers:requires/4», «boolean_outcome?/3», outcome_eq] at requires
+    simp only [«strict_and/4», outcome_eq, andThen]
+    generalize caught («eval/3» a env s) = r at requires ⊢
+    cases r with
+    | error err => rfl
+    | ok g =>
+      simp only [bind, Except.bind] at requires ⊢
+      split
+      · next x s1 =>
+        rcases bool_of _ requires with rfl | rfl <;>
+          simp [truthy, Term.isMember, Lynx.Except.andAlso, Lynx.Except.orElse,
+            Erlang.erlang.«not/1», Term.true, Term.false]
+      · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "and", a, b]) env s
+  simp [«strict_and_lowers:ensures/4», h, hv]
+
+theorem strict_or_lowers (a b env s : Term)
+    (requires : «strict_or_lowers:requires/4» a b env s = .ok Term.true) :
+    «strict_or_lowers:ensures/4» a b env s = .ok Term.true := by
+  have h : «strict_or/4» a b env s = «outcome/3» (.tuple #[.atom "or", a, b]) env s := by
+    rw [outcome_eq, eval_or, caught_andThen (eval_nx _ _ _)]
+    simp only [«strict_or_lowers:requires/4», «boolean_outcome?/3», outcome_eq] at requires
+    simp only [«strict_or/4», outcome_eq, andThen]
+    generalize caught («eval/3» a env s) = r at requires ⊢
+    cases r with
+    | error err => rfl
+    | ok g =>
+      simp only [bind, Except.bind] at requires ⊢
+      split
+      · next x s1 =>
+        rcases bool_of _ requires with rfl | rfl <;>
+          simp [truthy, Term.isMember, Lynx.Except.andAlso, Lynx.Except.orElse,
+            Erlang.erlang.«not/1», Term.true, Term.false]
+      · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "or", a, b]) env s
+  simp [«strict_or_lowers:ensures/4», h, hv]
+
+theorem strict_not_lowers (a env s : Term)
+    (requires : «strict_not_lowers:requires/3» a env s = .ok Term.true) :
+    «strict_not_lowers:ensures/3» a env s = .ok Term.true := by
+  have h : «strict_not/3» a env s = «outcome/3» (.tuple #[.atom "not", a]) env s := by
+    rw [outcome_eq, eval_not, caught_andThen (eval_nx _ _ _)]
+    simp only [«strict_not_lowers:requires/3», «boolean_outcome?/3», outcome_eq] at requires
+    simp only [«strict_not/3», outcome_eq, andThen]
+    generalize caught («eval/3» a env s) = r at requires ⊢
+    cases r with
+    | error err => rfl
+    | ok g =>
+      simp only [bind, Except.bind] at requires ⊢
+      split
+      · next x s1 =>
+        rcases bool_of _ requires with rfl | rfl <;>
+          simp [truthy, Term.isMember, Lynx.Except.andAlso, Lynx.Except.orElse,
+            Erlang.erlang.«not/1», Term.true, Term.false]
+      · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "not", a]) env s
+  simp [«strict_not_lowers:ensures/3», h, hv]
+
 theorem and_also_lowers (a b env s : Term) :
     «and_also_lowers:ensures/4» a b env s = .ok Term.true := by
   have h : «and_also/4» a b env s = «outcome/3» (.tuple #[.atom "and", a, b]) env s := by

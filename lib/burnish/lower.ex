@@ -5,7 +5,8 @@ defmodule Burnish.Lower do
   The core models integer, boolean, `nil` and atom literals, variables,
   `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `!`, `&&`, `||`,
   `if`/`else` and `unless`/`else`
-  (as `if` over `!`), a `cond` of one condition, and a `case` on a
+  (as `if` over `!`), `and`, `or` and `not` on a boolean (as `&&`, `||`
+  and `!`), a `cond` of one condition, and a `case` on a
   boolean with a `true` and a `false` clause (as `if`, and printed as
   the `case` it was). Any other code, a call above all, is lowered as a
   `{:call, code}`: evaluated in place, once, for whatever it returns,
@@ -72,6 +73,49 @@ defmodule Burnish.Lower do
 
   def lower({:||, _meta, [a, b]}),
     do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:or, a, b}})
+
+  # `and`, `or` and `not` raise on a left operand that is not a boolean;
+  # on one whose every value is a boolean they are `&&`, `||` and `!`.
+  # On any other, or with a part that does not lower, they stay a call,
+  # as they were before the core modelled them.
+  def lower({:and, _meta, [a, b]} = code) do
+    case {lower(a), lower(b)} do
+      {{:ok, a}, {:ok, b}} ->
+        case Core.boolean?(a) do
+          true -> {:ok, {:and, a, b}}
+          _false -> opaque(code)
+        end
+
+      _parts ->
+        opaque(code)
+    end
+  end
+
+  def lower({:or, _meta, [a, b]} = code) do
+    case {lower(a), lower(b)} do
+      {{:ok, a}, {:ok, b}} ->
+        case Core.boolean?(a) do
+          true -> {:ok, {:or, a, b}}
+          _false -> opaque(code)
+        end
+
+      _parts ->
+        opaque(code)
+    end
+  end
+
+  def lower({:not, _meta, [a]} = code) do
+    case lower(a) do
+      {:ok, a} ->
+        case Core.boolean?(a) do
+          true -> {:ok, {:not, a}}
+          _false -> opaque(code)
+        end
+
+      _error ->
+        opaque(code)
+    end
+  end
 
   # No `with ... else` here: Elixir compiles its `else` to a local fun,
   # which Lynx translates as a function value, at a level the proofs
@@ -240,13 +284,29 @@ defmodule Burnish.Lower do
   defp reuse({:op, :ge, a, b} = e, {:>=, meta, [oa, ob]} = o),
     do: kept(e, o, {:>=, meta, [reuse(a, oa), reuse(b, ob)]})
 
-  defp reuse({:not, a} = e, {:!, meta, [oa]} = o), do: kept(e, o, {:!, meta, [reuse(a, oa)]})
+  # `!`, `&&` and `||` keep the operator they were written with, strict
+  # or not: one clause each, deciding in its body, as another clause
+  # would cost Lean more than it allows to state the equations.
+  defp reuse({:not, a} = e, {op, meta, [oa]} = o) do
+    case op === :! or op === :not do
+      true -> kept(e, o, {op, meta, [reuse(a, oa)]})
+      _false -> kept(e, o, raise_ast(e, line(o)))
+    end
+  end
 
-  defp reuse({:and, a, b} = e, {:&&, meta, [oa, ob]} = o),
-    do: kept(e, o, {:&&, meta, [reuse(a, oa), reuse(b, ob)]})
+  defp reuse({:and, a, b} = e, {op, meta, [oa, ob]} = o) do
+    case op === :&& or op === :and do
+      true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
+      _false -> kept(e, o, raise_ast(e, line(o)))
+    end
+  end
 
-  defp reuse({:or, a, b} = e, {:||, meta, [oa, ob]} = o),
-    do: kept(e, o, {:||, meta, [reuse(a, oa), reuse(b, ob)]})
+  defp reuse({:or, a, b} = e, {op, meta, [oa, ob]} = o) do
+    case op === :|| or op === :or do
+      true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
+      _false -> kept(e, o, raise_ast(e, line(o)))
+    end
+  end
 
   defp reuse({:if, c, t, _e} = e, {:if, meta, [oc, [{k, ot}]]} = o),
     do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `and`, `or` and `not`, on a left operand known to be a boolean, are
+  simplified as `&&`, `||` and `!` are, and printed with the operator
+  they were written with: `not (a == b)` → `a != b`, `is_atom(a) and
+  true` → `is_atom(a)`, `not not is_nil(b)` → `is_nil(b)`. On any other
+  operand they raise where the simplified form would not, and are left
+  alone. Each is proved to mean what `&&`, `||` and `!` do there.
 - `Integer.is_even/1`, `Integer.is_odd/1`, `Map.equal?/2` and
   `List.keymember?/3` are known to return a boolean or raise, each
   proved from its own code, so the rules about booleans apply to them:

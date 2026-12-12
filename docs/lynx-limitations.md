@@ -434,6 +434,10 @@ and every later case is proved by an equation two higher.
   a deep pattern (a `cond` of two clauses): the catch-all's equation
   carries every earlier pattern, negated, as a premise.
 
+  And it shaped `and`, `or` and `not`: rather than a clause each beside
+  those for `&&`, `||` and `!`, the existing clauses match any
+  operator and decide in their body which one the original used.
+
 - Instead: one clause, deciding in its body, and the proof splits the
   case with `by_cases` on the patterns the equations split on; or, for
   a form of its own, a small function in front of `reuse/2` that hands

@@ -108,6 +108,22 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
+  # `and`, `or` and `not`, on a left operand that lowers to a boolean,
+  # lower to `&&`, `||` and `!`.
+  @doc false
+  def strict_lowers?(a, b, meta) do
+    case {Lower.lower(a), Lower.lower(b)} do
+      {{:ok, a1}, {:ok, b1}} ->
+        not Core.boolean?(a1) or
+          (Lower.lower({:and, meta, [a, b]}) === {:ok, {:and, a1, b1}} and
+             Lower.lower({:or, meta, [a, b]}) === {:ok, {:or, a1, b1}} and
+             Lower.lower({:not, meta, [a]}) === {:ok, {:not, a1}})
+
+      _parts ->
+        true
+    end
+  end
+
   # A literal lowers to itself, plain or as the formatter wraps it.
   @doc false
   def literal_lowers?(v, meta) do
@@ -192,6 +208,10 @@ defmodule Burnish.LowerLawsTest do
       requires: key?(kd, :do) and key?(pt, true) and key?(pf, false),
       ensures: case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf),
       proof: ~LEAN"exact LowerLaws.case_shape _ _ _ _ _ _ _ _ _ requires"
+
+    law strict_shape(a, b, meta),
+      ensures: strict_lowers?(a, b, meta),
+      proof: ~LEAN"exact LowerLaws.strict_shape _ _ _"
 
     law literal_shape(v, meta),
       requires: is_integer(v) or is_atom(v),

@@ -108,6 +108,45 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `a and b`, `a or b` and `not a`. `Lower` lowers them to `&&`, `||`
+  # and `!` only on a left operand `Core.boolean?/1` holds of; on any
+  # other value they raise `BadBooleanError` or `ArgumentError`.
+  @doc false
+  def strict_and(a, b, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} ->
+        case x and {:second} do
+          false -> {{:ok, false}, s1}
+          {:second} -> outcome(b, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  @doc false
+  def strict_or(a, b, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} ->
+        case x or {:second} do
+          true -> {{:ok, true}, s1}
+          {:second} -> outcome(b, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  @doc false
+  def strict_not(a, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} -> {{:ok, not x}, s1}
+      other -> other
+    end
+  end
+
   # Whether `c` gives a boolean, when it returns.
   @doc false
   def boolean_outcome?(c, env, s) do
@@ -177,6 +216,21 @@ defmodule Burnish.MeaningLawsTest do
       requires: boolean_outcome?(c, env, s),
       ensures: case_false_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
       proof: ~LEAN"exact MeaningLaws.case_false_true_lowers _ _ _ _ _ requires"
+
+    law strict_and_lowers(a, b, env, s),
+      requires: boolean_outcome?(a, env, s),
+      ensures: strict_and(a, b, env, s) === outcome({:and, a, b}, env, s),
+      proof: ~LEAN"exact MeaningLaws.strict_and_lowers _ _ _ _ requires"
+
+    law strict_or_lowers(a, b, env, s),
+      requires: boolean_outcome?(a, env, s),
+      ensures: strict_or(a, b, env, s) === outcome({:or, a, b}, env, s),
+      proof: ~LEAN"exact MeaningLaws.strict_or_lowers _ _ _ _ requires"
+
+    law strict_not_lowers(a, env, s),
+      requires: boolean_outcome?(a, env, s),
+      ensures: strict_not(a, env, s) === outcome({:not, a}, env, s),
+      proof: ~LEAN"exact MeaningLaws.strict_not_lowers _ _ _ requires"
 
     law and_also_lowers(a, b, env, s),
       ensures: and_also(a, b, env, s) === outcome({:and, a, b}, env, s),

@@ -322,6 +322,8 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | intro _
   | split))
 
+-- A case per clause of `lower/1`, more than Lean's default budget.
+set_option maxHeartbeats 800000 in
 theorem lower_returns (x : Term) : Returns («lower/1» x) := by
   induction x using «lower/1».induct with
   | case1 m v ih =>

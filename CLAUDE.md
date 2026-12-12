@@ -32,12 +32,14 @@ engine is proved correct as far as Lynx allows. Research stage.
   model becomes a call, unless it binds a variable, and a call that
   passes a standard function's default explicitly becomes the call
   without it (`Burnish.Defaults`), printed so wherever it is reused; a
-  `case` with a `true` and a `false` clause lowers to an `if` when
-  `Core.boolean?/1` holds of its subject. `raise_like/2` reuses the
+  `case` with a `true` and a `false` clause lowers to an `if`, and
+  `and`, `or` and `not` to `&&`, `||` and `!`, when `Core.boolean?/1`
+  holds of the subject or left operand. `raise_like/2` reuses the
   original AST wherever the rewrite left it alone, prints a `cond` of
-  one condition as the `if` it lowers to, and such a `case` as a `case`
-  (`respell/2`, kept apart from `reuse/2`, whose equations Lean
-  struggles to state).
+  one condition as the `if` it lowers to, such a `case` as a `case`,
+  and each strict operator as itself (`respell/2`, kept apart from
+  `reuse/2`, whose equations Lean struggles to state, and `reuse/2`'s
+  operator clauses, which match any operator and decide in their body).
 - `Burnish.Rewrite` — the one trusted path from an AST and the engine's
   steps to the AST printed: lowers, has `Burnish.Check` replay the
   steps, raises, and returns only what `valid?/3` accepts (the printed
@@ -105,8 +107,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/meaning_test.exs` proves that each Elixir form `Lower`
   gives a core term other than itself (`unless`, an `if` or `unless`
   without `else`, a `cond` of one condition, `&&`, `||`, and a `case`
-  on a boolean, for a subject whose values are booleans) means that
-  term: Elixir's own form, run over its operands' outcomes in Elixir's
+  on a boolean and `and`, `or` and `not`, for a subject whose values
+  are booleans) means that term: Elixir's own form, run over its operands' outcomes in Elixir's
   order, gives the term's outcome, for any operands at all. Forms whose
   `eval/3` clause is written with the form itself hold by construction.
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
