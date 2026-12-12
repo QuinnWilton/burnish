@@ -282,7 +282,13 @@ stable under a second run found that Elixir's own formatter is not, on
 one shape of call: since 1.19, a call without parentheses whose first
 argument is a multi-line call with two or more keywords, followed by
 two or more keywords of its own, takes two passes to settle. Elixir
-1.18 settles it in one.
+1.18 settles it in one. Over the workspace, every file whose output a
+second run changes is now one Elixir's formatter alone changes on a
+second run. The last of burnish's own came from printing the whole
+file through `Code.quoted_to_algebra/2`: its normalizer wraps a keyword
+argument before a do-block as a list literal, which prints bracketed
+when a comment sits among the arguments, so the parser's code is now
+printed as the parser gave it and only the rewritten code normalized.
 
 **Can lowering and raising be proved?** Raising can, and the proof
 shaped the code. The law: for any printable core term and any original
