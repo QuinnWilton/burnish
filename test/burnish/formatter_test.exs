@@ -796,8 +796,15 @@ defmodule Burnish.FormatterTest do
 
   # A call's code without its metadata: the log names the call, and a
   # call printed on another line is the same call.
-  defp unlined({:call, code}),
-    do: {:call, Macro.prewalk(code, &Macro.update_meta(&1, fn _ -> [] end))}
+  # A call's code as generated: without metadata, and without the
+  # parser's wrappers around literals, so that the world answers it.
+  defp unlined({:call, code}) do
+    {:call,
+     Macro.prewalk(code, fn
+       {:__block__, _meta, [literal]} when is_atom(literal) or is_binary(literal) -> literal
+       node -> Macro.update_meta(node, fn _ -> [] end)
+     end)}
+  end
 
   defp unlined({:op, op, a, b}), do: {:op, op, unlined(a), unlined(b)}
   defp unlined({:not, a}), do: {:not, unlined(a)}
@@ -897,6 +904,12 @@ defmodule Burnish.FormatterTest do
 
   # Whether every call in `term` is one `CoreGen` makes, a leaf.
   defp generated_calls?({:call, {name, _meta, _args}}), do: name in [:f, :g, :is_atom]
+
+  defp generated_calls?(
+         {:call, {{:., _dot, [{:__aliases__, _alias, [:String]}, :starts_with?]}, _meta, _args}}
+       ),
+       do: true
+
   defp generated_calls?({:call, _code}), do: false
   defp generated_calls?({:op, _op, a, b}), do: generated_calls?(a) and generated_calls?(b)
   defp generated_calls?({:not, a}), do: generated_calls?(a)
