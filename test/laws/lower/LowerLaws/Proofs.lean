@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.Lower
 public import Elixir.Burnish.LowerLawsTest
+public import Lowering
 
 @[expose] public section
 
@@ -21,153 +22,7 @@ namespace LowerLaws
 open Lynx
 open Elixir.Burnish.Lower
 open Elixir.Burnish.LowerLawsTest
-
-/-- A computation that returns, rather than raising. -/
-abbrev Returns {α} (r : Except Exception α) : Prop := ∃ v, r = .ok v
-
-@[simp] theorem returns_ok {α} (v : α) : Returns (.ok v : Except Exception α) := ⟨v, rfl⟩
-
-theorem ret_bind {α β} {a : Except Exception α} {k : α → Except Exception β}
-    (ha : Returns a) (hk : ∀ r, Returns (k r)) : Returns (a >>= k) := by
-  obtain ⟨r, rfl⟩ := ha
-  exact hk r
-
-/-- A computation that returns a boolean. -/
-abbrev IsBool (r : Except Exception Term) : Prop :=
-  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
-
-theorem orElse_bool {a b : Except Exception Term} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.orElse a b true) := by
-  rcases ha with rfl | rfl
-  · simp [IsBool]
-  · simpa using hb
-
-/-- Whether code binds is a boolean on every term: an `or` over its parts. -/
-theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
-  induction x using «binds?/1».induct with
-  | case1 => simp [«binds?/1», IsBool]
-  | case2 form md args _ _ _ =>
-    have h1 : IsBool («binds?/1» form) := by assumption
-    have h2 : IsBool («binds?/1» args) := by assumption
-    have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
-        Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
-      rw [«binds?/1».eq_def]
-      split <;> simp_all
-    rw [e]
-    exact orElse_bool h1 h2
-  | case3 a b _ _ =>
-    have h1 : IsBool («binds?/1» a) := by assumption
-    have h2 : IsBool («binds?/1» b) := by assumption
-    simpa [«binds?/1»] using orElse_bool h1 h2
-  | case4 a b _ _ =>
-    have h1 : IsBool («binds?/1» a) := by assumption
-    have h2 : IsBool («binds?/1» b) := by assumption
-    simpa [«binds?/1»] using orElse_bool h1 h2
-  | case5 =>
-    rw [«binds?/1».eq_def]
-    split <;> simp_all [IsBool]
-
-theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
-  unfold «opaque/1»
-  rcases binds_bool x with h | h <;> simp [h]
-
-theorem literal_returns (v : Term) : Returns («literal/1» v) := by
-  unfold «literal/1»
-  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] <;>
-    exact opaque_returns _
-
-theorem key_returns (k : Term) : Returns («key/1» k) := by
-  unfold «key/1»
-  split <;> simp
-
-theorem readable_returns (s : String) : Returns («readable?/1» (.atom s)) := by
-  unfold «readable?/1»
-  simp only [Erlang.erlang.«atom_to_binary/1», Erlang.erlang.«atom_to_binary/2»,
-    Lynx.Except.ok_bind]
-  unfold Term.Bitstring.extract
-  split
-  · dsimp only
-    split
-    · split <;> simp
-    · simp
-  · simp
-
-theorem readable_bool (s : String) : IsBool («readable?/1» (.atom s)) := by
-  unfold «readable?/1»
-  simp only [Erlang.erlang.«atom_to_binary/1», Erlang.erlang.«atom_to_binary/2»,
-    Lynx.Except.ok_bind]
-  unfold Term.Bitstring.extract
-  split
-  · dsimp only
-    split
-    · split <;> simp [IsBool]
-    · simp [IsBool]
-  · simp [IsBool]
-
-theorem ret_guard {c : Except Exception Term} {b n : Unit → Except Exception α}
-    (hc : Returns c) (hb : c = .ok (.atom "true") → Returns (b ())) (hn : Returns (n ())) :
-    Returns (Lynx.Except.guard c b n) := by
-  obtain ⟨v, rfl⟩ := hc
-  rw [Lynx.Except.guard_ok]
-  split
-  · exact hb rfl
-  · exact hn
-
-theorem is_atom_returns (x : Term) : Returns (Erlang.erlang.«is_atom/1» x) := by
-  cases x <;> simp [Erlang.erlang.«is_atom/1»]
-
-theorem atoms_returns (x y : Term) :
-    Returns (Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y)) := by
-  cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»]
-
-theorem atoms_true {x y : Term}
-    (h : Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y) =
-      .ok (.atom "true")) : ∃ s, x = .atom s := by
-  cases x <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
-
-theorem variable_returns (s : String) (context : Term) :
-    Returns («variable/2» (.atom s) context) := by
-  unfold «variable/2»
-  split
-  · obtain ⟨r, hr⟩ := readable_returns s
-    rw [hr, Lynx.Except.ok_bind]
-    dsimp only
-    exact ret_guard (by simp) (fun _ => by simp) (by simp)
-  · simp
-
-/-- One of the facts a functional-induction hypothesis conjoins. -/
-macro "from_ih" ih:ident : tactic => `(tactic| first
-  | exact $ih | exact $(ih).1 | exact $(ih).2 | exact $(ih).2.1 | exact $(ih).2.2
-  | exact $(ih).2.2.1 | exact $(ih).2.2.2 | exact $(ih).2.2.2.1 | exact $(ih).2.2.2.2
-  | exact $(ih).2.2.2.2.1 | exact $(ih).2.2.2.2.2)
-
-/-- A clause of `lower/1` returns: each recursive call does, by `ih`. -/
-macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
-  | exact returns_ok _
-  | exact literal_returns _
-  | exact opaque_returns _
-  | (apply ret_bind (key_returns _))
-  | (apply ret_bind; from_ih $ih)
-  | intro _
-  | split))
-
-theorem lower_returns (x : Term) : Returns («lower/1» x) := by
-  induction x using «lower/1».induct with
-  | case1 m v ih =>
-    rw [«lower/1».eq_def]
-    simpa using ih
-  | case2 x nb ih =>
-    rw [«lower/1».eq_def]
-    split
-    · exact (nb _ _ rfl).elim
-    · dsimp only
-      split
-      · refine ret_guard (atoms_returns _ _) (fun h => ?_) ?_
-        · obtain ⟨s, rfl⟩ := atoms_true h
-          exact variable_returns s _
-        · split <;> (try injections) <;> (try injections) <;> (try subst_vars) <;> (try simp only at ih) <;>
-            returns_clause ih
-      · split <;> (try simp only at ih) <;> returns_clause ih
+open Lowering
 
 /-! What `raise_ast/2` builds lowers back. -/
 
@@ -614,11 +469,6 @@ theorem key_else {k : Term} (h : «key/1» k = .ok (.atom "else")) :
 theorem key_true {k : Term} (h : «key/1» k = .ok (.atom "true")) :
     «matches?/1» k = .ok Term.false :=
   key_ok h
-
-theorem atoms_both {x y : Term}
-    (h : Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y) =
-      .ok (.atom "true")) : (∃ s, x = .atom s) ∧ ∃ c, y = .atom c := by
-  cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
 
 /-- A clause of `lower/1` that returned: each part it lowered returned
 too, and by `ih` holds no match; a part read as a key holds none either. -/

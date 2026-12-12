@@ -956,18 +956,18 @@ theorem step_spec (t st : Term) (hc : Term.Canonical t) (hst : Term.Canonical st
 
 theorem check_spec (steps t : Term) (hc : Term.Canonical t) (hs : Term.Canonical steps) :
     «check/2» t steps = .ok (.atom "error") ∨
-    ∃ f, «check/2» t steps = .ok (.tuple #[.atom "ok", f]) ∧ Kept t f := by
+    ∃ f, «check/2» t steps = .ok (.tuple #[.atom "ok", f]) ∧ Term.Canonical f ∧ Kept t f := by
   induction t, steps using «check/2».induct with
-  | case1 t => exact .inr ⟨t, by simp [«check/2», pure, Except.pure], fun _ _ _ => rfl⟩
+  | case1 t => exact .inr ⟨t, by simp [«check/2», pure, Except.pure], hc, fun _ _ _ => rfl⟩
   | case2 t st steps ih =>
     have hst : Term.Canonical st := by cases hs; assumption
     have hsteps : Term.Canonical steps := by cases hs; assumption
     rcases step_spec t st hc hst with h | ⟨t', h, hct', kept⟩
     · left; simp [«check/2», h, bind, Except.bind, pure, Except.pure]
-    · rcases ih t' hct' hsteps with hk | ⟨f, hk, kept'⟩
+    · rcases ih t' hct' hsteps with hk | ⟨f, hk, hcf, kept'⟩
       · left; simp [«check/2», h, hk, bind, Except.bind]
       · right
-        exact ⟨f, by simp [«check/2», h, hk, bind, Except.bind],
+        exact ⟨f, by simp [«check/2», h, hk, bind, Except.bind], hcf,
           fun env hm st => (kept env hm st).trans (kept' env hm st)⟩
   | case3 t steps n0 n1 =>
     left
@@ -983,7 +983,7 @@ theorem check_sound (e steps env st : Term) (hc : Term.Canonical e)
     «check_sound:ensures/4» e steps env st = .ok Term.true := by
   unfold «check_sound:requires/4» at requires
   unfold «check_sound:ensures/4» «kept?/4»
-  rcases check_spec steps e hc hs with h | ⟨f, h, kept⟩
+  rcases check_spec steps e hc hs with h | ⟨f, h, -, kept⟩
   · simp [h, pure, Except.pure]
   · have same : «outcome/3» f env st = «outcome/3» e env st :=
       outcome_congr (kept env requires st).symm

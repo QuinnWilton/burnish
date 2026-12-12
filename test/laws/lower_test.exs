@@ -124,7 +124,7 @@ defmodule Burnish.LowerLawsTest do
   end
 
   laws "lowering and raising" do
-    postlude ["lower"]
+    postlude ["lowering", "lower"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by
     # structural recursion: its variable clause's guard falls through to
