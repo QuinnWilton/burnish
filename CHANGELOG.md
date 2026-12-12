@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The arguments of a local call to a function the file's one module
+  defines with `def` or `defp` are rewritten, as such a call is no
+  macro: an imported macro of the same name and arity would not
+  compile (`Positions.locals/1`).
 - A `case` with a clause for an atom and then a wildcard (`_` or
   `_name`) lowers to an `if` on `==` with the atom, proved to mean it
   whatever the subject, and is printed back as the `case` unless a rule

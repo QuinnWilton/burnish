@@ -138,13 +138,13 @@ theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
   unfold Erlang.erlang.«=:=/2»
   split <;> simp [IsBool, Term.true, Term.false]
 
-theorem aliased_bool (m l : Term) : IsBool («aliased?/2» m l) := by
-  induction l using «aliased?/2».induct with
+theorem listed_bool (m l : Term) : IsBool («listed?/2» m l) := by
+  induction l using «listed?/2».induct with
   | case1 name names ih =>
-    rw [«aliased?/2».eq_def]
+    rw [«listed?/2».eq_def]
     exact orElse_bool (exact_bool _ _) ih
   | case2 l nc =>
-    rw [«aliased?/2».eq_def]
+    rw [«listed?/2».eq_def]
     split
     · exact (nc _ _ rfl).elim
     · simp [IsBool]
@@ -153,13 +153,17 @@ theorem not_bool {r : Except Exception Term} (h : IsBool r) :
     IsBool (r >>= Erlang.erlang.«not/1») := by
   rcases h with rfl | rfl <;> simp [IsBool, Erlang.erlang.«not/1»]
 
+theorem known_bool (f l : Term) : IsBool («known?/2» f l) := by
+  unfold «known?/2»
+  exact orElse_bool (listed_bool _ _) (member_bool _ _)
+
 theorem evaluates_bool (f args al : Term) : IsBool («evaluates_arguments?/3» f args al) := by
   obtain ⟨i, hi⟩ := arity_returns args
   unfold «evaluates_arguments?/3»
   split <;> first
     | (simp [IsBool]; done)
-    | exact orElse_bool (isMember_ok_bool _ _) (bind_bool ⟨_, hi⟩ fun _ => member_bool _ _)
-    | exact andAlso_bool (isMember_ok_bool _ _) (not_bool (aliased_bool _ _))
+    | exact orElse_bool (isMember_ok_bool _ _) (bind_bool ⟨_, hi⟩ fun _ => known_bool _ _)
+    | exact andAlso_bool (isMember_ok_bool _ _) (not_bool (listed_bool _ _))
 
 theorem is_list_bool (x : Term) :
     Erlang.erlang.«is_list/1» x = .ok (.atom "true") ∨

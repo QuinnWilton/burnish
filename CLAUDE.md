@@ -63,7 +63,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   name and arity; without compiling any call may be a macro) is a claim
   about Elixir, reviewed rather than proved (`docs/research.md`), and a
   standard module's name the file aliases elsewhere (`aliased/1`) is
-  distrusted. Plain clauses and recursion, so that Lynx translates it.
+  distrusted; a local call to a function the file's one module defines
+  (`locals/1`) is trusted. Plain clauses and recursion, so that Lynx translates it.
 - `Burnish.Formatter` — the `mix format` plugin. Tries each position
   `Burnish.Positions` gives, outermost first, and replaces one only if
   it is still a position of the code as rewritten so far, and never one

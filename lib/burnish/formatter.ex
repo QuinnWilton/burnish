@@ -184,18 +184,19 @@ defmodule Burnish.Formatter do
     # the laws prove evaluated: the positions come from the file as read,
     # and the check keeps an earlier rewrite from moving one.
     aliased = Positions.aliased(forms)
+    names = aliased ++ Positions.locals(forms)
     ctx = %{rules: rules, comments: Enum.map(comments, & &1.line), aliased: aliased}
 
     {rewritten, done} =
       forms
-      |> Positions.positions(aliased)
+      |> Positions.positions(names)
       |> Enum.reduce({forms, []}, fn position, {ast, done} ->
         if Enum.any?(done, &List.starts_with?(position, &1)) do
           {ast, done}
         else
           with {:ok, expr} <- Positions.at(ast, position),
                {:ok, new} <- simplify(expr, ctx),
-               true <- position in Positions.positions(ast, aliased),
+               true <- position in Positions.positions(ast, names),
                {:ok, ast} <- Positions.put(ast, position, new) do
             {ast, [position | done]}
           else

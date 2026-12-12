@@ -452,6 +452,26 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "rewrites the arguments of a call to the module's own function" do
+    assert format("""
+           defmodule A do
+             def f(opts, state, value) do
+               emit(Map.get(opts, :same_site, nil), if(value == false, do: nil, else: :impl))
+             end
+
+             defp emit(a, b), do: {a, b}
+           end
+           """) == """
+           defmodule A do
+             def f(opts, state, value) do
+               emit(Map.get(opts, :same_site), if(value != false, do: :impl))
+             end
+
+             defp emit(a, b), do: {a, b}
+           end
+           """
+  end
+
   test "simplifies a case on an atom with a wildcard clause" do
     assert format("""
            def f(name) do

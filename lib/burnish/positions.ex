@@ -9,9 +9,10 @@ defmodule Burnish.Positions do
   any call may be a macro, so a call's arguments count as evaluated only
   if it is one of `Kernel`'s functions, by name and arity, one of the
   forms that run the code in their blocks and clauses (`if`, `case`,
-  `fn` and the like), or a call to an Erlang module or to a standard
+  `fn` and the like), a call to an Erlang module or to a standard
   module that defines no macros and whose name the file does not alias
-  to another module (`evaluates_arguments?/3`, `aliased/1`). Patterns,
+  to another module, or a local call to a function the file's one
+  module defines (`evaluates_arguments?/3`, `aliased/1`, `locals/1`). Patterns,
   function heads and quoted code are never evaluated as expressions.
 
   A position is a path from the root: each step the index of an element
@@ -63,13 +64,17 @@ defmodule Burnish.Positions do
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
   @type position() :: [non_neg_integer()]
 
+  @typedoc "A standard module's name the file aliases, or a function its module defines."
+  @type name() :: atom() | {atom(), arity()}
+
   @doc """
   The positions in `ast`, itself evaluated as code, of the expressions the
   formatter may rewrite, each before those within it. `aliased` lists the
   standard modules' names that the file aliases to other modules
-  (`aliased/1`), whose calls may then be macros.
+  (`aliased/1`), whose calls may then be macros, and the functions the
+  file's module defines (`locals/1`), whose calls are not.
   """
-  @spec positions(Macro.t(), [atom()]) :: [position()]
+  @spec positions(Macro.t(), [name()]) :: [position()]
   def positions({form, _meta, args}, aliased) when is_list(args),
     do: call(class(form), form, args, aliased)
 
@@ -127,12 +132,13 @@ defmodule Burnish.Positions do
 
   @doc """
   Whether a call to `form` with `args` evaluates its arguments as code,
-  where the file aliases the standard modules' names in `aliased` to
-  other modules.
+  where `names` holds the standard modules' names the file aliases to
+  other modules and, as `{name, arity}`, the functions its module defines
+  (`locals/1`): a local call to one of those is a function call.
   """
-  @spec evaluates_arguments?(Macro.t(), [Macro.t()], [atom()]) :: boolean()
-  def evaluates_arguments?(form, args, _aliased) when is_atom(form),
-    do: form in @variadic or {form, arity(args)} in @evaluating
+  @spec evaluates_arguments?(Macro.t(), [Macro.t()], [name()]) :: boolean()
+  def evaluates_arguments?(form, args, names) when is_atom(form),
+    do: form in @variadic or known?({form, arity(args)}, names)
 
   # Elixir writes `Kernel.to_string/1`, a macro, with an atom receiver
   # for interpolation; any other atom is an Erlang module, or `Access`,
@@ -148,15 +154,18 @@ defmodule Burnish.Positions do
         _args,
         aliased
       ),
-      do: module in @plain_modules and not aliased?(module, aliased)
+      do: module in @plain_modules and not listed?(module, aliased)
 
   def evaluates_arguments?(_form, _args, _aliased), do: false
+
+  # A function, by name and arity, that is the module's own or Kernel's.
+  defp known?(function, names), do: listed?(function, names) or function in @evaluating
 
   defp arity([_arg | args]), do: arity(args) + 1
   defp arity(_args), do: 0
 
-  defp aliased?(module, [name | names]), do: module === name or aliased?(module, names)
-  defp aliased?(_module, _names), do: false
+  defp listed?(name, [listed | names]), do: name === listed or listed?(name, names)
+  defp listed?(_name, _names), do: false
 
   @doc """
   The standard modules' names (`Enum`, `Map`, `Integer`, ...) that `ast`
@@ -191,6 +200,68 @@ defmodule Burnish.Positions do
     do: {ast, (as_name(opts) || []) ++ names}
 
   defp alias_names(ast, names), do: {ast, names}
+
+  @doc """
+  The functions, as `{name, arity}`, that the one module `ast` defines
+  declares with `def` or `defp`, an arity for each default argument a
+  head leaves out: a local call to one is a function call, which
+  evaluates its arguments, as an import of a macro of the same name and
+  arity would not compile. None when `ast` defines no module or more
+  than one (a call in one may name the other's function and be an
+  import), or a protocol or implementation; and none of the names it
+  also declares a macro, or that a `quote` declares for another module.
+  Outside the laws, like `aliased/1`: it decides only which local calls
+  `positions/2` trusts.
+  """
+  @spec locals(Macro.t()) :: [{atom(), arity()}]
+  def locals(ast) do
+    case modules(ast, 0) do
+      1 ->
+        {functions, macros} = declared(ast, {[], []})
+        functions |> Enum.uniq() |> Enum.reject(&(&1 in macros))
+
+      _none_or_several ->
+        []
+    end
+  end
+
+  @modules [:defmodule, :defprotocol, :defimpl]
+
+  defp modules({form, _meta, args}, count) when form in @modules,
+    do: modules(args, count + 1)
+
+  defp modules({form, _meta, args}, count), do: modules(args, modules(form, count))
+  defp modules({a, b}, count), do: modules(b, modules(a, count))
+  defp modules([head | tail], count), do: modules(tail, modules(head, count))
+  defp modules(_leaf, count), do: count
+
+  defp declared({:quote, _meta, _args}, acc), do: acc
+
+  defp declared({kind, _meta, [head | _body]}, {functions, macros})
+       when kind in [:def, :defp, :defmacro, :defmacrop] do
+    arities = arities(head)
+
+    case kind in [:def, :defp] do
+      true -> {arities ++ functions, macros}
+      false -> {functions, arities ++ macros}
+    end
+  end
+
+  defp declared({form, _meta, args}, acc), do: declared(args, declared(form, acc))
+  defp declared({a, b}, acc), do: declared(b, declared(a, acc))
+  defp declared([head | tail], acc), do: declared(tail, declared(head, acc))
+  defp declared(_leaf, acc), do: acc
+
+  # Each arity a head declares: one per default argument it may leave out.
+  defp arities({:when, _meta, [head | _guards]}), do: arities(head)
+
+  defp arities({name, _meta, args}) when is_atom(name) and is_list(args) do
+    defaults = Enum.count(args, &match?({:\\, _meta, [_arg, _default]}, &1))
+    for arity <- (length(args) - defaults)..length(args)//1, do: {name, arity}
+  end
+
+  defp arities({name, _meta, context}) when is_atom(name) and is_atom(context), do: [{name, 0}]
+  defp arities(_head), do: []
 
   # The name `as:` gives, in a list, or nil if there is none.
   defp as_name([opts]) when is_list(opts) do

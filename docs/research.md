@@ -205,6 +205,21 @@ module written as an atom (`:"Elixir.Foo".bar(...)`) is left alone,
 as is `Kernel` written so, which interpolation uses for the macro
 `to_string/1`.
 
+A local call is the commonest call the table distrusts, though it is
+no macro where the file's module defines a function of that name and
+arity with `def` or `defp`: Elixir refuses to compile a call that an
+import (of a macro or a function) and a local function both define
+("imported M.foo/1 conflicts with local function"), and a module cannot
+define one name and arity as both a function and a macro. So
+`Positions.locals/1` lists those functions, an arity for each default a
+head leaves out, and the table trusts a local call to one. It stays out
+of the laws, as `aliased/1` does: the law holds for any list. It lists
+nothing for a file of several modules (a call in one may name the
+other's function and be an import), or a `def` that a `quote` writes
+for another module. In the workspace it reaches four more files; most
+calls of the kind sit in files with a second module (a `defimpl`
+beside its struct) or call a function another module defines.
+
 The rest of the table holds, and errs on the side of not rewriting:
 a `cond` condition, a `receive` timeout and the code in `unquote` are
 evaluated but never rewritten, nor are the arguments of `in`, `is_nil`,

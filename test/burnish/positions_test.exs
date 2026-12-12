@@ -6,7 +6,7 @@ defmodule Burnish.PositionsTest do
   defp tried(source) do
     ast = Code.string_to_quoted!(source)
 
-    for position <- Positions.positions(ast, Positions.aliased(ast)) do
+    for position <- Positions.positions(ast, Positions.aliased(ast) ++ Positions.locals(ast)) do
       {:ok, expr} = Positions.at(ast, position)
       Macro.to_string(expr)
     end
@@ -52,6 +52,37 @@ defmodule Burnish.PositionsTest do
 
     nested = "defmodule A do\n  defmodule Map do\n  end\n\n  def f(m), do: Map.get(m, 1 + 0)\nend"
     refute "1 + 0" in tried(nested)
+  end
+
+  test "a local call to a function the file's one module defines has its arguments tried" do
+    one = "defmodule A do\n  def f(m), do: g(1 + 0)\n  defp g(x, y \\\\ 2), do: x + y\nend"
+    assert "1 + 0" in tried(one)
+
+    # A macro of the module, a name it defines at another arity, a
+    # second module in the file, and a `def` a `quote` writes for
+    # another module leave the call untrusted.
+    for source <- [
+          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defmacro g(x), do: x\nend",
+          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defp g(x, y), do: x + y\nend",
+          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defp g(x), do: x\nend\ndefmodule B do\nend",
+          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defmacro m, do: quote(do: def(g(x), do: x))\nend"
+        ] do
+      refute "1 + 0" in tried(source)
+    end
+  end
+
+  test "locals/1 gives an arity for each default a head leaves out" do
+    ast =
+      Code.string_to_quoted!("""
+      defmodule A do
+        def f(a, b \\\\ 1, c \\\\ 2) when is_atom(a), do: a
+        def g, do: 1
+        defp h(x)
+        defp h(x), do: x
+      end
+      """)
+
+    assert Enum.sort(Positions.locals(ast)) == [f: 1, f: 2, f: 3, g: 0, h: 1]
   end
 
   test "put/3 replaces the code at a position" do
