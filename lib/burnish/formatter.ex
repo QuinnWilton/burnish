@@ -22,14 +22,21 @@ defmodule Burnish.Formatter do
   calls to Erlang modules and to standard modules that define no macros.
 
   Constant folding is left out: `60 + 60 + 345` says where `465` came
-  from, which a formatter should keep.
+  from, which a formatter should keep. The rules are chosen with the
+  `:burnish` option, from those `Burnish.Check` proves:
+
+      [plugins: [Burnish.Formatter], burnish: [rules: [:add_zero, :if_not]]]
   """
 
   @behaviour Mix.Tasks.Format
 
   alias Burnish.{Lower, Simplify}
 
-  @rules [:add_zero, :mul_zero, :add_comm, :if_same]
+  # Off by default: the rules that decide by a literal (`if true`, `false
+  # && x`), as a literal condition is often a switch left in on purpose;
+  # and those that remove a probable mistake (`x - x`, `x == x`, `a &&
+  # a`), as a formatter should not hide what a linter would flag.
+  @rules [:add_zero, :mul_zero, :mul_one, :sub_zero, :add_comm, :if_same, :if_not, :if_negate]
 
   # Kernel's functions evaluate their arguments; so do the forms that run
   # the code in their blocks and clauses.
@@ -50,6 +57,8 @@ defmodule Burnish.Formatter do
   @impl true
   def format(contents, opts) do
     {line_length, opts} = Keyword.pop(opts, :line_length, 98)
+    {burnish, opts} = Keyword.pop(opts, :burnish, [])
+    rules = Keyword.get(burnish, :rules, @rules)
 
     to_quoted_opts =
       [
@@ -60,7 +69,9 @@ defmodule Burnish.Formatter do
       ] ++ opts
 
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
-    {rewritten, changed?} = if overrides_kernel?(forms), do: {forms, false}, else: rewrite(forms)
+
+    {rewritten, changed?} =
+      if overrides_kernel?(forms), do: {forms, false}, else: rewrite(forms, rules, comments)
 
     original = fn ->
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
@@ -108,35 +119,34 @@ defmodule Burnish.Formatter do
   defp shape(other), do: other
 
   @doc false
-  @spec rewrite(Macro.t()) :: {Macro.t(), boolean()}
-  def rewrite(forms) do
-    {forms, changed} = walk(forms, false)
-    {forms, changed}
+  @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), boolean()}
+  def rewrite(forms, rules \\ @rules, comments \\ []) do
+    walk(forms, false, %{rules: rules, comments: Enum.map(comments, & &1.line)})
   end
 
   # Patterns and quoted code are left as they are; everything else is an
   # expression, simplified where it lowers whole.
-  defp walk({def, meta, [head, body]}, changed)
+  defp walk({def, meta, [head, body]}, changed, ctx)
        when def in [:def, :defp, :defmacro, :defmacrop] do
-    {body, changed} = walk(body, changed)
+    {body, changed} = walk(body, changed, ctx)
     {{def, meta, [head, body]}, changed}
   end
 
-  defp walk({kind, meta, [left, right]}, changed) when kind in [:->, :=, :<-] do
-    {right, changed} = walk(right, changed)
+  defp walk({kind, meta, [left, right]}, changed, ctx) when kind in [:->, :=, :<-] do
+    {right, changed} = walk(right, changed, ctx)
     {{kind, meta, [left, right]}, changed}
   end
 
-  defp walk({:quote, _meta, _args} = quoted, changed), do: {quoted, changed}
+  defp walk({:quote, _meta, _args} = quoted, changed, _ctx), do: {quoted, changed}
 
-  defp walk({form, meta, args} = ast, changed) when is_list(args) do
-    case simplify(ast) do
+  defp walk({form, meta, args} = ast, changed, ctx) when is_list(args) do
+    case simplify(ast, ctx) do
       {:ok, new} ->
         {new, true}
 
       :error ->
         if evaluates_arguments?(form) do
-          {args, changed} = walk(args, changed)
+          {args, changed} = walk(args, changed, ctx)
           {{form, meta, args}, changed}
         else
           {ast, changed}
@@ -144,17 +154,17 @@ defmodule Burnish.Formatter do
     end
   end
 
-  defp walk(list, changed) when is_list(list) do
-    Enum.map_reduce(list, changed, &walk/2)
+  defp walk(list, changed, ctx) when is_list(list) do
+    Enum.map_reduce(list, changed, &walk(&1, &2, ctx))
   end
 
-  defp walk({a, b}, changed) do
-    {a, changed} = walk(a, changed)
-    {b, changed} = walk(b, changed)
+  defp walk({a, b}, changed, ctx) do
+    {a, changed} = walk(a, changed, ctx)
+    {b, changed} = walk(b, changed, ctx)
     {{a, b}, changed}
   end
 
-  defp walk(other, changed), do: {other, changed}
+  defp walk(other, changed, _ctx), do: {other, changed}
 
   defp evaluates_arguments?(form) when is_atom(form), do: MapSet.member?(@evaluating, form)
 
@@ -165,14 +175,74 @@ defmodule Burnish.Formatter do
 
   defp evaluates_arguments?(_form), do: false
 
-  defp simplify(ast) do
-    with {:ok, core} <- Lower.lower(ast),
-         %{term: new, checked?: true} when new != core <- Simplify.simplify(core, rules: @rules) do
-      {:ok, Lower.raise_like(new, ast)}
+  # A rewrite is kept only when the code it prints is smaller, as the
+  # core may be smaller where the code is not: `if !c do x end` has an
+  # implicit `else: nil`, so `if c do nil else x end` is no gain. And an
+  # expression holding a comment is left alone: the comment stays on its
+  # line, so a rewrite that moves or drops code moves it away from the
+  # code it describes.
+  defp simplify(ast, ctx) do
+    with false <- holds_comment?(ast, ctx.comments),
+         {:ok, core} <- Lower.lower(ast),
+         %{term: new, checked?: true} when new != core <-
+           Simplify.simplify(core, rules: ctx.rules),
+         raised = Lower.raise_like(new, ast),
+         true <- weight(raised) < weight(ast) do
+      {:ok, raised}
     else
       _ -> :error
     end
   end
+
+  # Whether a comment lies within the lines `ast` spans. A comment at the
+  # end of a single line follows all of its code, wherever that moves.
+  defp holds_comment?(ast, comments) do
+    case lines(ast, []) do
+      [] ->
+        false
+
+      lines ->
+        {first, last} = Enum.min_max(lines)
+        first < last and Enum.any?(comments, &(&1 >= first and &1 <= last))
+    end
+  end
+
+  defp lines({form, meta, args}, acc) when is_list(meta) do
+    acc =
+      Enum.reduce(meta, acc, fn
+        {:line, line}, acc when is_integer(line) ->
+          [line | acc]
+
+        {key, inner}, acc when key in [:closing, :end, :end_of_expression] ->
+          inner_line(inner, acc)
+
+        _other, acc ->
+          acc
+      end)
+
+    lines(args, lines(form, acc))
+  end
+
+  defp lines({a, b}, acc), do: lines(b, lines(a, acc))
+  defp lines(list, acc) when is_list(list), do: Enum.reduce(list, acc, &lines/2)
+  defp lines(_other, acc), do: acc
+
+  defp inner_line(meta, acc) when is_list(meta) do
+    case Keyword.get(meta, :line) do
+      line when is_integer(line) -> [line | acc]
+      _none -> acc
+    end
+  end
+
+  defp inner_line(_meta, acc), do: acc
+
+  # The nodes of `ast` as written, without the formatter's literal wrappers.
+  defp weight({:__block__, _meta, [single]}), do: weight(single)
+  defp weight({_name, _meta, context}) when is_atom(context), do: 1
+  defp weight({form, _meta, args}) when is_list(args), do: weight(form) + weight(args)
+  defp weight({a, b}), do: weight(a) + weight(b)
+  defp weight(list) when is_list(list), do: list |> Enum.map(&weight/1) |> Enum.sum()
+  defp weight(_leaf), do: 1
 
   defp overrides_kernel?(forms) do
     {_, found?} =

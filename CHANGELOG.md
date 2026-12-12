@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- More proved rules: `x * 1`, `x - 0`, `x - x`, `x == x`, `if !c`
+  with an `else` (branches swapped), `if c, do: false, else: true`,
+  `a && a`, `a || a`, and an `if`, `&&` or `||` decided by a literal.
+  The formatter applies the first two kinds and `if !c` by default; the
+  `:burnish` option in `.formatter.exs` picks others
+  (`burnish: [rules: [...]]`).
+- The formatter leaves an expression alone when a comment lies within
+  it, and keeps a rewrite only when the code it prints is smaller.
+
 - `Burnish.Formatter`, a `mix format` plugin that simplifies expressions
   before formatting them, through an e-graph whose every rewrite is
   replayed by a checker proved in Lean. It simplifies only arguments

@@ -2,7 +2,7 @@ defmodule Burnish.FormatterTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Burnish.{EGraph, Formatter, Lower}
+  alias Burnish.{EGraph, Formatter, Lower, Simplify}
   alias Burnish.Test.CoreGen
 
   import Burnish.Test.Outcome
@@ -23,6 +23,51 @@ defmodule Burnish.FormatterTest do
              1
            end
            """
+  end
+
+  test "puts an if's condition the right way round" do
+    assert format("def f(c), do: if(!c, do: :a, else: :b)\n") ==
+             "def f(c), do: if(c, do: :b, else: :a)\n"
+
+    assert format("def f(c), do: if(c == 1, do: false, else: true)\n") ==
+             "def f(c), do: !(c == 1)\n"
+  end
+
+  test "leaves an expression alone when a comment lies within it" do
+    # Swapping the branches would leave each comment above the other's code.
+    source = """
+    def f(c, x) do
+      if !c do
+        # Not c.
+        x + 1
+      else
+        # c.
+        x - 1
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "keeps a rewrite only when the code gets smaller" do
+    # The core is smaller, `if c, do: nil, else: x`, but the code is not:
+    # an `if` without `else` returns nil without saying so.
+    source = """
+    def f(c, x) do
+      if !c do
+        x
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "takes its rules from the :burnish option" do
+    source = "def f(a), do: a && a\n"
+    assert format(source) == source
+    assert Formatter.format(source, burnish: [rules: [:and_same]]) == "def f(a), do: a\n"
   end
 
   test "keeps the layout of what a rewrite leaves alone" do
@@ -116,7 +161,8 @@ defmodule Burnish.FormatterTest do
       vars = [{:x, [], nil}, {:y, [], nil}]
       source = Macro.to_string({:def, [], [{:f, [], vars}, [do: Lower.raise_ast(expr, [])]]})
       {:def, _, [_, [{_, given}]]} = Code.string_to_quoted!(source, opts)
-      {:def, _, [_, [{_, printed}]]} = Code.string_to_quoted!(format(source), opts)
+      formatted = Formatter.format(source, burnish: [rules: Simplify.rules()])
+      {:def, _, [_, [{_, printed}]]} = Code.string_to_quoted!(formatted, opts)
       {:ok, given} = Lower.lower(given)
       {:ok, printed} = Lower.lower(printed)
       assert outcome(printed, env) == outcome(given, env)

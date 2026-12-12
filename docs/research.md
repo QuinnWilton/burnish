@@ -237,6 +237,22 @@ the rules made, preferring the author's, and needless reorderings fell
 to one in three thousand. A rewrite is still kept only when it is
 strictly smaller.
 
+**Which rules belong on by default?** Fewer than are proved. A rule
+that decides by a literal (`if true`, `false && x`) removes code that
+is often a switch left in on purpose; a rule that removes a probable
+mistake (`x - x`, `x == x`, `a && a`) hides what a linter flags. Both
+are proved and available through the `:burnish` option, but off. Over
+the corpus the literal rules rewrote one file, an elixir-ls test
+fixture holding `if true do :ok else :error end` on purpose.
+
+**What does the formatter owe the code around a rewrite?** Two things
+the core does not see. Comments stay on their lines, so a rewrite that
+swaps `if !c`'s branches leaves each comment above the other branch:
+an expression holding a comment is left alone. And the core's size is
+not the code's: `if !c do x end` has an implicit `else: nil`, so the
+smaller core `if c, do: nil, else: x` prints larger. A rewrite is kept
+only when the Elixir AST it prints has fewer nodes.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is
