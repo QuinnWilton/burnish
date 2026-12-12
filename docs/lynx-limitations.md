@@ -207,3 +207,95 @@ some bound, at every depth past it", and proofs go through
 
 - Would help: specialising a higher-order local function to the closure
   it is always given, as the compiler might inline it.
+
+## `map[key]` reaches the same cycle through exceptions
+
+`@ops[op]`, a lookup in a module attribute's literal map, compiles to
+`Access.get/2`, whose error path normalizes an exception and so calls
+`inspect/1`: "cyclic module call to Enum.reduce/3 (… -> Access ->
+Exception -> ErlangError -> Kernel -> Inspect.Opts -> Inspect ->
+Inspect.Any -> Enum -> Enumerable -> Enumerable.File.Stream -> Enum)".
+`Keyword.get/3` and `Enum.map/2` fail the same way.
+
+- Hit in: `Burnish.Lower`, the first time a law reached it.
+- Instead: one clause per operator, and `:lists.keyfind/3` or a
+  recursive helper where a keyword list is searched.
+- Would help: a model of `Access.get/2` on maps and keyword lists, or
+  translating exception normalization only on the path that raises.
+
+## `with ... else` makes a function take the dispatcher
+
+Elixir compiles a `with` that has an `else` into a local fun for the
+`else` clauses. Lynx translates the fun as a function value, so the
+function (here `Burnish.Lower.lower/1`) takes Lynx's dispatcher, like a
+function handed a closure, though nothing in the source is higher-order.
+
+- Instead: `case` around a `with` that has no `else`.
+- Would help: inlining the compiler's `with`/`else` fun, which is only
+  ever applied in place.
+
+## Helper functions break structural recursion
+
+`lower({:+, _, [a, b]})` calling `op(:add, a, b)`, which calls
+`lower(a)` and `lower(b)`, is mutual recursion Lean cannot show
+structural: "failed to eliminate recursive application «op/3» …".
+Inlining the helper into each clause makes it structural, at the cost
+of repeating it per operator.
+
+- Would help: inlining small non-recursive helpers before translation,
+  or a default `termination_by sizeOf` measure for a cycle whose calls
+  pass subterms of the original argument.
+
+## A guard that falls through stops Lean generating equations
+
+`lower/1`'s variable clause is `{name, _, context} when is_atom(context)`,
+whose pattern overlaps the operator clauses after it. Lynx encodes the
+guard's failure as a call to the remaining clauses, and Lean then fails
+to generate `«lower/1».eq_def` for the structural definition ("failed to
+generate equational theorem … no progress at goal"), so the function
+cannot be unfolded at all.
+
+- Instead: `termination_suffix &Lower.lower/1, ~LEAN"termination_by
+  sizeOf _0"`. Lean proves well-founded definitions' equations from
+  `WellFounded.fix_eq`, which always works, and the decreasing proofs
+  went through unaided.
+- Would help: emitting `termination_by sizeOf` whenever a function has
+  a guarded clause whose pattern overlaps a later one.
+
+## Unfolding the whole definition leaves matches `dsimp` cannot reduce
+
+After `rw [«reuse/2».eq_def]` on a call whose arguments match a known
+clause, neither `dsimp` nor `simp only` reduces the generated `match`
+(two discriminants with `@` aliases in the patterns). The per-clause
+equations `«reuse/2».eq_1` to `eq_9` rewrite directly, and the catch-all
+clause's `eq_10` takes the "no earlier clause matched" facts as
+premises, which the functional induction principle already supplies.
+
+- Would help: documenting `eq_N` as the way into a clause, and naming
+  them after the clause's source line.
+
+## `===` on tuples has no congruence lemma
+
+The ensures `lower(x) === {:ok, expr}`, after the code had checked
+`result_expr === expr` for `{:ok, result_expr} = lower(x)`, needs
+`{:ok, a} =:= {:ok, b}` to follow from `a =:= b`. Lynx has
+`compareExact_step` but no lemma for tuples elementwise, and
+`eq_of_canonical` needs canonicity of a term the code computed.
+
+- Instead: the code compares exactly what the law states
+  (`if lower(candidate) === {:ok, expr}`), and the proof reuses the
+  code's own test.
+- Would help: `compareExact` lemmas for tuples and lists by elements.
+
+## The fall-through encoding resists general lemmas
+
+Lynx wraps clauses that fall through as
+`(fun {v} body next => body next) (fun next => …) (fun _ => …)`. A lemma
+stated over that shape ("if every branch returns, the whole returns")
+does not unify with the generated term, so each use beta-reduces first
+(`dsimp only`) and splits by hand; `split` on the remainder then gives
+equations between tuples (`injections`, twice, then `subst_vars`) where
+the input was already destructured.
+
+- Would help: a named combinator (`Lynx.Except.fallthrough body next`)
+  with `@[simp]` equations, so lemmas can be stated about it.

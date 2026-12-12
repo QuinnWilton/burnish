@@ -187,6 +187,35 @@ argument is a multi-line call with two or more keywords, followed by
 two or more keywords of its own, takes two passes to settle. Elixir
 1.18 settles it in one.
 
+**Can lowering and raising be proved?** Raising can, and the proof
+shaped the code. The law: for any printable core term and any original
+AST, lowering what `raise_like/2` builds gives back exactly that term.
+Proving it directly would mean reasoning about how the original's
+layout is reused; instead `raise_like/2` checks its own reuse, lowering
+the candidate and building afresh with `raise_ast/2` if it does not
+give back the term, so the proof needs only `raise_ast/2`'s round trip
+and that nothing raises (`lower/1` is proved never to raise, on any
+input). It is the checker's pattern again: untrusted cleverness,
+checked by a small proved function. The first attempt to translate
+`Burnish.Lower` found that Lynx cannot reach `map[key]`, `Keyword`,
+`Enum` or `with ... else`, so the module is written in the shape the
+proofs need (`lynx-limitations.md`).
+
+What no law reaches is Elixir itself: that `Core.eval/2` means what the
+operators mean (it is a shallow embedding, evaluating each form with
+Elixir's own operator, so this holds by construction), and that the
+printer and parser keep the AST. The printer does not: Elixir prints
+`(!if c do a else b end) + 1` as `!if c do a else b end + 1`, which
+parses as `!((if ...) + 1)`. Elixir's own `mix format` does the same to
+hand-written `(!if c do a else b end) + 1`, changing what the program
+does. Over random expressions the formatter's own printing path changed
+about one in fifty. So the formatter parses
+back what it prints and keeps the original code if the AST differs, and
+a property test runs the whole pipeline, from source text to source
+text, checking that the result evaluates as the input did. The trust
+base is Elixir's parser, used to check the printer, and `Core.eval/2`
+matching the compiler on the forms lowered.
+
 ## Questions open
 
 **How are calls modelled?** The core covers integer arithmetic,
@@ -196,15 +225,6 @@ or have effects, with what is known of its result (boolean, list) as an
 analysis fact proved per function. Each new form needs `eval/2` clauses,
 `replace/3` and `at/2` clauses, and an arm in every induction: the
 proofs grow with the forms, not with the rules.
-
-**Can lowering itself be proved?** Lowering and raising are trusted:
-the checker proves the core term, and the printed code means what the
-core term does only if `Core.eval/2` mirrors Elixir on the forms
-lowered. Lynx cannot state that directly (it does not model
-`Code.eval_quoted/2`), but each form's correspondence is a law over the
-compiled operator (`eval({:op, :add, a, b})` against `a + b`), and
-`lower(raise_ast(t)) == {:ok, t}` is a property test now and could be a
-law.
 
 **Does saturation stay within a formatter's budget?** Over the corpus
 the rewriting took under a second for all 5,082 files, but those had
