@@ -598,6 +598,18 @@ function it names is a claim about the file: Kernel's imports cannot be
 shadowed without a compile error, and the formatter leaves alone an
 expression calling a module by a name the file aliases elsewhere.
 
+A module's own predicates are the next source of types. Taking every
+call whose name ends in `?` for one that returns a boolean, as an upper
+bound, simplifies some twenty more files of the workspace, about half
+of them through a predicate the same module defines (`same_store?`,
+`job_exists?`, `has_metadata?`): `if same_store?(a, b), do: x, else:
+false` is `same_store?(a, b) && x`. Inferring it soundly means lowering
+each clause's body and asking `Core.boolean?/1` of it, a fixpoint over
+the module's functions for the recursive ones, guards and patterns
+aside, as a clause that does not match raises. That inference would be
+another reviewed claim beside `locals/1`; for the files it reaches it
+was left for later.
+
 The ordering comparisons began in that table and moved into the core,
 as `{:op, :lt | :gt | :le | :ge, a, b}`: Erlang's term order is total,
 so a comparison of any two terms returns a boolean, never raises, and
