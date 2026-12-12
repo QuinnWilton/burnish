@@ -28,6 +28,11 @@ engine is proved correct as far as Lynx allows. Research stage.
   the original AST wherever the rewrite left it alone, and prints a
   `cond` of one condition as the `if` it lowers to (`respell/2`, kept
   apart from `reuse/2`, whose equations Lean struggles to state).
+- `Burnish.Rewrite` — the one trusted path from an AST and the engine's
+  steps to the AST printed: lowers, has `Burnish.Check` replay the
+  steps, raises, and returns only what `valid?/3` accepts (the printed
+  AST lowers to exactly the checked term). Everything that finds or
+  lays out a rewrite is untrusted; this validates its output.
 - `Burnish.Formatter` — the `mix format` plugin. Descends only into
   arguments known to be evaluated: a macro's arguments are data. Parses
   back what it prints, as Elixir's printer can change code.
@@ -53,7 +58,11 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)
 - `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
-  any steps at all, what it accepts evaluates as the original does.
+  any steps at all, what it accepts evaluates as the original does. And
+  the whole trusted path: any AST `Rewrite.valid?/3` accepts in place of
+  the original lowers to a term that evaluates as the original's does
+  (`valid_sound`), and `Rewrite.rewrite/2` returns only such ASTs
+  (`rewrite_valid`).
 - `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`
   returns from every id and is idempotent, and a union joins its two
   classes, keeps every class joined before and joins nothing else.
@@ -75,7 +84,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/semantics` is a postlude shared by the groups that reason
   about `Burnish.Core`: each form stated with `andThen` (go on from an
   operand that returned, pass a raise on), and evaluation never
-  exhausts. `test/laws/analyses` adds that the analyses are sound, for
+  exhausts. `test/laws/lowering` holds what `lower/1` does on any term
+  (it returns, and keeps canonical terms canonical), for the groups that
+  lower. `test/laws/analyses` adds that the analyses are sound, for
   the groups that reach them: Lynx translates only what a group
   reaches, and a postlude may mention nothing else.
 

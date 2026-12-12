@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The formatter prints a rewrite only through `Burnish.Rewrite`, which
+  replays the engine's steps itself, never taking the engine's term on
+  trust, and validates that what it prints lowers to exactly the
+  checked term. Laws prove that any AST it accepts evaluates as the
+  original does, and that it prints nothing else.
+
 - Dropped laws the checker's per-rule theorems supersede (the rules over
   plain Elixir, `x + 0` and `x * 0` over the core) and the shape laws for
   `!` and the binary operators, whose specs restated `lower/1`'s table.

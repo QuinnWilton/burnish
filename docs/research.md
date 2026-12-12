@@ -11,7 +11,7 @@ meets them, are in `lynx-limitations.md`.
 ```
 source ─parse─▶ AST ─lower─▶ core ─saturate─▶ e-graph ─extract─▶ core′ + steps
                                                                      │
-          source′ ◀─print─ AST′ ◀─raise─ core′ ◀────── check (trusted) ┘
+          source′ ◀─print─ AST′ ◀─validate─ raise ◀─ check (trusted) ┘
 ```
 
 - **Lower**: the parts of the AST burnish rewrites become `Burnish.Core`
@@ -25,9 +25,12 @@ source ─parse─▶ AST ─lower─▶ core ─saturate─▶ e-graph ─extra
   itself. What it accepts evaluates as the original does, value or
   exception, in every environment (`check_sound`). Anything else, the
   engine's bugs included, is refused and the code is left as it was.
-- **Raise and print**: the checked expression goes back to AST and
-  through `Code.quoted_to_algebra/2`, so the output is formatted as
-  `mix format` would format it.
+- **Raise, validate and print**: the checked expression goes back to
+  AST, reusing the original's layout (untrusted), and
+  `Burnish.Rewrite.valid?/3` accepts the AST only if it lowers to
+  exactly the checked expression. It then goes through
+  `Code.quoted_to_algebra/2`, so the output is formatted as `mix format`
+  would format it.
 
 The engine is not trusted, so it is not on the proof's critical path:
 an e-graph bug costs a missed simplification, never a wrong one. This is
@@ -48,6 +51,12 @@ Each item is a law in `test/laws`, checked by Lean through Lynx.
 - **Congruence** (`semantics` postlude, `replace_congr`): replacing a
   subexpression with one that evaluates alike leaves the whole
   evaluating alike. A rule proved at the root holds anywhere.
+- **The whole trusted path** (`check_test.exs`, `valid_sound`): any AST
+  the validator accepts in place of the original, however it was built,
+  lowers to a term that evaluates as the original's does, in every
+  environment and world; and `Rewrite.rewrite/2` returns only ASTs the
+  validator accepts (`rewrite_valid`). With the lowering laws below, the
+  printed code means what the read code meant.
 - **The checker** (`check_test.exs`), with one theorem per rule: for
   any steps at all, what
   `check/2` accepts evaluates as the original does.
@@ -257,6 +266,21 @@ a property test runs the whole pipeline, from source text to source
 text, checking that the result evaluates as the input did. The trust
 base is Elixir's parser, used to check the printer, and `Core.eval/3`
 matching the compiler on the forms lowered.
+
+**Can the pieces be proved as one?** Yes, by validating rather than
+verifying the last step. Each piece had its own law: the checker keeps
+meaning, raising lowers back, each form means its core term. But they
+met only in the formatter's glue, which took the engine's word that its
+term was checked. CompCert's answer is one top-level theorem composing
+every pass's; here the glue became `Burnish.Rewrite`, which uses only
+the engine's steps, and its law covers the whole path. Composing the
+proved raise would not do: `raise_lowers` holds for printable terms,
+which have no calls, and the rewrites that matter are around calls. So
+`valid?/3` lowers what was raised and compares it with the checked
+term, and the law holds for any printed AST at all; `raise_lowers` now
+says the comparison never refuses a printable term. The comparison is
+`===`, Lean's equality only on canonical terms, which `lower/1` is
+proved to keep (`lower_canonical`).
 
 **Does saturation stay within a formatter's budget?** With these rules
 it is not close. On random expressions of up to 200 nodes, saturation

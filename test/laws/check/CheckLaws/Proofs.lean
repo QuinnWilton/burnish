@@ -4,6 +4,8 @@ public import Elixir.Burnish.Check
 public import Elixir.Burnish.CheckLawsTest
 public import Semantics.Core
 public import Analyses
+public import Lowering
+public import Elixir.Burnish.Rewrite
 
 @[expose] public section
 
@@ -989,5 +991,99 @@ theorem check_sound (e steps env st : Term) (hc : Term.Canonical e)
       outcome_congr (kept env requires st).symm
     obtain ⟨o, ho⟩ := outcome_ret e env st
     simp [h, same, ho]
+
+/-! The whole trusted path, from the AST read to the AST printed. -/
+
+open Elixir.Burnish.Rewrite in
+/-- What the validator decides: it refuses, or the original and the
+printed AST both lower, the printed one to a term that evaluates as the
+original's does. Canonicity makes its `===` Lean's equality. -/
+theorem valid_spec (ast steps printed : Term) (ha : Term.Canonical ast)
+    (hs : Term.Canonical steps) (hp : Term.Canonical printed) :
+    «valid?/3» ast steps printed = .ok (.atom "false") ∨
+    ∃ core f, «valid?/3» ast steps printed = .ok (.atom "true") ∧
+      Elixir.Burnish.Lower.«lower/1» ast = .ok (.tuple ⟨[.atom "ok", core]⟩) ∧
+      Elixir.Burnish.Lower.«lower/1» printed = .ok (.tuple ⟨[.atom "ok", f]⟩) ∧ Kept core f := by
+  obtain ⟨la, hla⟩ := Lowering.lower_returns ast
+  obtain ⟨lp, hlp⟩ := Lowering.lower_returns printed
+  unfold «valid?/3» «lowers_to?/2»
+  simp only [hla, hlp, bind, Except.bind]
+  split
+  · next core =>
+    have hcore := Lowering.lower_canonical ast ha core hla
+    rcases check_spec steps core hcore hs with hk | ⟨f, hk, hcf, kept⟩
+    · left
+      simp [hk, pure, Except.pure]
+    · simp only [hk]
+      split
+      · next back =>
+        have hb := Lowering.lower_canonical printed hp back hlp
+        by_cases e : back = f
+        · subst e
+          right
+          exact ⟨core, back, by simp [Erlang.erlang.«=:=/2»], rfl, rfl, kept⟩
+        · left
+          have ne : Term.compareExact (Term.fuel back f) back f ≠ .eq :=
+            fun h => e (Term.eq_of_canonical hb hcf h)
+          simp [Erlang.erlang.«=:=/2», ne, Term.false]
+      · left; rfl
+  · left; rfl
+
+theorem valid_sound (ast steps printed env st : Term) (ha : Term.Canonical ast)
+    (hs : Term.Canonical steps) (hp : Term.Canonical printed)
+    (requires : «valid_sound:requires/5» ast steps printed env st = .ok Term.true) :
+    «valid_sound:ensures/5» ast steps printed env st = .ok Term.true := by
+  unfold «valid_sound:requires/5» at requires
+  unfold «valid_sound:ensures/5» «replaces?/5»
+  rcases valid_spec ast steps printed ha hs hp with hv | ⟨core, f, hv, hla, hlp, kept⟩
+  · simp [hv, bind, Except.bind, pure, Except.pure]
+  · have same : «outcome/3» f env st = «outcome/3» core env st :=
+      outcome_congr (kept env requires st).symm
+    obtain ⟨o, ho⟩ := outcome_ret core env st
+    simp [hv, hla, hlp, same, ho, bind, Except.bind]
+
+open Elixir.Burnish.Rewrite in
+theorem validated_ok {a s x p : Term}
+    (h : «validated/3» a s x = .ok (.tuple ⟨[.atom "ok", p]⟩)) :
+    «valid?/3» a s p = .ok (.atom "true") := by
+  unfold «validated/3» at h
+  simp only [bind, Except.bind] at h
+  split at h
+  · simp at h
+  · split at h
+    · simp [pure, Except.pure] at h
+      subst h
+      simp_all
+    · simp [pure, Except.pure] at h
+
+open Elixir.Burnish.Rewrite in
+/-- What `rewrite/2` returns, the validator accepted. -/
+theorem rewrite_ok {a s p : Term}
+    (h : Elixir.Burnish.Rewrite.«rewrite/2» a s = .ok (.tuple ⟨[.atom "ok", p]⟩)) :
+    «valid?/3» a s p = .ok (.atom "true") := by
+  unfold Elixir.Burnish.Rewrite.«rewrite/2» at h
+  simp only [bind, Except.bind] at h
+  repeat' split at h
+  all_goals first
+    | exact validated_ok h
+    | (simp [pure, Except.pure] at h; done)
+    | simp at h
+
+theorem rewrite_valid (ast steps : Term)
+    (requires : «rewrite_valid:requires/2» ast steps = .ok Term.true) :
+    «rewrite_valid:ensures/2» ast steps = .ok Term.true := by
+  unfold «rewrite_valid:requires/2» at requires
+  unfold «rewrite_valid:ensures/2» «validated?/2»
+  obtain ⟨r, hr⟩ : ∃ r, Elixir.Burnish.Rewrite.«rewrite/2» ast steps = .ok r := by
+    cases h : Elixir.Burnish.Rewrite.«rewrite/2» ast steps with
+    | error e =>
+      rw [h] at requires
+      simp [bind, Except.bind] at requires
+    | ok r => exact ⟨r, rfl⟩
+  rw [hr] at requires ⊢
+  simp only [Lynx.Except.ok_bind] at requires ⊢
+  split at requires
+  · next p => exact rewrite_ok hr
+  · simp [pure, Except.pure] at requires
 
 end CheckLaws

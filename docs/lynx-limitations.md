@@ -96,6 +96,25 @@ of its own, through every operator and library call it makes.
   is cut off nor has a termination suffix, that it never returns
   `.error .exhausted`, and exporting the lemma.
 
+## A law cannot speak of what translated code computes through `===`
+
+On the BEAM every term is canonical; in Lean a value a translated
+function computes is not known to be, so `===` on it is not equality.
+A law's own arguments come with canonicity hypotheses, but a value the
+code under test builds does not.
+
+- Hit in: `test/laws/check_test.exs`. The natural law, "what
+  `Rewrite.rewrite/2` returns lowers to a term that evaluates as the
+  original's", needs the AST `raise_like/2` built to be canonical, which
+  would take a canonicity proof through every clause of the raising
+  code.
+- Instead: two laws. `valid_sound` quantifies over the printed AST, so
+  it is a canonical argument, and `rewrite_valid` says `rewrite/2`
+  returns only what the validator accepts, which needs no canonicity.
+  `lower_canonical` proves it for `lower/1` by hand.
+- Would help: Lynx proving, and exporting, that each translated function
+  maps canonical arguments to a canonical result.
+
 ## `===` is not Lean's equality, so canonicity must be carried by hand
 
 A rule whose side condition compares terms (`if_same`: `t === e`) gets

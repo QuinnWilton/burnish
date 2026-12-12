@@ -30,7 +30,7 @@ defmodule Burnish.Formatter do
 
   @behaviour Mix.Tasks.Format
 
-  alias Burnish.{Lower, Simplify}
+  alias Burnish.{Lower, Rewrite, Simplify}
 
   # Off by default: the rules that decide by a literal (`if true`, `false
   # && x`), as a literal condition is often a switch left in on purpose;
@@ -213,12 +213,14 @@ defmodule Burnish.Formatter do
   # expression holding a comment is left alone: the comment stays on its
   # line, so a rewrite that moves or drops code moves it away from the
   # code it describes. A term no rule changed may still print smaller, as
-  # a `cond` of one condition prints as an `if`.
+  # a `cond` of one condition prints as an `if`. Only the engine's steps
+  # are used, not the term it claims they give: `Rewrite.rewrite/2`
+  # replays them and validates what it prints.
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
          {:ok, core} <- Lower.lower(ast),
-         %{term: new, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
-         raised = Lower.raise_like(new, ast),
+         %{steps: steps, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
+         {:ok, raised} <- Rewrite.rewrite(ast, steps),
          false <- statement_operand?(raised),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
