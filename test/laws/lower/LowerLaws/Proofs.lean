@@ -365,6 +365,135 @@ theorem respell_returns (e o : Term) (h : «printable?/1» e = .ok Term.true) :
       | split)
   · exact reuse_returns _ _ h
 
+/-! What each form lowers to. -/
+
+/-- A key `key?/2` admits, written plainly or wrapped, is one `key/1`
+reads as that name. -/
+theorem key_of {k : Term} {n : String} (h : «key?/2» k (.atom n) = .ok Term.true) :
+    «key/1» k = .ok (.atom n) := by
+  by_cases hk : k = .atom n
+  · subst hk
+    simp [«key/1»]
+  · simp only [«key?/2», Erlang.erlang.«=:=/2», Term.equalExact_eq_decide,
+      Term.compareExact_eq_atom, hk, decide_false, Bool.false_eq_true, ite_false] at h
+    simp only [Term.false, Lynx.Except.orElse_false] at h
+    split at h
+    · next m x =>
+      simp only [Lynx.Except.guard_eq, Erlang.erlang.«=:=/2», Term.equalExact_eq_decide,
+        Term.compareExact_eq_atom] at h
+      by_cases hx : x = .atom n
+      · subst hx
+        simp [«key/1»]
+      · simp [hx] at h
+    · simp at h
+
+/-- Lowers a form's node, given what its parts lower to. -/
+macro "shape_node" : tactic => `(tactic| (
+  split
+  · try simp only [pure, Except.pure, «binary/3», bind, Except.bind]
+    rw [«lower/1».eq_def]
+    simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«=:=/2»]
+  · rfl))
+
+theorem if_then_shape (c t md kd : Term)
+    (requires : «if_then_shape:requires/4» c t md kd = .ok Term.true) :
+    «if_then_shape:ensures/4» c t md kd = .ok Term.true := by
+  have hk := key_of requires
+  obtain ⟨lc, hc⟩ := lower_returns c
+  obtain ⟨lt, ht⟩ := lower_returns t
+  simp only [«if_then_shape:ensures/4», «if_then_lowers?/4», hc, ht, bind, Except.bind]
+  shape_node
+
+theorem if_else_shape (c t e md kd ke : Term)
+    (requires : «if_else_shape:requires/6» c t e md kd ke = .ok Term.true) :
+    «if_else_shape:ensures/6» c t e md kd ke = .ok Term.true := by
+  obtain ⟨hd, hel⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
+  have hkd := key_of hd
+  have hke := key_of hel
+  obtain ⟨lc, hc⟩ := lower_returns c
+  obtain ⟨lt, ht⟩ := lower_returns t
+  obtain ⟨le, he⟩ := lower_returns e
+  simp only [«if_else_shape:ensures/6», «if_else_lowers?/6», hc, ht, he, bind, Except.bind]
+  shape_node
+
+theorem unless_then_shape (c t md kd : Term)
+    (requires : «unless_then_shape:requires/4» c t md kd = .ok Term.true) :
+    «unless_then_shape:ensures/4» c t md kd = .ok Term.true := by
+  have hk := key_of requires
+  obtain ⟨lc, hc⟩ := lower_returns c
+  obtain ⟨lt, ht⟩ := lower_returns t
+  simp only [«unless_then_shape:ensures/4», «unless_then_lowers?/4», hc, ht, bind, Except.bind]
+  shape_node
+
+theorem unless_else_shape (c t e md kd ke : Term)
+    (requires : «unless_else_shape:requires/6» c t e md kd ke = .ok Term.true) :
+    «unless_else_shape:ensures/6» c t e md kd ke = .ok Term.true := by
+  obtain ⟨hd, hel⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
+  have hkd := key_of hd
+  have hke := key_of hel
+  obtain ⟨lc, hc⟩ := lower_returns c
+  obtain ⟨lt, ht⟩ := lower_returns t
+  obtain ⟨le, he⟩ := lower_returns e
+  simp only [«unless_else_shape:ensures/6», «unless_else_lowers?/6», hc, ht, he, bind,
+    Except.bind]
+  shape_node
+
+theorem cond_shape (c t e md m1 m2 kd last : Term)
+    (requires : «cond_shape:requires/8» c t e md m1 m2 kd last = .ok Term.true) :
+    «cond_shape:ensures/8» c t e md m1 m2 kd last = .ok Term.true := by
+  obtain ⟨hd, hl⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
+  have hkd := key_of hd
+  have hkl := key_of hl
+  obtain ⟨lc, hc⟩ := lower_returns c
+  obtain ⟨lt, ht⟩ := lower_returns t
+  obtain ⟨le, he⟩ := lower_returns e
+  simp only [«cond_shape:ensures/8», «cond_lowers?/8», hc, ht, he, bind, Except.bind]
+  shape_node
+
+theorem not_shape (a md : Term) : «not_shape:ensures/2» a md = .ok Term.true := by
+  obtain ⟨la, ha⟩ := lower_returns a
+  simp only [«not_shape:ensures/2», «not_lowers?/2», ha, bind, Except.bind]
+  shape_node
+
+theorem binary_shape (form a b md : Term)
+    (requires : «binary_shape:requires/4» form a b md = .ok Term.true) :
+    «binary_shape:ensures/4» form a b md = .ok Term.true := by
+  have hf := requires
+  simp only [«binary_shape:requires/4», Term.isMember, Term.equalExact_eq_decide,
+    Term.compareExact_eq_atom] at hf
+  obtain ⟨la, ha⟩ := lower_returns a
+  obtain ⟨lb, hb⟩ := lower_returns b
+  by_cases h1 : form = .atom "&&"
+  · subst h1
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h2 : form = .atom "||"
+  · subst h2
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h3 : form = .atom "+"
+  · subst h3
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h4 : form = .atom "-"
+  · subst h4
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h5 : form = .atom "*"
+  · subst h5
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h6 : form = .atom "=="
+  · subst h6
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  by_cases h7 : form = .atom "!="
+  · subst h7
+    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
+    shape_node
+  exfalso
+  simp [h1, h2, h3, h4, h5, h6, h7] at hf
+
 /-! The law. -/
 
 theorem raise_lowers (e o : Term) (h : «printable?/1» e = .ok Term.true) :

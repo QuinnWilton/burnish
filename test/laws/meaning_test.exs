@@ -13,9 +13,10 @@ defmodule Burnish.MeaningLawsTest do
   # something else, so each law runs Elixir's own form over its
   # operands' outcomes, in Elixir's order (the condition, then the
   # branch it picks; or the first operand, then the second if it is
-  # needed), and finds the outcome of the term `Lower` builds. The
-  # operands are any terms at all, so the laws also show that a form
-  # runs an operand only when Elixir would.
+  # needed), and finds the outcome of the term `Lower` builds (as the
+  # shape laws in `test/laws/lower_test.exs` prove it does). The operands
+  # are any terms at all, so the laws also show that a form runs an
+  # operand only when Elixir would.
 
   # `if c do t end`: no `else` gives `nil`.
   @doc false
