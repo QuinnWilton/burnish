@@ -19,14 +19,14 @@ defmodule Burnish.Test.CoreGen do
 
     tree(leaf, fn child ->
       one_of([
-        map({member_of([:add, :sub, :mul, :eq]), child, child}, fn {op, a, b} ->
+        map({member_of([:add, :sub, :mul, :eq, :ne]), child, child}, fn {op, a, b} ->
           {:op, op, a, b}
         end),
         map(child, &{:not, &1}),
         map({member_of([:and, :or]), child, child}, fn {tag, a, b} -> {tag, a, b} end),
         map({child, child, child}, fn {c, t, e} -> {:if, c, t, e} end),
         map({child, child}, fn {c, t} -> {:if, c, t, t} end),
-        map({member_of([:sub, :eq]), child}, fn {op, a} -> {:op, op, a, a} end),
+        map({member_of([:sub, :eq, :ne]), child}, fn {op, a} -> {:op, op, a, a} end),
         map({member_of([:and, :or]), child}, fn {tag, a} -> {tag, a, a} end)
       ])
     end)

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `!=` is modelled: `!(a == b)` becomes `a != b` and `!(a != b)` becomes
+  `a == b`, always, and `x != true` becomes `!x` and `x != false`
+  becomes `x` for a boolean `x`. On by default. `x != x → false` is
+  proved but off, as it hides a probable mistake.
+
 - `if a, do: a, else: b` becomes `a || b`, and `if a, do: b, else: a`
   becomes `a && b`, where `a` makes no calls and cannot raise, as the
   `if` evaluates it twice. On by default.

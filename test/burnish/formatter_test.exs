@@ -30,7 +30,7 @@ defmodule Burnish.FormatterTest do
              "def f(c), do: if(c, do: :b, else: :a)\n"
 
     assert format("def f(c), do: if(c == 1, do: false, else: true)\n") ==
-             "def f(c), do: !(c == 1)\n"
+             "def f(c), do: c != 1\n"
   end
 
   test "turns a deprecated unless into an if when that drops a negation" do
@@ -70,7 +70,7 @@ defmodule Burnish.FormatterTest do
              "def f(x, y), do: x == y\n"
 
     assert format("def f(x, y), do: !!(x == y) and (x == 1) == false\n") ==
-             "def f(x, y), do: x == y and !(x == 1)\n"
+             "def f(x, y), do: x == y and x != 1\n"
 
     # `x` may be any term, so `x == true` is not `x`.
     assert format("def f(x), do: x == true\n") == "def f(x), do: x == true\n"

@@ -13,7 +13,7 @@ defmodule Burnish.LowerLawsTest do
   def printable?({:var, name}), do: is_atom(name) and Lower.readable?(name)
 
   def printable?({:op, op, a, b}),
-    do: op in [:add, :sub, :mul, :eq] and printable?(a) and printable?(b)
+    do: op in [:add, :sub, :mul, :eq, :ne] and printable?(a) and printable?(b)
 
   def printable?({:not, a}), do: printable?(a)
   def printable?({:and, a, b}), do: printable?(a) and printable?(b)

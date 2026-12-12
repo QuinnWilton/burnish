@@ -38,7 +38,12 @@ defmodule Burnish.Simplify do
     :and_true,
     :or_false,
     :if_or,
-    :if_and
+    :if_and,
+    :not_eq,
+    :not_ne,
+    :ne_same,
+    :ne_true,
+    :ne_false
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -112,6 +117,10 @@ defmodule Burnish.Simplify do
 
   defp nots(g, members, id) do
     for {:not, a} <- Map.get(members, EGraph.find(g, id), []), do: a
+  end
+
+  defp compares(g, members, id, op) do
+    for {:op, ^op, a, b} <- Map.get(members, EGraph.find(g, id), []), do: {a, b}
   end
 
   defp witness(g, w, id), do: Map.get(w, EGraph.find(g, id), %{})
@@ -203,10 +212,44 @@ defmodule Burnish.Simplify do
     eq_same ++ eq_true ++ eq_false
   end
 
+  defp matches(g, {:op, :ne, a, b}, w, m) do
+    wa = witness(g, w, a)
+    lb = lits(g, m, b)
+
+    ne_same =
+      if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
+        do: [{:ne_same, {:op, :ne, wa[:total], wa[:total]}, {:lit, false}}],
+        else: []
+
+    ne_true =
+      if true in lb and wa[:bool],
+        do: [{:ne_true, {:op, :ne, wa[:bool], {:lit, true}}, {:not, wa[:bool]}}],
+        else: []
+
+    ne_false =
+      if false in lb and wa[:bool],
+        do: [{:ne_false, {:op, :ne, wa[:bool], {:lit, false}}, wa[:bool]}],
+        else: []
+
+    ne_same ++ ne_true ++ ne_false
+  end
+
   defp matches(g, {:not, a}, w, m) do
-    for x <- nots(g, m, a),
-        wx = witness(g, w, x)[:bool],
-        do: {:not_not, {:not, {:not, wx}}, wx}
+    not_not =
+      for x <- nots(g, m, a),
+          wx = witness(g, w, x)[:bool],
+          do: {:not_not, {:not, {:not, wx}}, wx}
+
+    # `!(x == y) → x != y`, and back.
+    negated =
+      for {op, rule, flipped} <- [{:eq, :not_eq, :ne}, {:ne, :not_ne, :eq}],
+          {x, y} <- compares(g, m, a, op) do
+        wx = witness(g, w, x)[:any]
+        wy = witness(g, w, y)[:any]
+        {rule, {:not, {:op, op, wx, wy}}, {:op, flipped, wx, wy}}
+      end
+
+    not_not ++ negated
   end
 
   defp matches(g, {:if, c, t, e}, w, m) do

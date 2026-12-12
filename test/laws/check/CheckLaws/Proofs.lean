@@ -70,23 +70,24 @@ theorem total_bool (x : Term) : IsBool («total?/1» x) := by
   induction x using «total?/1».induct with
   | case1 value => simp [«total?/1», IsBool, pure, Except.pure, Term.true]
   | case2 name => simp [«total?/1», IsBool, pure, Except.pure, Term.true]
-  | case3 a b iha ihb => simpa [«total?/1»] using andAlso_bool (bb := true) iha ihb
-  | case4 a b iha ihb | case5 a b iha ihb | case6 a b iha ihb =>
+  | case3 a b iha ihb | case4 a b iha ihb =>
+    simpa [«total?/1»] using andAlso_bool (bb := true) iha ihb
+  | case5 a b iha ihb | case6 a b iha ihb | case7 a b iha ihb =>
     simpa [«total?/1»] using andAlso_bool (bb := true)
       (andAlso_bool (bb := true) (andAlso_bool (bb := true) iha ihb) (integer_bool a)) (integer_bool b)
-  | case7 a ih => simpa [«total?/1»] using ih
-  | case8 a b iha ihb | case9 a b iha ihb =>
+  | case8 a ih => simpa [«total?/1»] using ih
+  | case9 a b iha ihb | case10 a b iha ihb =>
     simpa [«total?/1»] using andAlso_bool (bb := true) iha ihb
-  | case10 c t e ihc iht ihe =>
+  | case11 c t e ihc iht ihe =>
     simpa [«total?/1»] using andAlso_bool (bb := true) (andAlso_bool (bb := true) ihc iht) ihe
-  | case11 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+  | case12 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 =>
     unfold «total?/1»
     split
     all_goals first
       | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ rfl).elim
       | exact (n4 _ _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ rfl).elim | exact (n8 _ _ rfl).elim | exact (n9 _ _ rfl).elim
-      | exact (n10 _ _ _ rfl).elim
+      | exact (n7 _ _ rfl).elim | exact (n8 _ rfl).elim | exact (n9 _ _ rfl).elim
+      | exact (n10 _ _ rfl).elim | exact (n11 _ _ _ rfl).elim
       | simp [IsBool, pure, Except.pure, Term.false]
 
 theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) := by
@@ -96,16 +97,17 @@ theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) :
 theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   induction x using «boolean?/1».induct with
   | case1 value => simpa [«boolean?/1»] using is_boolean_bool value
-  | case2 a b | case3 a => simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
-  | case4 a b iha ihb | case5 a b iha ihb =>
+  | case2 a b | case3 a b | case4 a => simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
+  | case5 a b iha ihb | case6 a b iha ihb =>
     simpa [«boolean?/1»] using andAlso_bool (bb := true) iha ihb
-  | case6 c t e iht ihe => simpa [«boolean?/1»] using andAlso_bool (bb := true) iht ihe
-  | case7 x n1 n2 n3 n4 n5 n6 =>
+  | case7 c t e iht ihe => simpa [«boolean?/1»] using andAlso_bool (bb := true) iht ihe
+  | case8 x n1 n2 n3 n4 n5 n6 n7 =>
     unfold «boolean?/1»
     split
     all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ rfl).elim
-      | exact (n4 _ _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ _ rfl).elim
+      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
+      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
+      | exact (n7 _ _ _ rfl).elim
       | simp [IsBool, pure, Except.pure, Term.false]
 
 /-- What `boolean?` claims: every value of the expression is a boolean. -/
@@ -129,7 +131,17 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     simp at hk
     obtain ⟨rfl, -⟩ := hk
     split <;> simp [Term.true, Term.false]
-  | case3 a =>
+  | case3 a b =>
+    intro env s v s' hv
+    rw [eval_op] at hv
+    obtain ⟨x, s1, -, hk⟩ := andThen_ok_R hv
+    obtain ⟨y, s2, -, hk⟩ := andThen_ok_R hk
+    rw [op_result (apply_ne x y)] at hk
+    simp only [Except.ok.injEq, Term.tuple.injEq] at hk
+    simp at hk
+    obtain ⟨rfl, -⟩ := hk
+    split <;> simp [Term.true, Term.false]
+  | case4 a =>
     intro env s v s' hv
     rw [eval_not] at hv
     obtain ⟨x, s1, -, hk⟩ := andThen_ok_R hv
@@ -137,7 +149,7 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     simp at hk
     obtain ⟨rfl, -⟩ := hk
     split <;> simp
-  | case4 a b iha ihb =>
+  | case5 a b iha ihb =>
     intro env s v s' hv
     simp only [«boolean?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
@@ -149,7 +161,7 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
       simp at hk
       obtain ⟨rfl, rfl⟩ := hk
       exact iha ha env s x s1 ea
-  | case5 a b iha ihb =>
+  | case6 a b iha ihb =>
     intro env s v s' hv
     simp only [«boolean?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
@@ -161,7 +173,7 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
       obtain ⟨rfl, rfl⟩ := hk
       exact iha ha env s x s1 ea
     · exact ihb hb env s1 v s' hk
-  | case6 c t e iht ihe =>
+  | case7 c t e iht ihe =>
     intro env s v s' hv
     simp only [«boolean?/1»] at h
     obtain ⟨ht, he⟩ := andAlso_true h
@@ -170,7 +182,7 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     split at hk
     · exact iht ht env s1 v s' hk
     · exact ihe he env s1 v s' hk
-  | case7 x n1 n2 n3 n4 n5 n6 =>
+  | case8 x n1 n2 n3 n4 n5 n6 n7 =>
     exfalso
     unfold «boolean?/1» at h
     split at h <;> simp_all
@@ -266,8 +278,8 @@ abbrev Spec (s : Term) (r : Except Exception Term) : Prop :=
 
 /-- What the integer arithmetic of the core gives. -/
 local macro "arith" : tactic => `(tactic|
-  simp [«attempt/3», «apply_op/3», Erlang.erlang.«==/2», bind, Except.bind, pure, Except.pure,
-    Lynx.Except.tryWith_ok])
+  simp [«attempt/3», «apply_op/3», Erlang.erlang.«==/2», Erlang.erlang.«/=/2», bind, Except.bind,
+    pure, Except.pure, Lynx.Except.tryWith_ok])
 
 /-- `x o u → x`, for an integer `x` and a unit `u` of `o`. -/
 theorem eval_unit (o : Term) (u : Int) (x env st : Term) (hi : «integer?/1» x = .ok Term.true)
@@ -632,6 +644,81 @@ theorem if_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_and/1» s)
     · left; simp [h, pure, Except.pure, Term.false]
   · left; rfl
 
+/-- A negated comparison is the other comparison: both evaluate `a`,
+then `b`, and compare. -/
+theorem eval_not_cmp (o o' : Term) (a b env st : Term)
+    (h : ∀ x y, «apply_op/3» o' x y = .ok
+      (if truthy (match «apply_op/3» o x y with | .ok v => v | .error _ => .atom "nil")
+        then .atom "false" else .atom "true"))
+    (ho : ∀ x y, ∃ v, «apply_op/3» o x y = .ok v) :
+    «eval/3» (.tuple #[.atom "not", .tuple #[.atom "op", o, a, b]]) env st =
+      «eval/3» (.tuple #[.atom "op", o', a, b]) env st := by
+  rw [eval_not, eval_op, eval_op, andThen_assoc]
+  apply andThen_congr
+  intro x s1 _
+  rw [andThen_assoc]
+  apply andThen_congr
+  intro y s2 _
+  obtain ⟨v, hv⟩ := ho x y
+  rw [op_result hv, andThen_R, op_result (h x y)]
+  simp [hv]
+
+/-- !(a == b) → a != b -/
+theorem not_eq_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_eq/1» s) := by
+  unfold «not_eq/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
+    · intro x y
+      rw [apply_ne, Semantics.apply_eq]
+      split <;> simp [Term.true, Term.false]
+    · exact fun x y => ⟨_, Semantics.apply_eq x y⟩
+  · left; rfl
+
+/-- !(a != b) → a == b -/
+theorem not_ne_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_ne/1» s) := by
+  unfold «not_ne/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
+    · intro x y
+      rw [apply_ne, Semantics.apply_eq]
+      split <;> simp [Term.true, Term.false]
+    · exact fun x y => ⟨_, apply_ne x y⟩
+  · left; rfl
+
+/-- x != x → false -/
+theorem ne_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_same/1» s) := by
+  unfold «ne_same/1»
+  split
+  · rename_i x y
+    rcases andAlso_bool (bb := false) (exact_bool x y) (total_bool x) with h | h
+    · right
+      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
+      have same : x = y := same_of_exact (by simp_all) (by simp_all) hx
+      subst same
+      refine ⟨.tuple #[.atom "lit", .atom "false"],
+        by simp [ht, bind, Except.bind, pure, Except.pure, Term.true], by simp, fun env hm st => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec x ht env hm st
+      simp only [eval_op, hv, andThen_R, eval_lit]
+      arith
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- x != true → !x -/
+theorem ne_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_true/1» s) := by
+  unfold «ne_true/1»
+  boolean_rule .tuple #[.atom "not", x],
+    rw [eval_op, eval_not]
+    apply andThen_congr
+    on_boolean
+
+/-- x != false → x -/
+theorem ne_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_false/1» s) := by
+  unfold «ne_false/1»
+  boolean_rule x,
+    rw [eval_op]
+    apply andThen_self
+    on_boolean
+
 theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
   unfold «rewrite/2»
   split
@@ -661,6 +748,11 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact or_false_spec _ hc
     | exact if_or_spec _ hc
     | exact if_and_spec _ hc
+    | exact not_eq_spec _ hc
+    | exact not_ne_spec _ hc
+    | exact ne_same_spec _ hc
+    | exact ne_true_spec _ hc
+    | exact ne_false_spec _ hc
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 

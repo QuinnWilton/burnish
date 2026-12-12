@@ -228,6 +228,11 @@ theorem apply_eq (x y : Term) :
       .ok (if Term.equal (Term.fuel x y) x y then Term.true else Term.false) := by
   simp [«apply_op/3», Erlang.erlang.«==/2»]
 
+theorem apply_ne (x y : Term) :
+    «apply_op/3» (.atom "ne") x y =
+      .ok (if Term.equal (Term.fuel x y) x y then Term.false else Term.true) := by
+  simp [«apply_op/3», Erlang.erlang.«/=/2»]
+
 theorem attempt_of_ok {o x y v : Term} (h : «apply_op/3» o x y = .ok v) :
     «attempt/3» o x y = .ok (.tuple #[.atom "ok", v]) := by
   simp [«attempt/3», h, bind, Except.bind, pure, Except.pure, Lynx.Except.tryWith_ok]
@@ -272,6 +277,7 @@ theorem apply_op_nx (op x y : Term) : NX («apply_op/3» op x y) := by
   · exact sub_nx x y
   · exact mul_nx x y
   · simp [NX, Erlang.erlang.«==/2»]
+  · simp [NX, Erlang.erlang.«/=/2»]
   · simp [NX]
 
 theorem map_get_nx (m k : Term) : NX (Elixir.Map.«get/2» m k) := by
@@ -408,15 +414,22 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     obtain ⟨va, ea⟩ := iha ha s
     obtain ⟨vb, eb⟩ := ihb hb s
     exact ⟨_, by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_eq va vb)]⟩
-  | case4 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m + n))
-  | case5 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m - n))
-  | case6 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m * n))
-  | case7 a ih =>
+  | case4 a b iha ihb =>
+    intro s
+    simp only [«total?/1»] at h
+    obtain ⟨ha, hb⟩ := andAlso_true h
+    obtain ⟨va, ea⟩ := iha ha s
+    obtain ⟨vb, eb⟩ := ihb hb s
+    exact ⟨_, by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_ne va vb)]⟩
+  | case5 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m + n))
+  | case6 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m - n))
+  | case7 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m * n))
+  | case8 a ih =>
     intro s
     simp only [«total?/1»] at h
     obtain ⟨v, ev⟩ := ih h s
     exact ⟨_, by rw [eval_not, ev, andThen_R]⟩
-  | case8 a b iha ihb =>
+  | case9 a b iha ihb =>
     intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
@@ -425,7 +438,7 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     split
     · exact ihb hb s
     · exact ⟨v, rfl⟩
-  | case9 a b iha ihb =>
+  | case10 a b iha ihb =>
     intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
@@ -434,7 +447,7 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     split
     · exact ⟨v, rfl⟩
     · exact ihb hb s
-  | case10 c t e ihc iht ihe =>
+  | case11 c t e ihc iht ihe =>
     intro s
     simp only [«total?/1»] at h
     obtain ⟨h1, he⟩ := andAlso_true h
@@ -444,14 +457,14 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     split
     · exact iht ht s
     · exact ihe he s
-  | case11 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+  | case12 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 =>
     exfalso
     unfold «total?/1» at h
     split at h
     all_goals first
       | exact n1 _ rfl | exact n2 _ rfl | exact n3 _ _ rfl | exact n4 _ _ rfl
-      | exact n5 _ _ rfl | exact n6 _ _ rfl | exact n7 _ rfl | exact n8 _ _ rfl
-      | exact n9 _ _ rfl | exact n10 _ _ _ rfl
+      | exact n5 _ _ rfl | exact n6 _ _ rfl | exact n7 _ _ rfl | exact n8 _ rfl
+      | exact n9 _ _ rfl | exact n10 _ _ rfl | exact n11 _ _ _ rfl
       | simp [pure, Except.pure, Term.true] at h
 
 /-! What the laws observe. -/

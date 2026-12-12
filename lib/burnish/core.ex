@@ -25,7 +25,7 @@ defmodule Burnish.Core do
   """
 
   @typedoc "A strict binary operator."
-  @type op() :: :add | :sub | :mul | :eq
+  @type op() :: :add | :sub | :mul | :eq | :ne
 
   @typedoc "An expression."
   @type t() ::
@@ -121,6 +121,7 @@ defmodule Burnish.Core do
   def apply_op(:sub, x, y), do: x - y
   def apply_op(:mul, x, y), do: x * y
   def apply_op(:eq, x, y), do: x == y
+  def apply_op(:ne, x, y), do: x != y
 
   @doc """
   `expr` with the subexpression at `path` replaced by `new`. A path names
@@ -152,6 +153,7 @@ defmodule Burnish.Core do
   @spec boolean?(t()) :: boolean()
   def boolean?({:lit, value}), do: is_boolean(value)
   def boolean?({:op, :eq, _a, _b}), do: true
+  def boolean?({:op, :ne, _a, _b}), do: true
   def boolean?({:not, _a}), do: true
   def boolean?({:and, a, b}), do: boolean?(a) and boolean?(b)
   def boolean?({:or, a, b}), do: boolean?(a) and boolean?(b)
@@ -166,6 +168,7 @@ defmodule Burnish.Core do
   def total?({:lit, _value}), do: true
   def total?({:var, _name}), do: true
   def total?({:op, :eq, a, b}), do: total?(a) and total?(b)
+  def total?({:op, :ne, a, b}), do: total?(a) and total?(b)
 
   def total?({:op, :add, a, b}),
     do: total?(a) and total?(b) and integer?(a) and integer?(b)

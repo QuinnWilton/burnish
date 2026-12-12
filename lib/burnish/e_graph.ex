@@ -205,6 +205,7 @@ defmodule Burnish.EGraph do
   end
 
   defp op_need(:eq, prop), do: total_need(prop)
+  defp op_need(:ne, prop), do: total_need(prop)
   defp op_need(_arith, prop) when prop in [:total, :int_total], do: :int_total
   defp op_need(_arith, :int), do: :int
   defp op_need(_arith, prop) when prop in [:any, :bool], do: :any

@@ -8,6 +8,8 @@ defmodule Burnish.LowerTest do
   test "lowers the forms the core models" do
     assert Lower.lower(quote(do: if(x, do: 1 + y, else: !z))) ==
              {:ok, {:if, {:var, :x}, {:op, :add, {:lit, 1}, {:var, :y}}, {:not, {:var, :z}}}}
+
+    assert Lower.lower(quote(do: x != 1)) == {:ok, {:op, :ne, {:var, :x}, {:lit, 1}}}
   end
 
   # The deprecated form is the subject here.

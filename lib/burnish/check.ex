@@ -44,6 +44,11 @@ defmodule Burnish.Check do
           | :or_false
           | :if_or
           | :if_and
+          | :not_eq
+          | :not_ne
+          | :ne_same
+          | :ne_true
+          | :ne_false
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -142,6 +147,10 @@ defmodule Burnish.Check do
   #   * `if c, do: false, else: true → !c` always holds.
   #   * `if a, do: a, else: b → a || b` and `if a, do: b, else: a →
   #     a && b` need `a` total: the `if` evaluates `a` twice.
+  #   * `!(a == b) → a != b` and `!(a != b) → a == b` always hold: both
+  #     evaluate `a`, then `b`, and compare.
+  #   * `x != x → false` needs `x` total, as `x == x → true` does.
+  #   * `x != true → !x` and `x != false → x` hold only for booleans.
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
   #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
@@ -174,6 +183,11 @@ defmodule Burnish.Check do
   def rewrite(:or_false, expr), do: or_false(expr)
   def rewrite(:if_or, expr), do: if_or(expr)
   def rewrite(:if_and, expr), do: if_and(expr)
+  def rewrite(:not_eq, expr), do: not_eq(expr)
+  def rewrite(:not_ne, expr), do: not_ne(expr)
+  def rewrite(:ne_same, expr), do: ne_same(expr)
+  def rewrite(:ne_true, expr), do: ne_true(expr)
+  def rewrite(:ne_false, expr), do: ne_false(expr)
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do
@@ -366,4 +380,37 @@ defmodule Burnish.Check do
   end
 
   defp if_and(_expr), do: :error
+
+  defp not_eq({:not, {:op, :eq, a, b}}), do: {:ok, {:op, :ne, a, b}}
+  defp not_eq(_expr), do: :error
+
+  defp not_ne({:not, {:op, :ne, a, b}}), do: {:ok, {:op, :eq, a, b}}
+  defp not_ne(_expr), do: :error
+
+  defp ne_same({:op, :ne, x, y}) do
+    case x === y and Core.total?(x) do
+      true -> {:ok, {:lit, false}}
+      false -> :error
+    end
+  end
+
+  defp ne_same(_expr), do: :error
+
+  defp ne_true({:op, :ne, x, {:lit, true}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, {:not, x}}
+      false -> :error
+    end
+  end
+
+  defp ne_true(_expr), do: :error
+
+  defp ne_false({:op, :ne, x, {:lit, false}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp ne_false(_expr), do: :error
 end

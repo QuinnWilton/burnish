@@ -204,15 +204,18 @@ theorem raise_ast_lowers (e : Term) :
     obtain ⟨⟨ho, ha⟩, hb⟩ := h
     obtain ⟨ra, hra, hla⟩ := iha ha m
     obtain ⟨rb, hrb, hlb⟩ := ihb hb m
-    have : o = .atom "add" ∨ o = .atom "sub" ∨ o = .atom "mul" ∨ o = .atom "eq" := by
+    have : o = .atom "add" ∨ o = .atom "sub" ∨ o = .atom "mul" ∨ o = .atom "eq" ∨
+        o = .atom "ne" := by
       by_cases h1 : o = .atom "add"
       · exact .inl h1
       by_cases h2 : o = .atom "sub"
       · exact .inr (.inl h2)
       by_cases h3 : o = .atom "mul"
       · exact .inr (.inr (.inl h3))
-      exact .inr (.inr (.inr (ho h1 h2 h3)))
-    rcases this with rfl | rfl | rfl | rfl <;>
+      by_cases h4 : o = .atom "eq"
+      · exact .inr (.inr (.inr (.inl h4)))
+      exact .inr (.inr (.inr (.inr (ho h1 h2 h3 h4))))
+    rcases this with rfl | rfl | rfl | rfl | rfl <;>
       simp only [«raise_ast/2», «symbol/1», hra, hrb, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
         Except.ok.injEq, exists_eq_left'] <;>
       lower_node
@@ -299,17 +302,17 @@ theorem reuse_returns (e o : Term) :
   induction e, o using «reuse/2».induct
   all_goals intro h
   -- The clauses whose condition is not a negation carry that as a premise.
-  case case12 =>
-    rw [«reuse/2».eq_12]
+  case case13 =>
+    rw [«reuse/2».eq_13]
     · reuse_clause
     all_goals assumption
-  case case13 _ _ _ _ _ _ _ _ _ hne _ _ _ _ _ =>
-    rw [«reuse/2».eq_13]
+  case case14 _ _ _ _ _ _ _ _ _ hne _ _ _ _ _ =>
+    rw [«reuse/2».eq_14]
     · clear hne
       reuse_clause
     · exact hne
-  case case14 =>
-    rw [«reuse/2».eq_14]
+  case case15 =>
+    rw [«reuse/2».eq_15]
     · exact ret_bind (line_returns _) fun l =>
         ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
     all_goals assumption
@@ -318,7 +321,7 @@ theorem reuse_returns (e o : Term) :
       | rw [«reuse/2».eq_1] | rw [«reuse/2».eq_2] | rw [«reuse/2».eq_3]
       | rw [«reuse/2».eq_4] | rw [«reuse/2».eq_5] | rw [«reuse/2».eq_6]
       | rw [«reuse/2».eq_7] | rw [«reuse/2».eq_8] | rw [«reuse/2».eq_9]
-      | rw [«reuse/2».eq_10] | rw [«reuse/2».eq_11]
+      | rw [«reuse/2».eq_10] | rw [«reuse/2».eq_11] | rw [«reuse/2».eq_12]
     reuse_clause
 
 /-! The law. -/
