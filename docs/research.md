@@ -216,6 +216,27 @@ text, checking that the result evaluates as the input did. The trust
 base is Elixir's parser, used to check the printer, and `Core.eval/2`
 matching the compiler on the forms lowered.
 
+**Does saturation stay within a formatter's budget?** With these rules
+it is not close. On random expressions of up to 200 nodes, saturation
+takes well under a millisecond, and a budget ten times larger (20,000
+nodes, 20 rounds) finds nothing smaller. Two things keep the e-graph
+small. Side conditions prune: a variable is not known to be an integer,
+so `add_comm` rarely fires on real code. And without associativity,
+commutativity only adds one mirrored node per sum, so growth is linear
+even when every operand is an integer literal. The well-known blow-up
+of equality saturation comes with associativity and commutativity
+together, which a formatter should not want anyway: it reorders what
+the author wrote. Commutativity on its own buys little (a few nodes in
+thousands, by letting `0 + x` meet `add_zero`).
+
+**Does extraction keep the code readable?** Not by size alone. Among
+terms of one size, extraction could pick the commuted twin, handing back
+`b + a` where `a + b` was written: about one simplified integer
+expression in a hundred. Extraction now breaks ties by how many nodes
+the rules made, preferring the author's, and needless reorderings fell
+to one in three thousand. A rewrite is still kept only when it is
+strictly smaller.
+
 ## Questions open
 
 **How are calls modelled?** The core covers integer arithmetic,
@@ -225,15 +246,3 @@ or have effects, with what is known of its result (boolean, list) as an
 analysis fact proved per function. Each new form needs `eval/2` clauses,
 `replace/3` and `at/2` clauses, and an arm in every induction: the
 proofs grow with the forms, not with the rules.
-
-**Does saturation stay within a formatter's budget?** Over the corpus
-the rewriting took under a second for all 5,082 files, but those had
-little to rewrite. Commutativity and richer rules grow the e-graph
-quickly; the budget (rounds, nodes) needs measuring on code that gives
-the rules work.
-
-**Does extraction keep the code readable?** Cost by AST size is the
-default, and a rewrite is kept only when it is strictly smaller. Among
-equally small terms extraction may pick a reordering (`b + a` for
-`a + b`) the author did not write; the cost should prefer the
-original's shape when two are close.
