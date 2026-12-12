@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- An `if` with a `nil` branch is no longer turned around when its
+  negated condition needs parentheses: `if a or b, do: nil, else: x`
+  and `if x in xs, do: nil, else: x` stay as written, as
+  `if !(a or b), do: x` reads no better. A condition whose negation
+  folds (`if x == :a, do: nil, else: y` → `if x != :a, do: y`) or
+  needs no parentheses (`if !valid?(x)`) is still turned around.
+
 - Calls known to return a boolean (Kernel's type checks and
   comparisons, `Map.has_key?/2`, `Keyword.has_key?/2`,
   `Keyword.keyword?/1`) count as booleans, each proved from the

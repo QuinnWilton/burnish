@@ -92,15 +92,31 @@ defmodule Burnish.Simplify do
   @doc """
   The size of `term` as code: its nodes, and one for each of an `if`'s
   keys, but an `else` of `nil` costs nothing, as the code leaves it out;
-  and one for the parentheses around a `&&` that is the right operand of
-  a `&&`, or a `||` of a `||`.
+  and one for parentheses: around a `&&` that is the right operand of a
+  `&&`, or a `||` of a `||`, and around what `!` negates unless it is a
+  variable, a literal, a call that is not an operator, or a negation.
+  So `if c, do: nil, else: e` becomes `if !c, do: e` only when `!c`
+  reads plainly or folds away (`!(a == b)` is `a != b`): `if !(a or b)`
+  is no simpler than what it replaces.
   Simplification looks for the term that costs least.
   """
   @spec cost(Core.t()) :: non_neg_integer()
   def cost({:if, c, t, {:lit, nil}}), do: 2 + cost(c) + cost(t)
   def cost({:if, c, t, e}), do: 3 + cost(c) + cost(t) + cost(e)
   def cost({tag, a, {tag, _, _} = b}) when tag in [:and, :or], do: 2 + cost(a) + cost(b)
+  def cost({:not, a}), do: own({:not, a}) + cost(a)
   def cost(term), do: term |> EGraph.children() |> Enum.map(&cost/1) |> Enum.sum() |> Kernel.+(1)
+
+  # Whether `!` prints its operand in parentheses: Elixir's printer
+  # parenthesizes an operator's operand of `!`, and a `!` over an `if`
+  # would read as a negated block.
+  defp parenthesized?({:call, {op, _meta, args}}) when is_atom(op) and is_list(args),
+    do: Macro.operator?(op, length(args))
+
+  defp parenthesized?({tag, _a, _b}) when tag in [:and, :or], do: true
+  defp parenthesized?({:op, _op, _a, _b}), do: true
+  defp parenthesized?({:if, _c, _t, _e}), do: true
+  defp parenthesized?(_term), do: false
 
   defp saturate(g, 0, _budget, _rules), do: g
 
@@ -503,6 +519,7 @@ defmodule Burnish.Simplify do
   defp own({:if, _c, _t, {:lit, nil}}), do: 1
   defp own({:if, _c, _t, _e}), do: 3
   defp own({tag, _a, {tag, _, _}}) when tag in [:and, :or], do: 2
+  defp own({:not, a}), do: if(parenthesized?(a), do: 2, else: 1)
   defp own(_term), do: 1
 
   defp extract(g, root, written) do

@@ -70,6 +70,17 @@ defmodule Burnish.FormatterTest do
              reject(x)
            end
            """
+
+    assert format("if x == :a, do: nil, else: y\n") == "if x != :a, do: y\n"
+
+    # A negation in parentheses reads no better than the `nil` it drops.
+    for kept <- [
+          "if a or b, do: nil, else: y\n",
+          "if x in xs, do: nil, else: y\n",
+          "if x && y, do: nil, else: z\n"
+        ] do
+      assert format(kept) == kept
+    end
   end
 
   test "turns an if that repeats its condition into || or &&" do
