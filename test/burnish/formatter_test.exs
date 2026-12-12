@@ -1,7 +1,11 @@
 defmodule Burnish.FormatterTest do
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
-  alias Burnish.Formatter
+  alias Burnish.{EGraph, Formatter, Lower}
+  alias Burnish.Test.CoreGen
+
+  import Burnish.Test.Outcome
 
   defp format(source), do: Formatter.format(source, [])
 
@@ -74,5 +78,49 @@ defmodule Burnish.FormatterTest do
   test "is idempotent" do
     once = format("def f(x), do: if(x, do: 1 + 0 + 0, else: 1)\n")
     assert format(once) == once
+  end
+
+  test "keeps the original where Elixir's printer would change the code" do
+    # Both branches are the same, so the outer `if` simplifies away, but
+    # Elixir prints `(!if ... end) - 1` as `!if ... end - 1`, which parses
+    # as `!((if ... end) - 1)`.
+    source = """
+    def f(c) do
+      if c do
+        !if c do
+          0
+        else
+          1
+        end
+      else
+        !if c do
+          0
+        else
+          1
+        end
+      end - 1
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  # End to end: whatever burnish prints evaluates as the code it was
+  # given, through lowering, the e-graph, the checker, raising, Elixir's
+  # printer and its parser. The law in test/laws/lower_test.exs proves
+  # the raising step; this holds the steps Lynx cannot model.
+  property "formatting keeps what the code evaluates to" do
+    opts = [literal_encoder: &{:ok, {:__block__, &2, [&1]}}, token_metadata: true]
+
+    check all(expr <- CoreGen.expr(), env <- CoreGen.env(), max_runs: 500) do
+      vars = [{:x, [], nil}, {:y, [], nil}]
+      source = Macro.to_string({:def, [], [{:f, [], vars}, [do: Lower.raise_ast(expr, [])]]})
+      {:def, _, [_, [{_, given}]]} = Code.string_to_quoted!(source, opts)
+      {:def, _, [_, [{_, printed}]]} = Code.string_to_quoted!(format(source), opts)
+      {:ok, given} = Lower.lower(given)
+      {:ok, printed} = Lower.lower(printed)
+      assert outcome(printed, env) == outcome(given, env)
+      assert EGraph.size(printed) <= EGraph.size(given)
+    end
   end
 end

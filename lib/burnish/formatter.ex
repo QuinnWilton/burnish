@@ -60,20 +60,52 @@ defmodule Burnish.Formatter do
       ] ++ opts
 
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
+    {rewritten, changed?} = if overrides_kernel?(forms), do: {forms, false}, else: rewrite(forms)
 
-    {forms, changed?} =
-      if overrides_kernel?(forms), do: {forms, false}, else: rewrite(forms)
+    original = fn ->
+      forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
+    end
 
-    doc =
-      if changed?,
-        do: Code.quoted_to_algebra(forms, [comments: comments, escape: false] ++ opts),
-        else: Code.Formatter.to_algebra(forms, [comments: comments] ++ opts)
+    if changed? do
+      printed =
+        rewritten
+        |> Code.quoted_to_algebra([comments: comments, escape: false] ++ opts)
+        |> render(line_length)
 
+      if printed_as?(printed, rewritten, to_quoted_opts), do: printed, else: original.()
+    else
+      original.()
+    end
+  end
+
+  defp render(doc, line_length) do
     case doc |> Inspect.Algebra.format(line_length) |> IO.iodata_to_binary() do
       "" -> ""
       formatted -> formatted <> "\n"
     end
   end
+
+  # Elixir's printer does not always print what it is given: it prints
+  # `(!if c, do: a, else: b) + 0` without parentheses, which parses as
+  # `!((if ...) + 0)`. So the printed code is parsed back and compared
+  # with the AST that was meant; if they differ, the file keeps its
+  # original code.
+  @doc false
+  @spec printed_as?(String.t(), Macro.t(), keyword()) :: boolean()
+  def printed_as?(printed, quoted, to_quoted_opts) do
+    case Code.string_to_quoted(printed, to_quoted_opts) do
+      {:ok, parsed} -> shape(parsed) == shape(quoted)
+      {:error, _reason} -> false
+    end
+  end
+
+  # The AST without metadata, and with the formatter's literal wrappers
+  # removed, so code that prints the same compares equal.
+  defp shape({:__block__, _meta, [single]}), do: shape(single)
+  defp shape({form, _meta, args}), do: {shape(form), shape(args)}
+  defp shape({left, right}), do: {shape(left), shape(right)}
+  defp shape(list) when is_list(list), do: Enum.map(list, &shape/1)
+  defp shape(other), do: other
 
   @doc false
   @spec rewrite(Macro.t()) :: {Macro.t(), boolean()}

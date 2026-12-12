@@ -24,7 +24,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   subtrees of modelled forms (a call may raise); `raise_like/2` reuses
   the original AST wherever the rewrite left it alone.
 - `Burnish.Formatter` — the `mix format` plugin. Descends only into
-  arguments known to be evaluated: a macro's arguments are data.
+  arguments known to be evaluated: a macro's arguments are data. Parses
+  back what it prints, as Elixir's printer can change code.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising.
@@ -46,6 +47,11 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`
   returns from every id and is idempotent, and a union joins its two
   classes, keeps every class joined before and joins nothing else.
+- `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
+  raises, and what `raise_like/2` builds, around any original AST,
+  lowers back to the term it was given. Elixir's printer and parser are
+  outside Lynx; `Burnish.Formatter` parses back what it prints instead,
+  and a property test holds the whole pipeline end to end.
 - `test/laws/semantics` is a postlude shared by the groups that reason
   about `Burnish.Core`: evaluation never exhausts, the analyses are
   sound, and `replace_congr`.
