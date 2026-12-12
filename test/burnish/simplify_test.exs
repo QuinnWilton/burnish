@@ -36,7 +36,13 @@ defmodule Burnish.SimplifyTest do
             {{:or, {:lit, false}, n}, n},
             {{:or, {:lit, 1}, n}, {:lit, 1}},
             {{:and, n, n}, n},
-            {{:or, n, n}, n}
+            {{:or, n, n}, n},
+            {{:not, {:not, {:op, :eq, x, n}}}, {:op, :eq, x, n}},
+            {{:op, :eq, {:op, :eq, x, n}, {:lit, true}}, {:op, :eq, x, n}},
+            {{:op, :eq, {:not, x}, {:lit, false}}, {:not, {:not, x}}},
+            {{:if, {:not, x}, {:lit, true}, {:lit, false}}, {:not, x}},
+            {{:and, {:op, :eq, x, n}, {:lit, true}}, {:op, :eq, x, n}},
+            {{:or, {:not, x}, {:lit, false}}, {:not, x}}
           ] do
         assert %{term: ^simplified, checked?: true} =
                  Simplify.simplify(term, rules: Simplify.rules() -- [:fold_add])

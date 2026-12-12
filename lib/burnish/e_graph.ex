@@ -133,8 +133,9 @@ defmodule Burnish.EGraph do
 
   @doc """
   For each class, a member term showing each property it can: `:any`
-  (some term), `:int` (`Core.integer?/1`), `:total` (`Core.total?/1`) and
-  `:int_total` (both at once). The smallest found is kept.
+  (some term), `:int` (`Core.integer?/1`), `:total` (`Core.total?/1`),
+  `:int_total` (both at once) and `:bool` (`Core.boolean?/1`). The
+  smallest found is kept.
   """
   @spec witnesses(t()) :: %{non_neg_integer() => %{atom() => Core.t()}}
   def witnesses(g), do: witnesses(g, %{})
@@ -163,7 +164,7 @@ defmodule Burnish.EGraph do
   # of its children. Each property is decided as `Core` decides it, on the
   # term built here.
   defp candidates(node) do
-    [:any, :int, :total, :int_total]
+    [:any, :int, :total, :int_total, :bool]
     |> Enum.flat_map(fn prop ->
       case build(node, prop) do
         nil -> []
@@ -177,6 +178,7 @@ defmodule Burnish.EGraph do
   defp shows?(:int, term), do: Core.integer?(term)
   defp shows?(:total, term), do: Core.total?(term)
   defp shows?(:int_total, term), do: Core.integer?(term) and Core.total?(term)
+  defp shows?(:bool, term), do: Core.boolean?(term)
 
   # The term for `node` whose children are the witnesses that make it show
   # `prop`, if they exist.
@@ -190,18 +192,20 @@ defmodule Burnish.EGraph do
 
   defp build({:not, a}, prop), do: pick([{a, total_need(prop)}], &{:not, &1})
 
-  defp build({tag, a, b}, prop) when tag in [:and, :or],
-    do: pick([{a, total_need(prop)}, {b, total_need(prop)}], &{tag, &1, &2})
+  defp build({tag, a, b}, prop) when tag in [:and, :or] do
+    need = if prop == :bool, do: :bool, else: total_need(prop)
+    pick([{a, need}, {b, need}], &{tag, &1, &2})
+  end
 
   defp build({:if, c, t, e}, prop) do
-    branch = if prop in [:int, :int_total], do: prop, else: total_need(prop)
+    branch = if prop in [:int, :int_total, :bool], do: prop, else: total_need(prop)
     pick([{c, total_need(prop)}, {t, branch}, {e, branch}], &{:if, &1, &2, &3})
   end
 
   defp op_need(:eq, prop), do: total_need(prop)
   defp op_need(_arith, prop) when prop in [:total, :int_total], do: :int_total
   defp op_need(_arith, :int), do: :int
-  defp op_need(_arith, :any), do: :any
+  defp op_need(_arith, prop) when prop in [:any, :bool], do: :any
 
   defp total_need(prop) when prop in [:total, :int_total], do: :total
   defp total_need(_prop), do: :any

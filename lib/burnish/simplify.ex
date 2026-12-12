@@ -30,7 +30,13 @@ defmodule Burnish.Simplify do
     :and_lit,
     :or_lit,
     :and_same,
-    :or_same
+    :or_same,
+    :not_not,
+    :eq_true,
+    :eq_false,
+    :if_bool,
+    :and_true,
+    :or_false
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -173,12 +179,32 @@ defmodule Burnish.Simplify do
     sub_zero ++ sub_same
   end
 
-  defp matches(g, {:op, :eq, a, b}, w, _m) do
+  defp matches(g, {:op, :eq, a, b}, w, m) do
     wa = witness(g, w, a)
+    lb = lits(g, m, b)
 
-    if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
-      do: [{:eq_same, {:op, :eq, wa[:total], wa[:total]}, {:lit, true}}],
-      else: []
+    eq_same =
+      if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
+        do: [{:eq_same, {:op, :eq, wa[:total], wa[:total]}, {:lit, true}}],
+        else: []
+
+    eq_true =
+      if true in lb and wa[:bool],
+        do: [{:eq_true, {:op, :eq, wa[:bool], {:lit, true}}, wa[:bool]}],
+        else: []
+
+    eq_false =
+      if false in lb and wa[:bool],
+        do: [{:eq_false, {:op, :eq, wa[:bool], {:lit, false}}, {:not, wa[:bool]}}],
+        else: []
+
+    eq_same ++ eq_true ++ eq_false
+  end
+
+  defp matches(g, {:not, a}, w, m) do
+    for x <- nots(g, m, a),
+        wx = witness(g, w, x)[:bool],
+        do: {:not_not, {:not, {:not, wx}}, wx}
   end
 
   defp matches(g, {:if, c, t, e}, w, m) do
@@ -205,7 +231,12 @@ defmodule Burnish.Simplify do
         do: [{:if_negate, {:if, wc[:any], {:lit, false}, {:lit, true}}, {:not, wc[:any]}}],
         else: []
 
-    if_same ++ if_not ++ if_lit ++ if_negate
+    if_bool =
+      if true in lits(g, m, t) and false in lits(g, m, e) and wc[:bool],
+        do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
+        else: []
+
+    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
@@ -220,7 +251,16 @@ defmodule Burnish.Simplify do
         do: [{:"#{tag}_same", {tag, b_any, b_any}, b_any}],
         else: []
 
-    lit ++ same
+    # `x && true → x` and `x || false → x`, for boolean `x`.
+    neutral = tag == :and
+    wa = witness(g, w, a)[:bool]
+
+    unit =
+      if neutral in lits(g, m, b) and wa,
+        do: [{if(neutral, do: :and_true, else: :or_false), {tag, wa, {:lit, neutral}}, wa}],
+        else: []
+
+    lit ++ same ++ unit
   end
 
   defp matches(_g, _node, _w, _m), do: []
