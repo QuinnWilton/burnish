@@ -460,6 +460,55 @@ itself is printed as `&&`, `||` or `!`, which the left operand being a
 boolean makes no different. The lookup needs no proof beyond that it
 returns: `raise_like/2` keeps only a candidate that lowers back.
 
+**What would closures in the core buy, and what would they cost?** Less
+than the pipelines suggest. The rules people reach for over `Enum`
+reorder the calls a closure makes: `xs |> Enum.map(f) |> Enum.map(g)`
+calls every `f` before any `g`, and `Enum.map(xs, &g.(f.(&1)))`
+alternates them. Under the relation burnish keeps (the same calls, in
+the same order, and the same value or exception) the fused form is the
+original only where the reordering cannot show: `g` never raises and
+makes no calls, or `xs` is a list (enumerating it does nothing) and `f`
+never raises and makes no calls. Either needs the closure's body, which
+`total?` would then judge, and the second needs a list, which only a
+literal or a call known to return one gives. A count over the
+workspace shows how little that leaves: tests of emptiness by `length`
+or `Enum.count` (`length(xs) == 0`, `Enum.count(xs) > 0`) are common,
+and nearly all test a variable, whose type nothing in the syntax
+gives.
+
+A closure's body could join the core as a binder, `{:fn, x, body}`,
+and Lynx could prove the meaning of `{:map, xs, {:fn, x, body}}` as it
+proves the others: the meaning law would run `Enum.map(xs, fn v ->
+outcome(body, bind(env, x, v)) end)`, a concrete closure Lynx
+translates, for any `body` at all, on a list `xs`. What it costs is the
+engine's: binders are what the e-graph was built to leave out (a rule
+under a binder must respect what the binder captures, and two members
+of a class may differ in their free variables), so each would need its
+own congruence and its own side condition on capture.
+
+A rule that only changes how a closure is written fares no better.
+`fn x -> f(x) end` and `&f/1` behave alike when called, but they are
+different values, as Lynx models them too: a function is its module,
+name, arity and captures, so they differ under `==` and in a message,
+and an equation between `Enum.map(xs, fn x -> f(x) end)` and
+`Enum.map(xs, &f/1)` would hold only for callees that do nothing with
+the function but apply it, proved per callee, for an `f` no law can
+range over.
+
+**Which relation should a formatter keep?** The strict one, on the
+evidence so far. "Raises iff the original raises" would admit
+`Enum.map(xs, f) |> Enum.into(%{})` → `Map.new(xs, f)`, whose runs
+differ only in which exception a two-argument `f` raises, but a
+`rescue` clause, a supervisor's restart log and a test's
+`assert_raise` all tell exceptions apart, and a formatter that changed
+one would change what the program does there. A relation that let the
+rewrite fail differently only where nothing catches would need to know
+the context, which a formatter rewriting one expression at a time does
+not. The rules the strict relation rejects are few in the code
+counted, and each would need a fact about its operands (a list, a
+one-argument function) that the syntax does not give; that, not the
+relation, is what keeps them out.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is
