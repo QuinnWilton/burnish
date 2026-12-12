@@ -903,12 +903,12 @@ defmodule Burnish.FormatterTest do
   end
 
   # Whether every call in `term` is one `CoreGen` makes, a leaf.
-  defp generated_calls?({:call, {name, _meta, _args}}), do: name in [:f, :g, :is_atom]
-
   defp generated_calls?(
          {:call, {{:., _dot, [{:__aliases__, _alias, [:String]}, :starts_with?]}, _meta, _args}}
        ),
        do: true
+
+  defp generated_calls?({:call, {name, _meta, _args}}), do: name in [:f, :g, :is_atom]
 
   defp generated_calls?({:call, _code}), do: false
   defp generated_calls?({:op, _op, a, b}), do: generated_calls?(a) and generated_calls?(b)
