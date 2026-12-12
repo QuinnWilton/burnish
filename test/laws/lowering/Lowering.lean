@@ -162,6 +162,80 @@ theorem drop_spec (x : Term) : ∃ y, «drop/1» x = .ok y ∧ (Term.Canonical x
 
 end Defaults
 
+/-! `Burnish.Core.boolean?/1`, which `lower/1` asks of a `case`'s
+subject: it answers with a boolean on any term. -/
+
+section Core
+
+open Elixir.Burnish.Core
+
+theorem core_andAlso_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.andAlso a b bb) := by
+  rcases ha with rfl | rfl
+  · simpa [Lynx.Except.andAlso_eq, bind, Except.bind, Term.true] using hb
+  · simp [IsBool, Lynx.Except.andAlso_eq]
+
+theorem core_arity_returns (l : Term) : ∃ i : Int, «arity/1» l = .ok (.integer i) := by
+  induction l using «arity/1».induct with
+  | case1 _ args ih =>
+    obtain ⟨i, hi⟩ := ih
+    exact ⟨i + 1, by rw [«arity/1».eq_def]; simp [hi]⟩
+  | case2 l nc =>
+    refine ⟨0, ?_⟩
+    rw [«arity/1».eq_def]
+    split
+    · exact (nc _ _ rfl).elim
+    · rfl
+
+theorem core_member_bool (v : Term) (l : List Term) :
+    IsBool (Erlang.lists.«member/2» v (Term.list l)) := by
+  rw [Erlang.lists.«member/2_list»]
+  split <;> simp [IsBool, Term.true, Term.false]
+
+theorem core_returns_bool (c : Term) : IsBool («returns_boolean?/1» c) := by
+  unfold «returns_boolean?/1»
+  split
+  · rename_i args
+    obtain ⟨i, hi⟩ := core_arity_returns args
+    simp only [hi, bind, Except.bind]
+    exact core_member_bool _ _
+  · rename_i args _
+    obtain ⟨i, hi⟩ := core_arity_returns args
+    simp only [hi, bind, Except.bind]
+    exact core_member_bool _ _
+  · simp [IsBool, pure, Except.pure]
+
+/-- `boolean?/1`, which lowering a `case` asks of its subject, answers
+with a boolean on any term. -/
+theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
+  induction x using «boolean?/1».induct with
+  | case1 value =>
+    simp only [«boolean?/1»]
+    unfold Erlang.erlang.«is_boolean/1»
+    split <;> simp [IsBool]
+  | case2 a b | case3 a b | case4 a => simp [«boolean?/1», IsBool, pure, Except.pure]
+  | case5 a b iha ihb | case6 a b iha ihb =>
+    simpa [«boolean?/1»] using core_andAlso_bool (bb := true) iha ihb
+  | case7 c t e iht ihe => simpa [«boolean?/1»] using core_andAlso_bool (bb := true) iht ihe
+  | case8 code => simpa [«boolean?/1»] using core_returns_bool code
+  | case9 a b | case10 a b | case11 a b | case12 a b =>
+    simp [«boolean?/1», IsBool, pure, Except.pure]
+  | case13 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 =>
+    unfold «boolean?/1»
+    split
+    all_goals first
+      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
+      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
+      | exact (n7 _ _ _ rfl).elim | exact (n8 _ rfl).elim
+      | exact (n9 _ _ rfl).elim | exact (n10 _ _ rfl).elim | exact (n11 _ _ rfl).elim
+      | exact (n12 _ _ rfl).elim
+      | simp [IsBool, pure, Except.pure]
+
+theorem boolean_returns (x : Term) : Returns («boolean?/1» x) := by
+  rcases boolean_bool x with h | h <;> simp [h]
+
+end Core
+
 theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
   unfold «opaque/1»
   obtain ⟨y, hy, _⟩ := drop_spec x
@@ -243,6 +317,7 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | exact literal_returns _
   | exact opaque_returns _
   | (apply ret_bind (key_returns _))
+  | (apply ret_bind (boolean_returns _))
   | (apply ret_bind; from_ih $ih)
   | intro _
   | split))

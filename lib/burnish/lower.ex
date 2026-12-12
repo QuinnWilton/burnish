@@ -5,7 +5,9 @@ defmodule Burnish.Lower do
   The core models integer, boolean, `nil` and atom literals, variables,
   `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `!`, `&&`, `||`,
   `if`/`else` and `unless`/`else`
-  (as `if` over `!`). Any other code, a call above all, is lowered as a
+  (as `if` over `!`), a `cond` of one condition, and a `case` on a
+  boolean with a `true` and a `false` clause (as `if`, and printed as
+  the `case` it was). Any other code, a call above all, is lowered as a
   `{:call, code}`: evaluated in place, once, for whatever it returns,
   raises or does. A call that passes a standard function's default
   explicitly is lowered as the call without it (`Burnish.Defaults`),
@@ -130,6 +132,22 @@ defmodule Burnish.Lower do
 
       _ ->
         opaque(code)
+    end
+  end
+
+  # A `case` with a clause for `true` and one for `false`, on a subject
+  # whose every value is a boolean, is an `if`: no other value reaches
+  # it, so it never raises `CaseClauseError`. On any other subject the
+  # two differ, and any other `case` stays a call.
+  def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
+    with {:ok, s} <- lower(s),
+         {:ok, b1} <- lower(b1),
+         {:ok, b2} <- lower(b2) do
+      case {key(k), key(p1), key(p2), Core.boolean?(s)} do
+        {:do, true, false, true} -> {:ok, {:if, s, b1, b2}}
+        {:do, false, true, true} -> {:ok, {:if, s, b2, b1}}
+        _ -> opaque(code)
+      end
     end
   end
 
@@ -300,6 +318,23 @@ defmodule Burnish.Lower do
       end
 
     {:if, meta, [reuse(c, oc), branches]}
+  end
+
+  # A `case` on a boolean stays a `case`, written as its author chose,
+  # its clauses in their order, each body the branch for its boolean.
+  # Were the condition no longer known to be a boolean, the result would
+  # not lower back, and `raise_like/2` would print the `if`.
+  defp respell(
+         {:if, c, t, e},
+         {:case, meta, [os, [{k, [{:->, m1, [[p1], b1]}, {:->, m2, [[p2], b2]}]}]]}
+       ) do
+    clauses =
+      case key(p1) do
+        true -> [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]
+        _false -> [{:->, m1, [[p1], reuse(e, b1)]}, {:->, m2, [[p2], reuse(t, b2)]}]
+      end
+
+    {:case, meta, [reuse(c, os), [{k, clauses}]]}
   end
 
   defp respell(expr, original), do: reuse(expr, original)

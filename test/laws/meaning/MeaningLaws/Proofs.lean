@@ -143,6 +143,51 @@ theorem cond_true_lowers (c t e env s : Term) :
   obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
   simp [«cond_true_lowers:ensures/5», h, hv]
 
+/-- A `case` on a boolean picks the branch the `if` does. -/
+theorem case_true_false_lowers (c t e env s : Term)
+    (requires : «case_true_false_lowers:requires/5» c t e env s = .ok Term.true) :
+    «case_true_false_lowers:ensures/5» c t e env s = .ok Term.true := by
+  have h : «case_true_false/5» c t e env s = «outcome/3» (.tuple #[.atom "if", c, t, e]) env s := by
+    rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
+    simp only [«case_true_false_lowers:requires/5», «boolean_outcome?/3», outcome_eq] at requires
+    simp only [«case_true_false/5», outcome_eq, andThen]
+    -- The subject's outcome, as both sides go on from it: a raise
+    -- passes, a boolean picks the same branch, and anything else falls
+    -- through on both.
+    generalize caught («eval/3» c env s) = r at requires ⊢
+    cases r with
+    | error err => rfl
+    | ok g =>
+      simp only [bind, Except.bind] at requires ⊢
+      split
+      · next x s1 =>
+        rcases bool_of _ requires with rfl | rfl <;> simp [truthy, Term.isMember]
+      · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
+  simp [«case_true_false_lowers:ensures/5», h, hv]
+
+theorem case_false_true_lowers (c t e env s : Term)
+    (requires : «case_false_true_lowers:requires/5» c t e env s = .ok Term.true) :
+    «case_false_true_lowers:ensures/5» c t e env s = .ok Term.true := by
+  have h : «case_false_true/5» c t e env s = «outcome/3» (.tuple #[.atom "if", c, t, e]) env s := by
+    rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
+    simp only [«case_false_true_lowers:requires/5», «boolean_outcome?/3», outcome_eq] at requires
+    simp only [«case_false_true/5», outcome_eq, andThen]
+    -- The subject's outcome, as both sides go on from it: a raise
+    -- passes, a boolean picks the same branch, and anything else falls
+    -- through on both.
+    generalize caught («eval/3» c env s) = r at requires ⊢
+    cases r with
+    | error err => rfl
+    | ok g =>
+      simp only [bind, Except.bind] at requires ⊢
+      split
+      · next x s1 =>
+        rcases bool_of _ requires with rfl | rfl <;> simp [truthy, Term.isMember]
+      · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
+  simp [«case_false_true_lowers:ensures/5», h, hv]
+
 theorem and_also_lowers (a b env s : Term) :
     «and_also_lowers:ensures/4» a b env s = .ok Term.true := by
   have h : «and_also/4» a b env s = «outcome/3» (.tuple #[.atom "and", a, b]) env s := by

@@ -240,19 +240,21 @@ theorem reuse_returns (e o : Term) :
   case case15 => rw [«reuse/2».eq_17]; reuse_clause
   case case16 => rw [«reuse/2».eq_18]; reuse_clause
 
-/-- `respell/2` prints a `cond` of one condition as an `if`, reusing
-its parts, and leaves everything else to `reuse/2`. -/
+/-- `respell/2` prints a `cond` of one condition as an `if`, and a
+`case` on a boolean as a `case`, reusing their parts, and leaves
+everything else to `reuse/2`. -/
 theorem respell_returns (e o : Term) (h : «printable?/1» e = .ok Term.true) :
     Returns («respell/2» e o) := by
   unfold «respell/2»
   split
-  · repeat' (first
-      | exact returns_ok _
-      | (apply ret_bind; apply reuse_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
-      | (apply ret_bind)
-      | intro _
-      | split)
-  · exact reuse_returns _ _ h
+  case h_3 => exact reuse_returns _ _ h
+  all_goals repeat' (first
+    | exact returns_ok _
+    | (apply ret_bind (key_returns _))
+    | (apply ret_bind; apply reuse_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
+    | (apply ret_bind)
+    | intro _
+    | split)
 
 /-! What each form lowers to. -/
 
@@ -338,6 +340,64 @@ theorem cond_shape (c t e md m1 m2 kd last : Term)
   obtain ⟨le, he⟩ := lower_returns e
   simp only [«cond_shape:ensures/8», «cond_lowers?/8», hc, ht, he, bind, Except.bind]
   shape_node
+
+/-- A `case` node, its two clauses as given. -/
+abbrev caseNode (md s kd m1 p1 b1 m2 p2 b2 : Term) : Term :=
+  .tuple #[.atom "case", md, Term.list [s, Term.list [.tuple #[kd, Term.list
+    [.tuple #[.atom "->", m1, Term.list [Term.list [p1], b1]],
+     .tuple #[.atom "->", m2, Term.list [Term.list [p2], b2]]]]]]]
+
+/-- A `case` with its `true` clause first, on a subject that lowers to a
+boolean, lowers to the `if`. -/
+theorem lower_case_tf {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (h1 : «lower/1» b1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (h2 : «lower/1» b2 = .ok (.tuple ⟨[.atom "ok", l2]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do")) (hp1 : «key/1» p1 = .ok (.atom "true"))
+    (hp2 : «key/1» p2 = .ok (.atom "false"))
+    (hb : Elixir.Burnish.Core.«boolean?/1» s1 = .ok (.atom "true")) :
+    «lower/1» (caseNode md s kd m1 p1 b1 m2 p2 b2) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "if", s1, l1, l2]]) := by
+  rw [«lower/1».eq_def]
+  simp only [caseNode, Term.list]
+  simp_all [Erlang.erlang.«is_atom/1»]
+
+/-- And with its `false` clause first. -/
+theorem lower_case_ft {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (h1 : «lower/1» b1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (h2 : «lower/1» b2 = .ok (.tuple ⟨[.atom "ok", l2]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do")) (hp1 : «key/1» p1 = .ok (.atom "false"))
+    (hp2 : «key/1» p2 = .ok (.atom "true"))
+    (hb : Elixir.Burnish.Core.«boolean?/1» s1 = .ok (.atom "true")) :
+    «lower/1» (caseNode md s kd m1 p1 b1 m2 p2 b2) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "if", s1, l2, l1]]) := by
+  rw [«lower/1».eq_def]
+  simp only [caseNode, Term.list]
+  simp_all [Erlang.erlang.«is_atom/1»]
+
+theorem case_shape (s t e md m1 m2 kd pt pf : Term)
+    (requires : «case_shape:requires/9» s t e md m1 m2 kd pt pf = .ok Term.true) :
+    «case_shape:ensures/9» s t e md m1 m2 kd pt pf = .ok Term.true := by
+  obtain ⟨h12, hf⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
+  obtain ⟨hd, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h12
+  have hkd := key_of hd
+  have hkt := key_of ht
+  have hkf := key_of hf
+  obtain ⟨ls, hs⟩ := lower_returns s
+  obtain ⟨lt, hlt⟩ := lower_returns t
+  obtain ⟨le, hle⟩ := lower_returns e
+  simp only [«case_shape:ensures/9», «case_lowers?/9», hs, hlt, hle, bind, Except.bind, pure,
+    Except.pure]
+  split
+  · rename_i s1 t1 e1
+    rcases boolean_bool s1 with hb | hb
+    · have tf := lower_case_tf (md := md) (m1 := m1) (m2 := m2) hs hlt hle hkd hkt hkf hb
+      have ft := lower_case_ft (md := md) (m1 := m1) (m2 := m2) hs hle hlt hkd hkf hkt hb
+      simp only [caseNode] at tf ft
+      simp_all [Erlang.erlang.«=:=/2», Term.true]
+    · simp [hb, Term.true]
+  · rfl
 
 /-! The leaves: literals and variables. -/
 
@@ -489,6 +549,10 @@ theorem key_true {k : Term} (h : «key/1» k = .ok (.atom "true")) :
     «matches?/1» k = .ok Term.false :=
   key_ok h
 
+theorem key_false {k : Term} (h : «key/1» k = .ok (.atom "false")) :
+    «matches?/1» k = .ok Term.false :=
+  key_ok h
+
 /-- A clause of `lower/1` that returned: each part it lowered returned
 too, and by `ih` holds no match; a part read as a key holds none either. -/
 macro "no_match_clause" h:ident : tactic => `(tactic| (
@@ -499,7 +563,7 @@ macro "no_match_clause" h:ident : tactic => `(tactic| (
     | exact literal_ok $h
     | (simp at $h:ident; done)
     | (simp_all [matches_node, matches_cons, matches_pair, matches_nil, matches_atom, key_do, key_else,
-        key_true, Term.false])))
+        key_true, key_false, Term.false])))
 
 theorem lower_block' (md v : Term) :
     «lower/1» (.tuple ⟨[.atom "__block__", md, .cons v .nil]⟩) = «lower/1» v := by

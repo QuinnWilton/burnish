@@ -2,7 +2,7 @@ defmodule Burnish.LowerLawsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
 
-  alias Burnish.Lower
+  alias Burnish.{Core, Lower}
 
   @moduletag timeout: :infinity
 
@@ -81,6 +81,25 @@ defmodule Burnish.LowerLawsTest do
       {{:ok, c1}, {:ok, t1}, {:ok, e1}} ->
         clauses = [{:->, m1, [[c], t]}, {:->, m2, [[last], e]}]
         Lower.lower({:cond, meta, [[{kd, clauses}]]}) === {:ok, {:if, c1, t1, e1}}
+
+      _parts ->
+        true
+    end
+  end
+
+  # A `case` with a `true` and a `false` clause, in either order, on a
+  # subject that lowers to a boolean, lowers to the `if` that runs the
+  # `true` clause's body when the subject is `true`.
+  @doc false
+  def case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf) do
+    case {Lower.lower(s), Lower.lower(t), Lower.lower(e)} do
+      {{:ok, s1}, {:ok, t1}, {:ok, e1}} ->
+        true_first = [{:->, m1, [[pt], t]}, {:->, m2, [[pf], e]}]
+        false_first = [{:->, m1, [[pf], e]}, {:->, m2, [[pt], t]}]
+
+        not Core.boolean?(s1) or
+          (Lower.lower({:case, meta, [s, [{kd, true_first}]]}) === {:ok, {:if, s1, t1, e1}} and
+             Lower.lower({:case, meta, [s, [{kd, false_first}]]}) === {:ok, {:if, s1, t1, e1}})
 
       _parts ->
         true
@@ -166,6 +185,11 @@ defmodule Burnish.LowerLawsTest do
       requires: key?(kd, :do) and key?(last, true),
       ensures: cond_lowers?(c, t, e, meta, m1, m2, kd, last),
       proof: ~LEAN"exact LowerLaws.cond_shape _ _ _ _ _ _ _ _ requires"
+
+    law case_shape(s, t, e, meta, m1, m2, kd, pt, pf),
+      requires: key?(kd, :do) and key?(pt, true) and key?(pf, false),
+      ensures: case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf),
+      proof: ~LEAN"exact LowerLaws.case_shape _ _ _ _ _ _ _ _ _ requires"
 
     law literal_shape(v, meta),
       requires: is_integer(v) or is_atom(v),

@@ -405,6 +405,30 @@ these hold; under the strict one burnish uses, a rule over closures
 needs to see the closure's body, and that is the next increment worth
 trying: an `fn` whose body the core models.
 
+**Can a `case` on literal patterns join the core?** The one the code
+holds most often can: `case c do true -> a; false -> b end`, with its
+clauses in either order (some 450 times across the workspace, a third
+on a comparison). It is the `if` exactly when every value of `c` is a
+boolean; on any other value the `case` raises `CaseClauseError` and the
+`if` takes a branch. So `Lower` lowers it to the `if` only when
+`Core.boolean?/1` holds of the lowered subject, the analysis the
+checker already trusts, and the meaning law for it assumes only that
+the subject's outcome is a boolean when it returns, which
+`boolean_spec` gives for every such subject. No new core form, no new
+rule and no change to the checker: the rules about `if` apply as they
+are, so `case !(a > b)` swaps its bodies and a `case` whose bodies are
+`true` and `false` becomes its subject.
+
+What it is printed as is a choice the proofs leave open, and the
+answer was not `if`. Burnish's own code writes `case x do true -> ...;
+false -> ... end` throughout, a style its author chose, and a formatter
+that rewrote the form whenever it could would fight that. So a `case` is
+printed as a `case` with its clauses in their order; it becomes an `if`
+only where the rewrite leaves a subject no longer known to be a boolean,
+which `raise_like/2`'s check catches. Other literal patterns (atoms,
+`nil` and a wildcard) would need a core form of their own, with a test
+of equality where `if` tests truthiness.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

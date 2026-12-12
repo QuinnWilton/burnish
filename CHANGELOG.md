@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A `case` with a `true` and a `false` clause, on a subject known to be
+  a boolean (a comparison, `!`, or a call such as `is_atom/1` or
+  `Map.has_key?/2`), is simplified as the `if` it is, and printed as a
+  `case` still: `case !(a > b) do true -> x; false -> y end` swaps its
+  bodies, and `case Map.has_key?(m, k) do true -> true; false -> false
+  end` becomes `Map.has_key?(m, k)`. On any other subject the two differ,
+  as the `case` raises `CaseClauseError`, and it is left alone.
 - A call that passes a standard function's default argument explicitly
   is written without it: `Map.get(m, k, nil)` → `Map.get(m, k)`, and so
   for `Map.pop/3`, `Keyword.get/3`, `Keyword.pop/3`, `List.first/2`,

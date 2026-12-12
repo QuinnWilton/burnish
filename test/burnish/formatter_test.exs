@@ -361,6 +361,59 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "simplifies a case on a boolean, keeping it a case" do
+    assert format("""
+           def f(x, y, m) do
+             a =
+               case !(x > y) do
+                 true -> :small
+                 false -> :big
+               end
+
+             b =
+               case Map.has_key?(m, :k) do
+                 false -> false
+                 true -> true
+               end
+
+             {a, b}
+           end
+           """) == """
+           def f(x, y, m) do
+             a =
+               case x > y do
+                 true -> :big
+                 false -> :small
+               end
+
+             b =
+               Map.has_key?(m, :k)
+
+             {a, b}
+           end
+           """
+  end
+
+  test "leaves alone a case on what may not be a boolean" do
+    source = """
+    def f(x) do
+      case g(x) do
+        true -> 1 + 0
+        false -> 2
+      end
+    end
+    """
+
+    assert format(source) == """
+           def f(x) do
+             case g(x) do
+               true -> 1
+               false -> 2
+             end
+           end
+           """
+  end
+
   test "leaves out a default argument passed explicitly" do
     assert format("""
            def f(m, xs, opts) do

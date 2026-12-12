@@ -74,6 +74,49 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `case c do true -> t; false -> e end`, the one `case` that lowers,
+  # and the same with its clauses the other way round. `Lower` lowers it
+  # only on a subject `Core.boolean?/1` holds of, every value of which is
+  # a boolean (proved in `test/laws/check`), so the laws assume as much
+  # of the subject's outcome: on any other value the `case` raises
+  # `CaseClauseError` and the `if` does not.
+  @doc false
+  def case_true_false(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case x do
+          true -> outcome(t, env, s1)
+          false -> outcome(e, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  @doc false
+  def case_false_true(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case x do
+          false -> outcome(e, env, s1)
+          true -> outcome(t, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # Whether `c` gives a boolean, when it returns.
+  @doc false
+  def boolean_outcome?(c, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, _s1} -> is_boolean(x)
+      _other -> true
+    end
+  end
+
   # `a && b`: `{:second}` stands for the second operand, so `&&` gives
   # it exactly when it would go on to `b`, and the falsy `a` otherwise.
   @doc false
@@ -124,6 +167,16 @@ defmodule Burnish.MeaningLawsTest do
     law cond_true_lowers(c, t, e, env, s),
       ensures: cond_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
       proof: ~LEAN"exact MeaningLaws.cond_true_lowers _ _ _ _ _"
+
+    law case_true_false_lowers(c, t, e, env, s),
+      requires: boolean_outcome?(c, env, s),
+      ensures: case_true_false(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.case_true_false_lowers _ _ _ _ _ requires"
+
+    law case_false_true_lowers(c, t, e, env, s),
+      requires: boolean_outcome?(c, env, s),
+      ensures: case_false_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.case_false_true_lowers _ _ _ _ _ requires"
 
     law and_also_lowers(a, b, env, s),
       ensures: and_also(a, b, env, s) === outcome({:and, a, b}, env, s),
