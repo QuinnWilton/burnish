@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A file whose rewritten code Elixir's printer raises on is no longer a
+  crash: the printer is tried again with an `if`'s keys as the parser
+  writes them, which it prints where a do-block cannot go (a map's
+  value, a one-line `do:`), and failing that the file is formatted as
+  Elixir alone formats it.
+- A strict operator kept from the original is printed only where its
+  rewritten left operand is a boolean: `if(is_atom(a) and b, do: if(c,
+  do: 1, else: 2), else: 2)` becomes `if((is_atom(a) and b) && c, ...)`
+  rather than an `and` over `is_atom(a) && b`, which lowers to a call.
 - More defaults passed explicitly are left out: `Enum.sort_by(xs, f,
   :asc)` → `Enum.sort_by(xs, f)`, and so for `Enum.chunk_every/4` and
   `Stream.chunk_every/4` with `[]`, `Exception.format/3` and

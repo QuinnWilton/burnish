@@ -102,16 +102,47 @@ defmodule Burnish.Formatter do
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
     end
 
-    if changed? do
-      printed =
-        rewritten
-        |> Code.quoted_to_algebra([comments: comments, escape: false] ++ opts)
-        |> render(line_length)
-
-      if printed_as?(printed, rewritten, to_quoted_opts), do: printed, else: original.()
+    with true <- changed?,
+         {:ok, printed} <-
+           print(rewritten, [comments: comments, escape: false] ++ opts, line_length),
+         true <- printed_as?(printed, rewritten, to_quoted_opts) do
+      printed
     else
-      original.()
+      _unchanged -> original.()
     end
+  end
+
+  # Elixir's printer raises on a call with a keyword argument whose keys
+  # are plain atoms, as `quote` writes them and as `Burnish.Lower` builds
+  # an `if`, where a do-block cannot go (the value of a map's key, say).
+  # The keys written as the parser writes keyword keys print there, as
+  # `do:`, so the printer is tried with them before the file is left as
+  # Elixir alone formats it. They print a do-block as `do:` elsewhere
+  # too, which is why they are the second try.
+  defp print(ast, opts, line_length) do
+    case printed(ast, opts, line_length) do
+      {:ok, printed} -> {:ok, printed}
+      :error -> printed(keyword_keys(ast), opts, line_length)
+    end
+  end
+
+  defp printed(ast, opts, line_length) do
+    {:ok, ast |> Code.quoted_to_algebra(opts) |> render(line_length)}
+  rescue
+    _printer_error -> :error
+  end
+
+  defp keyword_keys(ast) do
+    Macro.prewalk(ast, fn
+      list when is_list(list) ->
+        Enum.map(list, fn
+          {key, value} when is_atom(key) -> {{:__block__, [format: :keyword], [key]}, value}
+          other -> other
+        end)
+
+      other ->
+        other
+    end)
   end
 
   defp render(doc, line_length) do

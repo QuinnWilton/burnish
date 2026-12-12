@@ -452,6 +452,34 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "prints an if it builds where Elixir's printer would raise" do
+    # The `if` a `cond` prints as, with keys as `quote` writes them, as a
+    # map's value inside a one-line `do:`: Elixir's printer raises on it,
+    # and prints it with the keys as the parser writes them.
+    assert format("""
+           def f(arity, name),
+             do: %{
+               label: name,
+               text:
+                 cond do
+                   arity == 0 -> "\#{name}()"
+                   true -> "\#{name}(x)"
+                 end
+             }
+           """) == """
+           def f(arity, name),
+             do: %{
+               label: name,
+               text:
+                 if arity == 0 do
+                   "\#{name}()"
+                 else
+                   "\#{name}(x)"
+                 end
+             }
+           """
+  end
+
   test "leaves alone and, or and not on what may not be a boolean" do
     # Each raises on an `x` that is not a boolean, where its simplified
     # form would not.

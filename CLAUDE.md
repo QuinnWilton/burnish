@@ -65,7 +65,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   `Burnish.Positions` gives, outermost first, and replaces one only if
   it is still a position of the code as rewritten so far, and never one
   calling a module by a name the file aliases elsewhere. Parses back
-  what it prints, as Elixir's printer can change code.
+  what it prints, as Elixir's printer can change code, and retries with
+  parser-style keyword keys where the printer raises on built ones.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising. `rewrite/2`
