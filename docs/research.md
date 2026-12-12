@@ -408,10 +408,16 @@ The table was widened from data: every standard function's literal
 defaults, read from its docs, against the calls the workspace writes.
 Only the last default a function declares can be left out (the shorter
 arity fills that one), and the equation needs the longer function's
-code not at all, so the group cuts each longer function off and the
-equations stay `rfl`. Three kinds stayed out. A default that says
-something, a unit (`:second`, in `DateTime.diff/3` and its kin) or a
-timeout (`GenServer.call/3`'s `5000`), is noise to the machine but not
+code not at all, so the group cuts each longer function off. That
+is also why each equation is proved by rewriting with the shorter
+function and not by `rfl`: a cutoff ignores its arguments, so `rfl`
+proves the longer function applied to any default equal to it (until
+this was found, it did; every entry turned out right). Three kinds
+stayed out. A default that says something, a unit (`:second`, in
+`DateTime.diff/3` and its kin), a timeout (`GenServer.call/3`'s and
+`Task.yield/2`'s `5000`), an exit status (`System.halt(0)`), an
+encoding (`URI.encode_query/2`'s `:www_form`) or a file name
+(`Code.compile_string/2`'s `"nofile"`), is noise to the machine but not
 to the reader. `Integer.to_string/2` the compiler rewrites to
 `:erlang.integer_to_binary/2` before Lynx sees it, so there is no call
 to relate. And `GenServer.start_link/3`, which Lynx models rather than

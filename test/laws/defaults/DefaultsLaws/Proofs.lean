@@ -94,4 +94,25 @@ theorem option_parser_parse (argv : Term) :
 theorem stream_chunk_every (xs n k : Term) :
     Elixir.Stream.«chunk_every/3» xs n k = Elixir.Stream.«chunk_every/4» xs n k .nil := by rw [Elixir.Stream.«chunk_every/3»]
 
+theorem access_key (k : Term) :
+    Elixir.Access.«key/1» k = Elixir.Access.«key/2» k (.atom "nil") := by rw [Elixir.Access.«key/1»]
+
+theorem application_get_env (a k : Term) :
+    Elixir.Application.«get_env/2» a k = Elixir.Application.«get_env/3» a k (.atom "nil") := by rw [Elixir.Application.«get_env/2»]
+
+theorem exception_format_banner (k p : Term) :
+    Elixir.Exception.«format_banner/2» k p = Elixir.Exception.«format_banner/3» k p .nil := by rw [Elixir.Exception.«format_banner/2»]
+
+theorem file_open (p : Term) :
+    Elixir.File.«open/1» p = Elixir.File.«open/2» p .nil := by rw [Elixir.File.«open/1»]
+
+theorem list_keysort (l i : Term) :
+    Elixir.List.«keysort/2» l i = Elixir.List.«keysort/3» l i (.atom "asc") := by rw [Elixir.List.«keysort/2»]
+
+theorem module_get_attribute (m k : Term) :
+    Elixir.Module.«get_attribute/2» m k = Elixir.Module.«get_attribute/3» m k (.atom "nil") := by rw [Elixir.Module.«get_attribute/2»]
+
+theorem system_get_env (v : Term) :
+    Elixir.System.«get_env/1» v = Elixir.System.«get_env/2» v (.atom "nil") := by rw [Elixir.System.«get_env/1»]
+
 end DefaultsLaws

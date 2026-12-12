@@ -61,6 +61,18 @@ defmodule Burnish.DefaultsLawsTest do
      OptionParser.next(argv, []), OptionParser.parse(argv), OptionParser.parse(argv, [])}
   end
 
+  # Functions that read the world: the application environment, the
+  # operating system's, a file, a module being compiled.
+  @doc false
+  def reached_world(map, key, app, tuples, kind, payload, path, module) do
+    {Access.key(key), Access.key(key, nil), Application.get_env(app, key),
+     Application.get_env(app, key, nil), Exception.format_banner(kind, payload),
+     Exception.format_banner(kind, payload, []), File.open(path), File.open(path, []),
+     List.keysort(tuples, map), List.keysort(tuples, map, :asc),
+     Module.get_attribute(module, key), Module.get_attribute(module, key, nil),
+     System.get_env(path), System.get_env(path, nil)}
+  end
+
   reached =
     __ENV__.file
     |> File.read!()
@@ -106,6 +118,13 @@ defmodule Burnish.DefaultsLawsTest do
     cutoff &OptionParser.next/2
     cutoff &OptionParser.parse/2
     cutoff &Stream.chunk_every/4
+    cutoff &Access.key/2
+    cutoff &Application.get_env/3
+    cutoff &Exception.format_banner/3
+    cutoff &File.open/2
+    cutoff &List.keysort/3
+    cutoff &Module.get_attribute/3
+    cutoff &System.get_env/2
 
     law reached(a, b, f),
       ensures: is_function(fn -> reached(a, b, f) end, 0),
@@ -114,6 +133,14 @@ defmodule Burnish.DefaultsLawsTest do
     law reached_more(a, b, c, f),
       ensures: is_function(fn -> reached_more(a, b, c, f) end, 0),
       proof: ~LEAN"simp [«reached_more:ensures/4», Erlang.erlang.«is_function/2»]"
+
+    law reached_world(map, key, app, tuples, kind, payload, path, module),
+      ensures:
+        is_function(
+          fn -> reached_world(map, key, app, tuples, kind, payload, path, module) end,
+          0
+        ),
+      proof: ~LEAN"simp [«reached_world:ensures/8», Erlang.erlang.«is_function/2»]"
 
     law reached_typed(kind, payload, x, string, argv),
       ensures: is_function(fn -> reached_typed(kind, payload, x, string, argv) end, 0),

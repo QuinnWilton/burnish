@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Seven more standard functions have their literal default left out:
+  `Access.key/2`, `Application.get_env/3`, `Module.get_attribute/3` and
+  `System.get_env/2` (`nil`), `Exception.format_banner/3` and
+  `File.open/2` (`[]`) and `List.keysort/3` (`:asc`).
 - A call to a module whose name the file aliases to another module
   keeps the default it passes: with `alias My.Exception`,
   `Exception.format(k, e, [])` was written as `Exception.format(k, e)`,
