@@ -216,6 +216,12 @@ no `termination_by`/`decreasing_by` suffix can use it.
   boolean whatever the module. A model that answered some boolean for
   any other module (an unknown, not a fixed one) would let a law say
   exactly that and no more.
+- A private helper that calls back into a recursive function makes the
+  two mutually recursive: each needs its own termination hint, and
+  Lean's functional induction then wants a motive per function, which
+  `induction ... using` cannot take, so every proof by induction on the
+  first breaks. `Burnish.Lower` passes the recursive call's result to a
+  helper instead (`scope(lower(t), t)`), so the helper does not recurse.
 - Lynx reports a warning's column counting from 1, where Lean counts
   from 0, which matters to a script that edits by column.
 - A law whose proof passes deletes its `tmp/` translation, so reading
