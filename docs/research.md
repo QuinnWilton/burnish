@@ -229,7 +229,10 @@ no position reaches), and `defimpl`, whose body is a module body as
 `defmodule`'s is. Code in an implementation beside its struct, and in
 a string concatenation, was out of reach: eight more files of the
 workspace and the corpus (`if(path, do: path, else: [])` is `path ||
-[]` inside `URI`'s `String.Chars` implementation). What it cannot see is what a
+[]` inside `URI`'s `String.Chars` implementation). The other
+macros that evaluate their arguments (`is_nil`, `in`, `then`, `tap`,
+`to_string`, `raise`), taken all together, would reach one file more,
+so they stay out rather than each be reviewed. What it cannot see is what a
 macro injects: a `use` that imports a macro with a Kernel function's
 name at another arity, aliases a standard module's name, or overrides
 `Kernel` would go unnoticed. Without expanding macros the formatter
