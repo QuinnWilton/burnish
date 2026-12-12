@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A call to a module whose name the file aliases to another module
+  keeps the default it passes: with `alias My.Exception`,
+  `Exception.format(k, e, [])` was written as `Exception.format(k, e)`,
+  a call to `My.Exception.format/2`. `Positions.aliased/1` now also
+  takes the modules `Burnish.Defaults` names.
 - The arguments of a local call to a function the file's one module
   defines with `def` or `defp` are rewritten, as such a call is no
   macro: an imported macro of the same name and arity would not

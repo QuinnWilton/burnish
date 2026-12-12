@@ -657,6 +657,21 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "keeps a default passed to a module whose name the file aliases" do
+    # `My.Exception` need not define `format/2`.
+    source = """
+    defmodule A do
+      alias My.Exception
+
+      def f(k, e), do: Exception.format(k, e, [])
+      def g(argv), do: argv |> OptionParser.parse([]) |> elem(0)
+      defmodule OptionParser, do: def(parse(argv, opts), do: {argv, opts})
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "leaves out a default that is an empty list, a number or an atom" do
     assert format("""
            def f(e, xs, s, x) do

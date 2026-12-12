@@ -61,6 +61,13 @@ defmodule Burnish.Positions do
                        uniq: true,
                        do: module
 
+  # The standard modules whose calls `Burnish.Defaults` rewrites: a file
+  # that aliases one of their names means another module by it, whose
+  # function may have no shorter arity.
+  @default_modules for {module, _name, _arity, _index, _default} <- Burnish.Defaults.defaults(),
+                       uniq: true,
+                       do: module
+
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
   @type position() :: [non_neg_integer()]
 
@@ -177,7 +184,10 @@ defmodule Burnish.Positions do
   @spec aliased(Macro.t()) :: [atom()]
   def aliased(ast) do
     {_ast, names} = Macro.prewalk(ast, [], &alias_names/2)
-    names |> Enum.filter(&(&1 in @plain_modules or &1 in @boolean_modules)) |> Enum.uniq()
+
+    names
+    |> Enum.filter(&(&1 in @plain_modules or &1 in @boolean_modules or &1 in @default_modules))
+    |> Enum.uniq()
   end
 
   defp alias_names({:defmodule, _meta, [_name, body]} = ast, names) do
