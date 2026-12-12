@@ -192,6 +192,28 @@ fifteen sites compare a standard predicate or a comparison with a
 boolean. The 177 `x == true` compare a variable or a field, and 35
 compare a predicate of the project's own, whose result type is unknown.
 
+The shapes counted since, and where they led:
+
+- An `if` with one boolean literal branch (about eighty) became `&&`
+  or `||`. Over a non-boolean condition only the negated forms are
+  sound (`!c && x`), and they read well only when `c` negates without
+  parentheses and `x` reads as a boolean: the matcher proposes them only
+  then, as the checker need not care.
+- A nested `if` sharing its `else` (fourteen) merges over `&&`, which
+  needed regrouping (`a && (b && c)` prints its parentheses) and a cost
+  that counts an `if`'s `do` key, as the code does.
+- A `cond` of one condition (nineteen; credo's `CondStatements`) is an
+  `if` in the core, and is printed as one: a respelling, no rule.
+- Not worth it, or not sound: Elixir's strict `and`, `or` and `not`
+  are common, but the one shape a rule would change, `if not c ...
+  else` (about twenty), needs `c` to be a boolean, and it is mostly a
+  call. Ordering comparisons give three `max`/`min` shapes and no
+  negated ones. `length(x) > 0` (forty; credo's
+  `ExpensiveEmptyEnumCheck`) is not `x != []` on an improper list, where
+  `length/1` raises. A `case` over `true` and `false` (about forty)
+  raises on a non-boolean, as an `if` would not; one over `nil` and a
+  variable binds that variable.
+
 **Is a formatter's output stable?** Checking that burnish's output is
 stable under a second run found that Elixir's own formatter is not, on
 one shape of call: since 1.19, a call without parentheses whose first
