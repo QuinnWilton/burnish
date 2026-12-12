@@ -14,7 +14,28 @@ defmodule Burnish.Simplify do
   @type option() ::
           {:iterations, pos_integer()} | {:nodes, pos_integer()} | {:rules, [Check.rule()]}
 
-  @rules [:add_zero, :mul_zero, :add_comm, :if_same, :fold_add]
+  @rules [
+    :add_zero,
+    :mul_zero,
+    :add_comm,
+    :if_same,
+    :fold_add,
+    :mul_one,
+    :sub_zero,
+    :sub_same,
+    :eq_same,
+    :if_not,
+    :if_lit,
+    :if_negate,
+    :and_lit,
+    :or_lit,
+    :and_same,
+    :or_same
+  ]
+
+  @doc "The rules `simplify/2` uses unless given others."
+  @spec rules() :: [Check.rule()]
+  def rules, do: @rules
 
   @typedoc "What a simplification gives, and how the checker got there."
   @type result() :: %{term: Core.t(), steps: [Check.step()], checked?: boolean()}
@@ -51,11 +72,11 @@ defmodule Burnish.Simplify do
       g
     else
       witnesses = EGraph.witnesses(g)
-      lits = lits(g)
+      members = members(g)
 
       {next, changed?} =
         g.nodes
-        |> Enum.flat_map(fn {_id, node} -> matches(g, node, witnesses, lits) end)
+        |> Enum.flat_map(fn {_id, node} -> matches(g, node, witnesses, members) end)
         |> Enum.filter(fn {rule, _lhs, _rhs} -> rule in rules end)
         |> Enum.uniq()
         |> Enum.reduce({g, false}, fn {rule, lhs, rhs}, {g, changed?} ->
@@ -70,21 +91,31 @@ defmodule Burnish.Simplify do
     end
   end
 
-  # The literals in each class, by root.
-  defp lits(g) do
-    for {id, {:lit, value}} <- g.nodes, reduce: %{} do
-      acc -> Map.update(acc, EGraph.find(g, id), [value], &[value | &1])
+  # The nodes in each class, by root.
+  defp members(g) do
+    for {id, node} <- g.nodes, reduce: %{} do
+      acc -> Map.update(acc, EGraph.find(g, id), [node], &[node | &1])
     end
   end
+
+  defp lits(g, members, id) do
+    for {:lit, value} <- Map.get(members, EGraph.find(g, id), []), do: value
+  end
+
+  defp nots(g, members, id) do
+    for {:not, a} <- Map.get(members, EGraph.find(g, id), []), do: a
+  end
+
+  defp witness(g, w, id), do: Map.get(w, EGraph.find(g, id), %{})
 
   # Each rule's instance at `node`, its pattern variables bound to the
   # witnesses that show its side condition, so the checker decides the
   # condition on the very term the rule rewrites.
-  defp matches(g, {:op, :add, a, b}, w, lits) do
-    wa = Map.get(w, EGraph.find(g, a), %{})
-    wb = Map.get(w, EGraph.find(g, b), %{})
-    la = Map.get(lits, EGraph.find(g, a), [])
-    lb = Map.get(lits, EGraph.find(g, b), [])
+  defp matches(g, {:op, :add, a, b}, w, m) do
+    wa = witness(g, w, a)
+    wb = witness(g, w, b)
+    la = lits(g, m, a)
+    lb = lits(g, m, b)
 
     add_zero =
       if 0 in lb and wa[:int],
@@ -109,26 +140,95 @@ defmodule Burnish.Simplify do
     add_zero ++ add_comm ++ fold_add
   end
 
-  defp matches(g, {:op, :mul, a, b}, w, lits) do
-    wa = Map.get(w, EGraph.find(g, a), %{})
+  defp matches(g, {:op, :mul, a, b}, w, m) do
+    wa = witness(g, w, a)
+    lb = lits(g, m, b)
 
-    if 0 in Map.get(lits, EGraph.find(g, b), []) and wa[:int_total],
-      do: [{:mul_zero, {:op, :mul, wa[:int_total], {:lit, 0}}, {:lit, 0}}],
+    mul_zero =
+      if 0 in lb and wa[:int_total],
+        do: [{:mul_zero, {:op, :mul, wa[:int_total], {:lit, 0}}, {:lit, 0}}],
+        else: []
+
+    mul_one =
+      if 1 in lb and wa[:int],
+        do: [{:mul_one, {:op, :mul, wa[:int], {:lit, 1}}, wa[:int]}],
+        else: []
+
+    mul_zero ++ mul_one
+  end
+
+  defp matches(g, {:op, :sub, a, b}, w, m) do
+    wa = witness(g, w, a)
+
+    sub_zero =
+      if 0 in lits(g, m, b) and wa[:int],
+        do: [{:sub_zero, {:op, :sub, wa[:int], {:lit, 0}}, wa[:int]}],
+        else: []
+
+    sub_same =
+      if EGraph.find(g, a) == EGraph.find(g, b) and wa[:int_total],
+        do: [{:sub_same, {:op, :sub, wa[:int_total], wa[:int_total]}, {:lit, 0}}],
+        else: []
+
+    sub_zero ++ sub_same
+  end
+
+  defp matches(g, {:op, :eq, a, b}, w, _m) do
+    wa = witness(g, w, a)
+
+    if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
+      do: [{:eq_same, {:op, :eq, wa[:total], wa[:total]}, {:lit, true}}],
       else: []
   end
 
-  defp matches(g, {:if, c, t, e}, w, _lits) do
-    wc = Map.get(w, EGraph.find(g, c), %{})
-    wt = Map.get(w, EGraph.find(g, t), %{})
+  defp matches(g, {:if, c, t, e}, w, m) do
+    wc = witness(g, w, c)
+    t_any = witness(g, w, t)[:any]
+    e_any = witness(g, w, e)[:any]
 
-    if EGraph.find(g, t) == EGraph.find(g, e) and wc[:total],
-      do: [{:if_same, {:if, wc[:total], wt[:any], wt[:any]}, wt[:any]}],
-      else: []
+    if_same =
+      if EGraph.find(g, t) == EGraph.find(g, e) and wc[:total],
+        do: [{:if_same, {:if, wc[:total], t_any, t_any}, t_any}],
+        else: []
+
+    if_not =
+      for inner <- nots(g, m, c),
+          c_any = witness(g, w, inner)[:any],
+          do: {:if_not, {:if, {:not, c_any}, t_any, e_any}, {:if, c_any, e_any, t_any}}
+
+    if_lit =
+      for v <- lits(g, m, c),
+          do: {:if_lit, {:if, {:lit, v}, t_any, e_any}, if(v, do: t_any, else: e_any)}
+
+    if_negate =
+      if false in lits(g, m, t) and true in lits(g, m, e),
+        do: [{:if_negate, {:if, wc[:any], {:lit, false}, {:lit, true}}, {:not, wc[:any]}}],
+        else: []
+
+    if_same ++ if_not ++ if_lit ++ if_negate
   end
 
-  defp matches(_g, _node, _w, _lits), do: []
+  defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
+    b_any = witness(g, w, b)[:any]
 
-  # The smallest term in the class of `root`.
+    lit =
+      for v <- lits(g, m, a),
+          do: {:"#{tag}_lit", {tag, {:lit, v}, b_any}, decided(tag, v, b_any)}
+
+    same =
+      if EGraph.find(g, a) == EGraph.find(g, b),
+        do: [{:"#{tag}_same", {tag, b_any, b_any}, b_any}],
+        else: []
+
+    lit ++ same
+  end
+
+  defp matches(_g, _node, _w, _m), do: []
+
+  # What `&&` or `||` gives when its first operand is the literal `v`.
+  defp decided(:and, v, b), do: if(v, do: b, else: {:lit, v})
+  defp decided(:or, v, b), do: if(v, do: {:lit, v}, else: b)
+
   # The smallest term in each class. Among terms of one size it prefers
   # the one with fewest nodes the rules made, those with ids from
   # `written` on: without that, `add_comm` could hand back `b + a` where

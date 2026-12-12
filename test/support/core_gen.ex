@@ -4,7 +4,8 @@ defmodule Burnish.Test.CoreGen do
   import StreamData
 
   # Core expressions over a few variables and small literals, with
-  # zeroes and repeated subterms common enough for the rules to fire.
+  # zeroes, ones and repeated subterms common enough for the rules to
+  # fire.
   @spec expr() :: StreamData.t(Burnish.Core.t())
   def expr do
     leaf =
@@ -23,7 +24,9 @@ defmodule Burnish.Test.CoreGen do
         map(child, &{:not, &1}),
         map({member_of([:and, :or]), child, child}, fn {tag, a, b} -> {tag, a, b} end),
         map({child, child, child}, fn {c, t, e} -> {:if, c, t, e} end),
-        map({child, child}, fn {c, t} -> {:if, c, t, t} end)
+        map({child, child}, fn {c, t} -> {:if, c, t, t} end),
+        map({member_of([:sub, :eq]), child}, fn {op, a} -> {:op, op, a, a} end),
+        map({member_of([:and, :or]), child}, fn {tag, a} -> {tag, a, a} end)
       ])
     end)
   end
