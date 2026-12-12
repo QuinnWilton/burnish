@@ -43,7 +43,11 @@ defmodule Burnish.Simplify do
     :not_ne,
     :ne_same,
     :ne_true,
-    :ne_false
+    :ne_false,
+    :if_true,
+    :if_false,
+    :if_not_and,
+    :if_not_or
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -294,7 +298,11 @@ defmodule Burnish.Simplify do
     if_same ++
       if_not ++
       if_lit ++
-      if_negate ++ if_bool ++ repeats(g, {c, t, e}, w, m) ++ else_only(g, {c, t, e}, w, m)
+      if_negate ++
+      if_bool ++
+      repeats(g, {c, t, e}, w, m) ++
+      else_only(g, {c, t, e}, w, m) ++
+      one_literal(g, {c, t, e}, w, m)
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
@@ -324,6 +332,33 @@ defmodule Burnish.Simplify do
   end
 
   defp matches(_g, _node, _w, _m), do: []
+
+  # An `if` with one boolean literal branch is `&&` or `||`: over `c` if
+  # it is a boolean, as those give `c` itself, and over `!c` always.
+  defp one_literal(g, {c, t, e}, w, m) do
+    wc = witness(g, w, c)
+    t_any = witness(g, w, t)[:any]
+    e_any = witness(g, w, e)[:any]
+    lt = lits(g, m, t)
+    le = lits(g, m, e)
+
+    for {applies?, instance} <- [
+          {true in lt and wc[:bool],
+           fn -> {:if_true, {:if, wc[:bool], {:lit, true}, e_any}, {:or, wc[:bool], e_any}} end},
+          {false in le and wc[:bool],
+           fn -> {:if_false, {:if, wc[:bool], t_any, {:lit, false}}, {:and, wc[:bool], t_any}} end},
+          {false in lt,
+           fn ->
+             {:if_not_and, {:if, wc[:any], {:lit, false}, e_any}, {:and, {:not, wc[:any]}, e_any}}
+           end},
+          {true in le,
+           fn ->
+             {:if_not_or, {:if, wc[:any], t_any, {:lit, true}}, {:or, {:not, wc[:any]}, t_any}}
+           end}
+        ],
+        applies?,
+        do: instance.()
+  end
 
   # `if c, do: nil, else: e` is `if !c, do: e` by `if_not` backwards: the
   # code leaves out an `else` of `nil`, so it prints smaller.

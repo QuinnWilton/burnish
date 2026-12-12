@@ -47,6 +47,10 @@ defmodule Burnish.SimplifyTest do
             {{:if, x, x, n}, {:or, x, n}},
             {{:if, x, n, x}, {:and, x, n}},
             {{:if, x, {:lit, nil}, n}, {:if, {:not, x}, n, {:lit, nil}}},
+            {{:if, {:op, :eq, x, n}, {:lit, true}, x}, {:or, {:op, :eq, x, n}, x}},
+            {{:if, {:op, :eq, x, n}, x, {:lit, false}}, {:and, {:op, :eq, x, n}, x}},
+            {{:if, x, {:lit, false}, n}, {:and, {:not, x}, n}},
+            {{:if, x, n, {:lit, true}}, {:or, {:not, x}, n}},
             {{:not, {:op, :eq, x, n}}, {:op, :ne, x, n}},
             {{:not, {:op, :ne, x, n}}, {:op, :eq, x, n}},
             {{:op, :ne, x, x}, {:lit, false}},
@@ -68,6 +72,8 @@ defmodule Burnish.SimplifyTest do
             {:op, :sub, {:var, :x}, {:var, :x}},
             # `1 + y` may raise, which `true` would not.
             {:op, :eq, {:op, :add, {:lit, 1}, {:var, :y}}, {:op, :add, {:lit, 1}, {:var, :y}}},
+            # `x` may be any term: `x || 1` gives `x`, where the `if` gives `true`.
+            {:if, {:var, :x}, {:lit, true}, {:lit, 1}},
             # `x` may be any term, so `x != false` is not `x`.
             {:op, :ne, {:var, :x}, {:lit, false}},
             # The `if` calls `f()` twice; `f() || 1` would call it once.

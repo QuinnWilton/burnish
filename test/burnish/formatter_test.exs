@@ -106,6 +106,36 @@ defmodule Burnish.FormatterTest do
              "def f(a, b), do: if(a.(), do: a.(), else: b)\n"
   end
 
+  test "turns an if with one boolean literal branch into && or ||" do
+    assert format("def f(a, b), do: if(a == 1, do: true, else: b)\n") ==
+             "def f(a, b), do: a == 1 || b\n"
+
+    # Negating the condition is proved but off by default: on a compound
+    # condition it reads worse than the `if`.
+    assert format("def f(a, b), do: if(ok?(a), do: false, else: b)\n") ==
+             "def f(a, b), do: if(ok?(a), do: false, else: b)\n"
+
+    assert Formatter.format("def f(a, b), do: if(ok?(a), do: false, else: b)\n",
+             burnish: [rules: [:if_not_and]]
+           ) == "def f(a, b), do: !ok?(a) && b\n"
+
+    # Statements stay statements, not an operand of `||`.
+    source = """
+    if a == 1 do
+      true
+    else
+      log(a)
+      false
+    end
+    """
+
+    assert format(source) == source
+
+    # `a` may be any term: `a || b` gives `a`, where the `if` gives `true`.
+    assert format("def f(a, b), do: if(a, do: true, else: b)\n") ==
+             "def f(a, b), do: if(a, do: true, else: b)\n"
+  end
+
   test "drops what a boolean already says" do
     assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
              "def f(x, y), do: x == y\n"

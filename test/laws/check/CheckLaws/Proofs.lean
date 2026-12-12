@@ -719,6 +719,60 @@ theorem ne_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_false/1�
     apply andThen_self
     on_boolean
 
+/-- if c, do: true, else: e → c || e, for a boolean `c` -/
+theorem if_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_true/1» s) := by
+  unfold «if_true/1»
+  split
+  · rename_i x e
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨.tuple #[.atom "or", x, e], by simp [hb, pure, Except.pure, Term.true],
+        by simp_all, fun env _ st => ?_⟩
+      rw [eval_if, eval_or]
+      apply andThen_congr
+      intro v s1 he
+      rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- if c, do: t, else: false → c && t, for a boolean `c` -/
+theorem if_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_false/1» s) := by
+  unfold «if_false/1»
+  split
+  · rename_i x t
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨.tuple #[.atom "and", x, t], by simp [hb, pure, Except.pure, Term.true],
+        by simp_all, fun env _ st => ?_⟩
+      rw [eval_if, eval_and]
+      apply andThen_congr
+      intro v s1 he
+      rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- if c, do: false, else: e → !c && e -/
+theorem if_not_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not_and/1» s) := by
+  unfold «if_not_and/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+    rw [eval_if, eval_and, eval_not, andThen_assoc]
+    apply andThen_congr
+    intro v s1 _
+    cases hv : truthy v <;> simp [hv]
+  · left; rfl
+
+/-- if c, do: t, else: true → !c || t -/
+theorem if_not_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not_or/1» s) := by
+  unfold «if_not_or/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+    rw [eval_if, eval_or, eval_not, andThen_assoc]
+    apply andThen_congr
+    intro v s1 _
+    cases hv : truthy v <;> simp [hv]
+  · left; rfl
+
 theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
   unfold «rewrite/2»
   split
@@ -753,6 +807,10 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact ne_same_spec _ hc
     | exact ne_true_spec _ hc
     | exact ne_false_spec _ hc
+    | exact if_true_spec _ hc
+    | exact if_false_spec _ hc
+    | exact if_not_and_spec _ hc
+    | exact if_not_or_spec _ hc
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 

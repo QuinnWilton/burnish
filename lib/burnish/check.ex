@@ -49,6 +49,10 @@ defmodule Burnish.Check do
           | :ne_same
           | :ne_true
           | :ne_false
+          | :if_true
+          | :if_false
+          | :if_not_and
+          | :if_not_or
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -151,6 +155,11 @@ defmodule Burnish.Check do
   #     evaluate `a`, then `b`, and compare.
   #   * `x != x → false` needs `x` total, as `x == x → true` does.
   #   * `x != true → !x` and `x != false → x` hold only for booleans.
+  #   * `if c, do: true, else: e → c || e` and `if c, do: t, else: false
+  #     → c && t` hold only for boolean `c`: `||` and `&&` give `c`
+  #     itself, where the `if` gives the literal.
+  #   * `if c, do: false, else: e → !c && e` and `if c, do: t, else: true
+  #     → !c || t` always hold, as `!c` is a boolean.
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
   #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
@@ -188,6 +197,10 @@ defmodule Burnish.Check do
   def rewrite(:ne_same, expr), do: ne_same(expr)
   def rewrite(:ne_true, expr), do: ne_true(expr)
   def rewrite(:ne_false, expr), do: ne_false(expr)
+  def rewrite(:if_true, expr), do: if_true(expr)
+  def rewrite(:if_false, expr), do: if_false(expr)
+  def rewrite(:if_not_and, expr), do: if_not_and(expr)
+  def rewrite(:if_not_or, expr), do: if_not_or(expr)
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do
@@ -413,4 +426,28 @@ defmodule Burnish.Check do
   end
 
   defp ne_false(_expr), do: :error
+
+  defp if_true({:if, c, {:lit, true}, e}) do
+    case Core.boolean?(c) do
+      true -> {:ok, {:or, c, e}}
+      false -> :error
+    end
+  end
+
+  defp if_true(_expr), do: :error
+
+  defp if_false({:if, c, t, {:lit, false}}) do
+    case Core.boolean?(c) do
+      true -> {:ok, {:and, c, t}}
+      false -> :error
+    end
+  end
+
+  defp if_false(_expr), do: :error
+
+  defp if_not_and({:if, c, {:lit, false}, e}), do: {:ok, {:and, {:not, c}, e}}
+  defp if_not_and(_expr), do: :error
+
+  defp if_not_or({:if, c, t, {:lit, true}}), do: {:ok, {:or, {:not, c}, t}}
+  defp if_not_or(_expr), do: :error
 end

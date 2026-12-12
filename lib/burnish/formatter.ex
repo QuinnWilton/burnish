@@ -56,8 +56,13 @@ defmodule Burnish.Formatter do
     :not_eq,
     :not_ne,
     :ne_true,
-    :ne_false
+    :ne_false,
+    :if_true,
+    :if_false
   ]
+
+  # The operators the core models, whose operands a rewrite may build.
+  @operators [:+, :-, :*, :==, :!=, :!, :&&, :||]
 
   # Kernel's functions evaluate their arguments; so do the forms that run
   # the code in their blocks and clauses.
@@ -208,12 +213,29 @@ defmodule Burnish.Formatter do
          %{term: new, checked?: true} when new != core <-
            Simplify.simplify(core, rules: ctx.rules),
          raised = Lower.raise_like(new, ast),
+         false <- statement_operand?(raised),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
     else
       _ -> :error
     end
   end
+
+  # Whether `ast` has a block of several expressions as an operator's
+  # operand. A block is statements, fine as a branch of an `if`, but a
+  # rewrite that makes it an operand of `&&` prints it in parentheses.
+  defp statement_operand?({op, _meta, args}) when op in @operators and is_list(args),
+    do: Enum.any?(args, &(statements?(&1) or statement_operand?(&1)))
+
+  defp statement_operand?({form, _meta, args}) when is_list(args),
+    do: statement_operand?(form) or Enum.any?(args, &statement_operand?/1)
+
+  defp statement_operand?({a, b}), do: statement_operand?(a) or statement_operand?(b)
+  defp statement_operand?(list) when is_list(list), do: Enum.any?(list, &statement_operand?/1)
+  defp statement_operand?(_leaf), do: false
+
+  defp statements?({:__block__, _meta, [_first, _second | _rest]}), do: true
+  defp statements?(_ast), do: false
 
   # Whether a comment lies within the lines `ast` spans. A comment at the
   # end of a single line follows all of its code, wherever that moves.
