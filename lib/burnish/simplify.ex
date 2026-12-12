@@ -281,19 +281,7 @@ defmodule Burnish.Simplify do
         do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
         else: []
 
-    # `if a, do: a, else: b → a || b`, and `&&` the other way round. Not
-    # for an `if` without an `else`: `a || nil` says no more than it.
-    if_or =
-      if EGraph.find(g, c) == EGraph.find(g, t) and nil not in lits(g, m, e) and wc[:total],
-        do: [{:if_or, {:if, wc[:total], wc[:total], e_any}, {:or, wc[:total], e_any}}],
-        else: []
-
-    if_and =
-      if EGraph.find(g, c) == EGraph.find(g, e) and wc[:total],
-        do: [{:if_and, {:if, wc[:total], t_any, wc[:total]}, {:and, wc[:total], t_any}}],
-        else: []
-
-    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool ++ if_or ++ if_and
+    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool ++ repeats(g, {c, t, e}, w, m)
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
@@ -323,6 +311,27 @@ defmodule Burnish.Simplify do
   end
 
   defp matches(_g, _node, _w, _m), do: []
+
+  # `if a, do: a, else: b → a || b`, and `&&` the other way round: an
+  # `if` whose condition repeats as a branch. Not for an `if` without an
+  # `else`: `a || nil` says no more than it.
+  defp repeats(g, {c, t, e}, w, m) do
+    a = witness(g, w, c)[:total]
+    t_any = witness(g, w, t)[:any]
+    e_any = witness(g, w, e)[:any]
+
+    if_or =
+      if EGraph.find(g, c) == EGraph.find(g, t) and nil not in lits(g, m, e) and a,
+        do: [{:if_or, {:if, a, a, e_any}, {:or, a, e_any}}],
+        else: []
+
+    if_and =
+      if EGraph.find(g, c) == EGraph.find(g, e) and a,
+        do: [{:if_and, {:if, a, t_any, a}, {:and, a, t_any}}],
+        else: []
+
+    if_or ++ if_and
+  end
 
   # What `&&` or `||` gives when its first operand is the literal `v`.
   defp decided(:and, v, b), do: if(v, do: b, else: {:lit, v})
