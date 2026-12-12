@@ -36,30 +36,50 @@ theorem orElse_bool {a b : Except Exception Term} (ha : IsBool a) (hb : IsBool b
   · simp [IsBool]
   · simpa using hb
 
+/-- A form that runs a part in a scope of its own binds only where its
+other parts do. -/
+theorem binds_scope (s : String) (hs : s = "if" ∨ s = "unless" ∨ s = "->" ∨ s = "&&" ∨ s = "||")
+    (md a b : Term) :
+    «binds?/1» (.tuple ⟨[.atom s, md, .cons a (.cons b .nil)]⟩) = «binds?/1» a := by
+  rcases hs with rfl | rfl | rfl | rfl | rfl <;> (rw [«binds?/1».eq_def]; rfl)
+
+theorem binds_pair (a b : Term) :
+    «binds?/1» (.tuple ⟨[a, b]⟩) = Lynx.Except.orElse («binds?/1» a) («binds?/1» b) true := by
+  rw [«binds?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all)
+
+theorem binds_cons (a b : Term) :
+    «binds?/1» (.cons a b) = Lynx.Except.orElse («binds?/1» a) («binds?/1» b) true := by
+  rw [«binds?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all)
+
+-- A case per clause of `binds?/1`, more than Lean's default budget.
+set_option maxHeartbeats 800000 in
 /-- Whether code binds is a boolean on every term: an `or` over its parts. -/
 theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
   induction x using «binds?/1».induct with
   | case1 => simp [«binds?/1», IsBool]
-  | case2 form md args _ _ _ =>
-    have h1 : IsBool («binds?/1» form) := by assumption
-    have h2 : IsBool («binds?/1» args) := by assumption
+  | case2 md c cl ih => rw [binds_scope "if" (by decide)]; exact ih
+  | case3 md c cl ih => rw [binds_scope "unless" (by decide)]; exact ih
+  | case4 md h b ih => rw [binds_scope "->" (by decide)]; exact ih
+  | case5 md a b ih => rw [binds_scope "&&" (by decide)]; exact ih
+  | case6 md a b ih => rw [binds_scope "||" (by decide)]; exact ih
+  | case7 form md args _ _ _ _ _ _ ihf iha =>
     have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
       rw [«binds?/1».eq_def]
       split <;> simp_all
     rw [e]
-    exact orElse_bool h1 h2
-  | case3 a b _ _ =>
-    have h1 : IsBool («binds?/1» a) := by assumption
-    have h2 : IsBool («binds?/1» b) := by assumption
-    simpa [«binds?/1»] using orElse_bool h1 h2
-  | case4 a b _ _ =>
-    have h1 : IsBool («binds?/1» a) := by assumption
-    have h2 : IsBool («binds?/1» b) := by assumption
-    simpa [«binds?/1»] using orElse_bool h1 h2
-  | case5 =>
+    exact orElse_bool ihf iha
+  | case8 a b iha ihb =>
+    rw [binds_pair]
+    exact orElse_bool iha ihb
+  | case9 a b iha ihb =>
+    rw [binds_cons]
+    exact orElse_bool iha ihb
+  | case10 =>
     rw [«binds?/1».eq_def]
-    split <;> simp_all [IsBool]
+    split <;> simp_all [IsBool, Term.false]
 
 /-! Canonical terms, part by part. -/
 

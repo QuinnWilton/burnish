@@ -919,13 +919,20 @@ theorem orElse_false_both {a b : Except Exception Term} (ha : IsBool a)
     (h : Lynx.Except.orElse a b true = .ok Term.false) : a = .ok Term.false ∧ b = .ok Term.false := by
   rcases ha with rfl | rfl <;> simp_all [Term.false]
 
+-- A case per clause of `binds?/1`, more than Lean's default budget.
+set_option maxHeartbeats 800000 in
 /-- Where `binds?/1` finds no match, `matches?/1` finds none: it looks
 for fewer, only those with two operands. -/
 theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
     «matches?/1» x = .ok Term.false := by
   induction x using «binds?/1».induct with
   | case1 => simp [«binds?/1», Term.false] at h
-  | case2 form md args nq ihf iha =>
+  | case2 md c cl ih => rw [binds_scope "if" (by decide)] at h; rw [matches_if]; exact ih h
+  | case3 md c cl ih => rw [binds_scope "unless" (by decide)] at h; rw [matches_unless]; exact ih h
+  | case4 md hd b ih => rw [binds_scope "->" (by decide)] at h; rw [matches_clause]; exact ih h
+  | case5 md a b ih => rw [binds_scope "&&" (by decide)] at h; rw [matches_and]; exact ih h
+  | case6 md a b ih => rw [binds_scope "||" (by decide)] at h; rw [matches_or]; exact ih h
+  | case7 form md args nq _ _ _ _ _ ihf iha =>
     have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
       rw [«binds?/1».eq_def]
@@ -969,17 +976,17 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
       simp at heq
     · rename_i _ _ _ _ _ _ hg _ _
       exact absurd rfl (hg form md args)
-  | case3 a b iha ihb =>
-    simp only [«binds?/1»] at h
+  | case8 a b iha ihb =>
+    rw [binds_pair] at h
     obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
     rw [matches_pair, iha h1, ihb h2]
     simp [Term.false]
-  | case4 a b iha ihb =>
-    simp only [«binds?/1»] at h
+  | case9 a b iha ihb =>
+    rw [binds_cons] at h
     obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
     rw [matches_cons, iha h1, ihb h2]
     simp [Term.false]
-  | case5 x n1 n2 n3 n4 =>
+  | case10 x n1 n2 n3 n4 =>
     rw [«matches?/1».eq_def]
     split <;> simp_all
 

@@ -679,6 +679,11 @@ thirty-eight more files of the workspace and the corpus: `if c do nil
 else ... end` with a multi-line `else` that binds, now `if !c do ...
 end`; `unless c do ... else ... end`, now an `if` with its clauses
 turned around; and a `cond` of one condition and `true`, now an `if`.
+The same scopes inside code the core leaves opaque (a function's body
+in a call's arguments, say) no longer keep it from being a call, as
+`Lower`'s test for a match now stops at them as the law's does: four
+files more, each a default dropped from a call that passes a function
+binding a variable.
 
 Calls now have result types where one is proved. `returns_boolean?/1`
 names Kernel's type checks, by name and arity, and

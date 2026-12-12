@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A call whose arguments bind a variable only within a scope of their
+  own, such as a function's body, is rewritten as any other call.
 - Code that binds a variable in an `if`'s or `unless`'s clause, the body
   of a `cond`'s or `case`'s clause, or the right operand of `&&` or
   `||`, no longer keeps the formatter from rewriting

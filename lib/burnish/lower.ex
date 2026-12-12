@@ -260,9 +260,18 @@ defmodule Burnish.Lower do
     end
   end
 
-  # Whether `ast` holds a match, whose bindings could reach the code
-  # after it. Clause heads bind too, but only within their clause.
+  # Whether `ast` holds a match whose bindings could reach the code after
+  # it: one outside the scopes Elixir keeps a binding to (an `if`'s or
+  # `unless`'s clauses, a clause's body, the right operand of `&&` and
+  # `||`), the scopes `scope/2` lowers as calls. Clause heads bind too,
+  # but only within their clause; a head that matches is still refused,
+  # as `cond`'s head is a condition.
   defp binds?({:=, _meta, _args}), do: true
+  defp binds?({:if, _meta, [c, _clauses]}), do: binds?(c)
+  defp binds?({:unless, _meta, [c, _clauses]}), do: binds?(c)
+  defp binds?({:->, _meta, [head, _body]}), do: binds?(head)
+  defp binds?({:&&, _meta, [a, _b]}), do: binds?(a)
+  defp binds?({:||, _meta, [a, _b]}), do: binds?(a)
   defp binds?({form, _meta, args}), do: binds?(form) or binds?(args)
   defp binds?({a, b}), do: binds?(a) or binds?(b)
   defp binds?([head | tail]), do: binds?(head) or binds?(tail)

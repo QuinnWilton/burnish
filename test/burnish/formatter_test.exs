@@ -878,6 +878,21 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "rewrites a call whose function binds a variable in its body" do
+    source = """
+    def f(xs), do: Enum.map_join(xs, "", fn x -> y = g(x); h(y) end)
+    """
+
+    assert format(source) == """
+           def f(xs),
+             do:
+               Enum.map_join(xs, fn x ->
+                 y = g(x)
+                 h(y)
+               end)
+           """
+  end
+
   test "keeps a clause that binds a variable within its if" do
     # Both clauses are the same, but either alone would bind `y` for the
     # code after the `if`.
