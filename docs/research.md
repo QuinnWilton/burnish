@@ -609,12 +609,19 @@ call whose name ends in `?` for one that returns a boolean, as an upper
 bound, simplifies some twenty more files of the workspace, about half
 of them through a predicate the same module defines (`same_store?`,
 `job_exists?`, `has_metadata?`): `if same_store?(a, b), do: x, else:
-false` is `same_store?(a, b) && x`. Inferring it soundly means lowering
-each clause's body and asking `Core.boolean?/1` of it, a fixpoint over
-the module's functions for the recursive ones, guards and patterns
-aside, as a clause that does not match raises. That inference would be
-another reviewed claim beside `locals/1`; for the files it reaches it
-was left for later.
+false` is `same_store?(a, b) && x`. But the name is no type:
+`literal_equal?/2` in argus returns `:unknown` from one clause, so
+the upper bound would have rewritten `if literal_equal?(o, v) == true`
+to `if literal_equal?(o, v)`, wrongly. Inferring the type soundly means
+lowering each clause's body and asking `Core.boolean?/1` of it, a
+greatest fixpoint over the module's functions (a recursive call
+assumed boolean is sound for every run that returns), any clause with
+`rescue`, `catch` or `after` excluded, and a clause that does not match
+raising. Prototyped and run over the workspace, it reaches no file:
+the predicates the upper bound found return their boolean through
+`Enum.any?/2`, `MapSet.member?/2` or a guarded `case`, none of which the
+core types, or sit in a file of several modules, where `locals/1`
+trusts nothing. The inference stays out until the core types more.
 
 The ordering comparisons began in that table and moved into the core,
 as `{:op, :lt | :gt | :le | :ge, a, b}`: Erlang's term order is total,
