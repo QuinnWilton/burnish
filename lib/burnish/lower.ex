@@ -15,62 +15,82 @@ defmodule Burnish.Lower do
 
   alias Burnish.Core
 
-  @ops %{:+ => :add, :- => :sub, :* => :mul, :== => :eq}
-  @tags Map.new(@ops, fn {k, v} -> {v, k} end)
+  # Written as plain clauses and matches, without `Access`, `Keyword` or
+  # `Enum`, so that Lynx translates it: `test/laws/lower_test.exs` proves
+  # that what `raise_like/2` builds lowers back to the term it was given.
 
   @doc "The core expression `ast` stands for, or `:error` if it holds a form the core lacks."
   @spec lower(Macro.t()) :: {:ok, Core.t()} | :error
-  def lower({:__block__, _meta, [literal]}) when not is_list(literal), do: literal(literal)
+  # Each clause recurses directly on its own subterms, so Lean sees the
+  # recursion is structural; an `if`'s branches are matched in place, in
+  # either order, and a repeated key is refused rather than resolved.
+  # A literal the formatter wrapped, or a parenthesized expression.
+  def lower({:__block__, _meta, [value]}), do: lower(value)
+  def lower({name, _meta, context}) when is_atom(name) and is_atom(context), do: variable(name)
 
-  def lower({name, _meta, context} = _var) when is_atom(name) and is_atom(context) do
-    case Atom.to_string(name) do
-      "_" <> _ -> :error
-      _ -> {:ok, {:var, name}}
+  def lower({:+, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :add, a, b}})
+
+  def lower({:-, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :sub, a, b}})
+
+  def lower({:*, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :mul, a, b}})
+
+  def lower({:==, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :eq, a, b}})
+
+  def lower({:!, _meta, [a]}), do: with({:ok, a} <- lower(a), do: {:ok, {:not, a}})
+
+  def lower({:&&, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:and, a, b}})
+
+  def lower({:||, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:or, a, b}})
+
+  # No `with ... else` here: Elixir compiles its `else` to a local fun,
+  # which Lynx translates as a function value, at a level the proofs
+  # cannot reach by unfolding.
+  def lower({:if, _meta, [c, [{k, t}]]}) do
+    case key(k) do
+      :do -> with({:ok, c} <- lower(c), {:ok, t} <- lower(t), do: {:ok, {:if, c, t, {:lit, nil}}})
+      _ -> :error
     end
   end
 
-  def lower({op, _meta, [a, b]}) when is_map_key(@ops, op) do
-    with {:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, @ops[op], a, b}}
-  end
-
-  def lower({:!, _meta, [a]}) do
-    with {:ok, a} <- lower(a), do: {:ok, {:not, a}}
-  end
-
-  def lower({:&&, _meta, [a, b]}) do
-    with {:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:and, a, b}}
-  end
-
-  def lower({:||, _meta, [a, b]}) do
-    with {:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:or, a, b}}
-  end
-
-  def lower({:if, _meta, [c, clauses]}) when is_list(clauses) do
-    with {:ok, branches} <- branches(clauses),
-         {:ok, c} <- lower(c),
-         {:ok, t} <- lower(Keyword.get(branches, :do)),
-         {:ok, e} <- lower(Keyword.get(branches, :else, nil)) do
-      {:ok, {:if, c, t, e}}
+  def lower({:if, _meta, [c, [{k1, v1}, {k2, v2}]]}) do
+    with {:ok, c} <- lower(c),
+         {:ok, v1} <- lower(v1),
+         {:ok, v2} <- lower(v2) do
+      case {key(k1), key(k2)} do
+        {:do, :else} -> {:ok, {:if, c, v1, v2}}
+        {:else, :do} -> {:ok, {:if, c, v2, v1}}
+        _ -> :error
+      end
     end
   end
 
-  def lower(literal), do: literal(literal)
+  def lower(value), do: literal(value)
 
   defp literal(value) when is_integer(value) or is_atom(value), do: {:ok, {:lit, value}}
   defp literal(_value), do: :error
 
-  # `do`/`else` branches, with the formatter's wrapped keys unwrapped.
-  defp branches(clauses) do
-    pairs = Enum.map(clauses, fn {key, value} -> {unwrap(key), value} end)
-
-    if pairs != [] and Enum.all?(pairs, fn {key, _} -> key in [:do, :else] end) and
-         Keyword.has_key?(pairs, :do),
-       do: {:ok, pairs},
-       else: :error
+  defp variable(name) do
+    if readable?(name), do: {:ok, {:var, name}}, else: :error
   end
 
-  defp unwrap({:__block__, _meta, [key]}), do: key
-  defp unwrap(key), do: key
+  @doc "Whether code may read the variable `name`: `_` cannot be read, and reading `_name` warns."
+  @spec readable?(atom()) :: boolean()
+  def readable?(name) do
+    case Atom.to_string(name) do
+      "_" <> _ -> false
+      _ -> true
+    end
+  end
+
+  # The formatter wraps keyword keys as literals.
+  defp key({:__block__, _meta, [key]}), do: key
+  defp key(key), do: key
 
   @doc """
   Elixir's AST for `expr`, reusing `original` (the AST it was lowered
@@ -78,52 +98,67 @@ defmodule Burnish.Lower do
   core is kept as written, and a node of the same form keeps its
   metadata, so a one-line `if` stays one line and a literal keeps its
   token. Only what the rewrite changed is built afresh.
+
+  Reuse is checked, not trusted: the result is lowered again, and if it
+  does not give back `expr` the AST is built afresh by `raise_ast/2`.
   """
   @spec raise_like(Core.t(), Macro.t()) :: Macro.t()
   def raise_like(expr, original) do
+    candidate = reuse(expr, original)
+
+    # The very comparison the law states, so its proof need not take
+    # `===` apart.
+    if lower(candidate) === {:ok, expr}, do: candidate, else: raise_ast(expr, [])
+  end
+
+  defp reuse({:op, :add, a, b} = e, {:+, meta, [oa, ob]} = o),
+    do: kept(e, o, {:+, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :sub, a, b} = e, {:-, meta, [oa, ob]} = o),
+    do: kept(e, o, {:-, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :mul, a, b} = e, {:*, meta, [oa, ob]} = o),
+    do: kept(e, o, {:*, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :eq, a, b} = e, {:==, meta, [oa, ob]} = o),
+    do: kept(e, o, {:==, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:not, a} = e, {:!, meta, [oa]} = o), do: kept(e, o, {:!, meta, [reuse(a, oa)]})
+
+  defp reuse({:and, a, b} = e, {:&&, meta, [oa, ob]} = o),
+    do: kept(e, o, {:&&, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:or, a, b} = e, {:||, meta, [oa, ob]} = o),
+    do: kept(e, o, {:||, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:if, c, t, _e} = e, {:if, meta, [oc, [{k, ot}]]} = o),
+    do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})
+
+  defp reuse({:if, c, t, el} = e, {:if, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
+    branches =
+      case key(k1) do
+        :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
+        _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
+      end
+
+    kept(e, o, {:if, meta, [reuse(c, oc), branches]})
+  end
+
+  defp reuse(e, o), do: kept(e, o, raise_ast(e, line(o)))
+
+  defp kept(expr, original, built) do
     case lower(original) do
       {:ok, ^expr} -> original
-      {:ok, _old} -> rebuild(expr, original)
-      :error -> raise_ast(expr, line(original))
+      _ -> built
     end
   end
 
-  defp rebuild({:op, op, a, b} = expr, {sym, meta, [oa, ob]} = original) do
-    if Map.fetch!(@tags, op) == sym,
-      do: {sym, meta, [raise_like(a, oa), raise_like(b, ob)]},
-      else: raise_ast(expr, line(original))
-  end
-
-  defp rebuild({:not, a}, {:!, meta, [oa]}), do: {:!, meta, [raise_like(a, oa)]}
-
-  defp rebuild({:and, a, b}, {:&&, meta, [oa, ob]}),
-    do: {:&&, meta, [raise_like(a, oa), raise_like(b, ob)]}
-
-  defp rebuild({:or, a, b}, {:||, meta, [oa, ob]}),
-    do: {:||, meta, [raise_like(a, oa), raise_like(b, ob)]}
-
-  defp rebuild({:if, c, t, e} = expr, {:if, meta, [oc, clauses]} = original) do
-    {:ok, branches} = branches(clauses)
-
-    if Keyword.has_key?(branches, :else) or e == {:lit, nil} do
-      clauses =
-        Enum.map(clauses, fn {key, value} ->
-          case unwrap(key) do
-            :do -> {key, raise_like(t, value)}
-            :else -> {key, raise_like(e, value)}
-          end
-        end)
-
-      {:if, meta, [raise_like(c, oc), clauses]}
-    else
-      raise_ast(expr, line(original))
-    end
-  end
-
-  defp rebuild(expr, original), do: raise_ast(expr, line(original))
-
-  defp line({_form, meta, _args}) when is_list(meta), do: Keyword.take(meta, [:line])
+  defp line({_form, meta, _args}), do: line_of(meta)
   defp line(_ast), do: []
+
+  defp line_of([{:line, line} | _rest]), do: [line: line]
+  defp line_of([_entry | rest]), do: line_of(rest)
+  defp line_of(_meta), do: []
 
   @doc "Elixir's AST for `expr`, with `meta` on every node it builds."
   @spec raise_ast(Core.t(), keyword()) :: Macro.t()
@@ -132,13 +167,13 @@ defmodule Burnish.Lower do
   def raise_ast({:lit, value}, []), do: value
 
   def raise_ast({:lit, value}, meta) when is_integer(value),
-    do: {:__block__, [token: Integer.to_string(value)] ++ meta, [value]}
+    do: {:__block__, [{:token, Integer.to_string(value)} | meta], [value]}
 
   def raise_ast({:lit, value}, meta), do: {:__block__, meta, [value]}
   def raise_ast({:var, name}, meta), do: {name, meta, nil}
 
   def raise_ast({:op, op, a, b}, meta),
-    do: {@tags[op], meta, [raise_ast(a, meta), raise_ast(b, meta)]}
+    do: {symbol(op), meta, [raise_ast(a, meta), raise_ast(b, meta)]}
 
   def raise_ast({:not, a}, meta), do: {:!, meta, [raise_ast(a, meta)]}
   def raise_ast({:and, a, b}, meta), do: {:&&, meta, [raise_ast(a, meta), raise_ast(b, meta)]}
@@ -146,4 +181,9 @@ defmodule Burnish.Lower do
 
   def raise_ast({:if, c, t, e}, meta),
     do: {:if, meta, [raise_ast(c, meta), [do: raise_ast(t, meta), else: raise_ast(e, meta)]]}
+
+  defp symbol(:add), do: :+
+  defp symbol(:sub), do: :-
+  defp symbol(:mul), do: :*
+  defp symbol(:eq), do: :==
 end

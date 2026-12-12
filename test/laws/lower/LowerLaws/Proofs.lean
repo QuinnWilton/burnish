@@ -1,0 +1,288 @@
+module
+
+public import Elixir.Burnish.Lower
+public import Elixir.Burnish.LowerLawsTest
+
+@[expose] public section
+
+/-!
+What `Burnish.Lower.raise_like/2` builds lowers back to the term it was
+given, whatever the original AST it reuses.
+
+`lower/1` never raises, on any term (`lower_returns`); `raise_ast/2`
+builds an AST that lowers back to a printable term (`raise_ast_lowers`);
+`reuse/2` never raises on a printable term (`reuse_returns`). The law
+follows by the check in `raise_like/2`: the candidate is kept only if it
+lowers back, and otherwise the term is built afresh.
+-/
+
+namespace LowerLaws
+
+open Lynx
+open Elixir.Burnish.Lower
+open Elixir.Burnish.LowerLawsTest
+
+/-- A computation that returns, rather than raising. -/
+abbrev Returns {α} (r : Except Exception α) : Prop := ∃ v, r = .ok v
+
+@[simp] theorem returns_ok {α} (v : α) : Returns (.ok v : Except Exception α) := ⟨v, rfl⟩
+
+theorem ret_bind {α β} {a : Except Exception α} {k : α → Except Exception β}
+    (ha : Returns a) (hk : ∀ r, Returns (k r)) : Returns (a >>= k) := by
+  obtain ⟨r, rfl⟩ := ha
+  exact hk r
+
+theorem literal_returns (v : Term) : Returns («literal/1» v) := by
+  unfold «literal/1»
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»]
+
+theorem key_returns (k : Term) : Returns («key/1» k) := by
+  unfold «key/1»
+  split <;> simp
+
+theorem readable_returns (s : String) : Returns («readable?/1» (.atom s)) := by
+  unfold «readable?/1»
+  simp only [Erlang.erlang.«atom_to_binary/1», Erlang.erlang.«atom_to_binary/2»,
+    Lynx.Except.ok_bind]
+  unfold Term.Bitstring.extract
+  split
+  · dsimp only
+    split
+    · split <;> simp
+    · simp
+  · simp
+
+theorem ret_guard {c : Except Exception Term} {b n : Unit → Except Exception α}
+    (hc : Returns c) (hb : c = .ok (.atom "true") → Returns (b ())) (hn : Returns (n ())) :
+    Returns (Lynx.Except.guard c b n) := by
+  obtain ⟨v, rfl⟩ := hc
+  rw [Lynx.Except.guard_ok]
+  split
+  · exact hb rfl
+  · exact hn
+
+theorem is_atom_returns (x : Term) : Returns (Erlang.erlang.«is_atom/1» x) := by
+  cases x <;> simp [Erlang.erlang.«is_atom/1»]
+
+theorem atoms_returns (x y : Term) :
+    Returns (Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y)) := by
+  cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»]
+
+theorem atoms_true {x y : Term}
+    (h : Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y) =
+      .ok (.atom "true")) : ∃ s, x = .atom s := by
+  cases x <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
+
+theorem variable_returns (s : String) : Returns («variable/1» (.atom s)) := by
+  unfold «variable/1»
+  obtain ⟨r, hr⟩ := readable_returns s
+  rw [hr, Lynx.Except.ok_bind]
+  dsimp only
+  exact ret_guard (by simp) (fun _ => by simp) (by simp)
+
+/-- One of the facts a functional-induction hypothesis conjoins. -/
+macro "from_ih" ih:ident : tactic => `(tactic| first
+  | exact $ih | exact $(ih).1 | exact $(ih).2 | exact $(ih).2.1 | exact $(ih).2.2
+  | exact $(ih).2.2.1 | exact $(ih).2.2.2 | exact $(ih).2.2.2.1 | exact $(ih).2.2.2.2
+  | exact $(ih).2.2.2.2.1 | exact $(ih).2.2.2.2.2)
+
+/-- A clause of `lower/1` returns: each recursive call does, by `ih`. -/
+macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
+  | exact returns_ok _
+  | exact literal_returns _
+  | (apply ret_bind (key_returns _))
+  | (apply ret_bind; from_ih $ih)
+  | intro _
+  | split))
+
+theorem lower_returns (x : Term) : Returns («lower/1» x) := by
+  induction x using «lower/1».induct with
+  | case1 m v ih =>
+    rw [«lower/1».eq_def]
+    simpa using ih
+  | case2 x nb ih =>
+    rw [«lower/1».eq_def]
+    split
+    · exact (nb _ _ rfl).elim
+    · dsimp only
+      split
+      · refine ret_guard (atoms_returns _ _) (fun h => ?_) ?_
+        · obtain ⟨s, rfl⟩ := atoms_true h
+          exact variable_returns s
+        · split <;> (try injections) <;> (try injections) <;> (try subst_vars) <;> (try simp only at ih) <;>
+            returns_clause ih
+      · split <;> (try simp only at ih) <;> returns_clause ih
+
+/-! What `raise_ast/2` builds lowers back. -/
+
+theorem lower_integer (n : Int) :
+    «lower/1» (.integer n) = .ok (.tuple #[.atom "ok", .tuple #[.atom "lit", .integer n]]) := by
+  rw [«lower/1».eq_def]
+  simp [«literal/1», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»]
+
+theorem lower_atom (s : String) :
+    «lower/1» (.atom s) = .ok (.tuple #[.atom "ok", .tuple #[.atom "lit", .atom s]]) := by
+  rw [«lower/1».eq_def]
+  simp [«literal/1», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»]
+
+/-- `raise_ast/2`'s output, lowered: the term it was built from. -/
+abbrev LowersTo (e : Term) (r : Term) : Prop :=
+  «lower/1» r = .ok (.tuple #[.atom "ok", e])
+
+/-- Lowers one built node, given what its children lower to. -/
+macro "lower_node" : tactic => `(tactic| (
+  try simp only [LowersTo] at *
+  rw [«lower/1».eq_def]
+  simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«is_integer/1», «key/1»,
+    «literal/1», lower_integer, lower_atom]))
+
+-- Each branch of the literal case uses only some of its simp lemmas.
+set_option linter.unusedSimpArgs false in
+theorem raise_ast_lowers (e : Term) :
+    «printable?/1» e = .ok Term.true → ∀ m, ∃ r, «raise_ast/2» e m = .ok r ∧ LowersTo e r := by
+  induction e using «printable?/1».induct with
+  | case1 v =>
+    intro h m
+    simp [«printable?/1», Lynx.Except.orElse_eq_true, Term.true] at h
+    cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at h <;>
+      cases m <;>
+      simp [«raise_ast/2», LowersTo, lower_integer, lower_atom, «literal/1»,
+        Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»,
+        Erlang.erlang.«integer_to_binary/1»] <;>
+      lower_node
+  | case2 n =>
+    intro h m
+    simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at h
+    obtain ⟨h1, h2⟩ := h
+    cases n <;> simp [Erlang.erlang.«is_atom/1»] at h1
+    simp only [«raise_ast/2», Lynx.Except.pure_eq_ok, Except.ok.injEq, exists_eq_left']
+    rw [LowersTo, «lower/1».eq_def]
+    simp [Erlang.erlang.«is_atom/1», «variable/1», h2]
+  | case3 o a b iha ihb =>
+    intro h m
+    simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at h
+    obtain ⟨⟨ho, ha⟩, hb⟩ := h
+    obtain ⟨ra, hra, hla⟩ := iha ha m
+    obtain ⟨rb, hrb, hlb⟩ := ihb hb m
+    have : o = .atom "add" ∨ o = .atom "sub" ∨ o = .atom "mul" ∨ o = .atom "eq" := by
+      by_cases h1 : o = .atom "add"
+      · exact .inl h1
+      by_cases h2 : o = .atom "sub"
+      · exact .inr (.inl h2)
+      by_cases h3 : o = .atom "mul"
+      · exact .inr (.inr (.inl h3))
+      exact .inr (.inr (.inr (ho h1 h2 h3)))
+    rcases this with rfl | rfl | rfl | rfl <;>
+      simp only [«raise_ast/2», «symbol/1», hra, hrb, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
+        Except.ok.injEq, exists_eq_left'] <;>
+      lower_node
+  | case4 a iha =>
+    intro h m
+    simp [«printable?/1»] at h
+    obtain ⟨ra, hra, hla⟩ := iha h m
+    simp only [«raise_ast/2», hra, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok, Except.ok.injEq,
+      exists_eq_left']
+    lower_node
+  | case5 a b iha ihb | case6 a b iha ihb =>
+    intro h m
+    simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at h
+    obtain ⟨ha, hb⟩ := h
+    obtain ⟨ra, hra, hla⟩ := iha ha m
+    obtain ⟨rb, hrb, hlb⟩ := ihb hb m
+    simp only [«raise_ast/2», hra, hrb, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
+      Except.ok.injEq, exists_eq_left']
+    lower_node
+  | case7 c t e ihc iht ihe =>
+    intro h m
+    simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at h
+    obtain ⟨⟨hc, ht⟩, he⟩ := h
+    obtain ⟨rc, hrc, hlc⟩ := ihc hc m
+    obtain ⟨rt, hrt, hlt⟩ := iht ht m
+    obtain ⟨re, hre, hle⟩ := ihe he m
+    simp only [«raise_ast/2», hrc, hrt, hre, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
+      Except.ok.injEq, exists_eq_left']
+    lower_node
+  | case8 x n1 n2 n3 n4 n5 n6 n7 =>
+    intro h
+    unfold «printable?/1» at h
+    split at h
+    all_goals first
+      | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ _ rfl).elim
+      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
+      | exact (n7 _ _ _ rfl).elim
+      | simp [Term.true] at h
+
+/-! `reuse/2` never raises on a printable term. -/
+
+theorem kept_returns (e o b : Term) : Returns («kept/3» e o b) := by
+  unfold «kept/3»
+  obtain ⟨r, hr⟩ := lower_returns o
+  rw [hr, Lynx.Except.ok_bind]
+  dsimp only
+  split
+  · exact ret_guard (by simp [Erlang.erlang.«=:=/2»]) (fun _ => by simp) (by simp)
+  · simp
+
+theorem line_of_returns (m : Term) : Returns («line_of/1» m) := by
+  induction m using «line_of/1».induct <;> rw [«line_of/1».eq_def] <;> split
+  all_goals first
+    | (simp; done)
+    | (rename_i hne heq; injection heq with h1 h2; exact (hne _ h1.symm).elim)
+    | (rename_i heq; injection heq with h1 h2; subst h2; assumption)
+    | (rename_i hne; exact (hne _ _ rfl).elim)
+
+theorem line_returns (o : Term) : Returns («line/1» o) := by
+  unfold «line/1»
+  split
+  · exact line_of_returns _
+  · simp
+
+theorem raise_ast_returns {e : Term} (h : «printable?/1» e = .ok Term.true) (m : Term) :
+    Returns («raise_ast/2» e m) := by
+  obtain ⟨r, hr, -⟩ := raise_ast_lowers e h m
+  exact ⟨r, hr⟩
+
+/-- A clause of `reuse/2` returns: each recursive call does, by an
+induction hypothesis whose premise `printable?/1` gives. -/
+macro "reuse_clause" : tactic => `(tactic| repeat' (first
+  | exact returns_ok _
+  | exact kept_returns _ _ _
+  | (apply ret_bind (key_returns _))
+  | (apply ret_bind; apply_assumption; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
+  | (apply ret_bind)
+  | intro _
+  | split))
+
+theorem reuse_returns (e o : Term) :
+    «printable?/1» e = .ok Term.true → Returns («reuse/2» e o) := by
+  induction e, o using «reuse/2».induct
+  all_goals intro h
+  case case10 =>
+    rw [«reuse/2».eq_10]
+    · exact ret_bind (line_returns _) fun l =>
+        ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
+    all_goals assumption
+  all_goals
+    first
+      | rw [«reuse/2».eq_1] | rw [«reuse/2».eq_2] | rw [«reuse/2».eq_3]
+      | rw [«reuse/2».eq_4] | rw [«reuse/2».eq_5] | rw [«reuse/2».eq_6]
+      | rw [«reuse/2».eq_7] | rw [«reuse/2».eq_8] | rw [«reuse/2».eq_9]
+    reuse_clause
+
+/-! The law. -/
+
+theorem raise_lowers (e o : Term) (h : «printable?/1» e = .ok Term.true) :
+    «raise_lowers:ensures/2» e o = .ok Term.true := by
+  obtain ⟨c, hc⟩ := reuse_returns e o h
+  obtain ⟨l, hl⟩ := lower_returns c
+  obtain ⟨r, hr, hlr⟩ := raise_ast_lowers e h .nil
+  simp only [«raise_lowers:ensures/2», «raise_like/2», hc, hl, Lynx.Except.ok_bind]
+  by_cases same : Erlang.erlang.«=:=/2» l (.tuple #[.atom "ok", e]) = .ok (.atom "true")
+  · simp [same, hl]
+  · have false_ : Erlang.erlang.«=:=/2» l (.tuple #[.atom "ok", e]) = .ok (.atom "false") := by
+      revert same
+      simp only [Erlang.erlang.«=:=/2»]
+      split <;> simp
+    simp only [LowersTo] at hlr
+    rw [false_]
+    simp [hr, hlr, Erlang.erlang.«=:=/2»]
