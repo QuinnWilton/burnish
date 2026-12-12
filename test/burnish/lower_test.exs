@@ -5,24 +5,33 @@ defmodule Burnish.LowerTest do
   alias Burnish.Lower
   alias Burnish.Test.CoreGen
 
+  # Source as the formatter reads it: `quote` gives its variables the
+  # test module as their context, which makes them other variables.
+  defp ast(source), do: Code.string_to_quoted!(source)
+
   test "lowers the forms the core models" do
-    assert Lower.lower(quote(do: if(x, do: 1 + y, else: !z))) ==
+    assert Lower.lower(ast("if(x, do: 1 + y, else: !z)")) ==
              {:ok, {:if, {:var, :x}, {:op, :add, {:lit, 1}, {:var, :y}}, {:not, {:var, :z}}}}
 
-    assert Lower.lower(quote(do: x != 1)) == {:ok, {:op, :ne, {:var, :x}, {:lit, 1}}}
+    assert Lower.lower(ast("x != 1")) == {:ok, {:op, :ne, {:var, :x}, {:lit, 1}}}
+  end
+
+  test "refuses a variable a macro built, whose context makes it another variable" do
+    assert Lower.lower(quote(do: x)) == :error
+    assert Lower.lower(ast("x")) == {:ok, {:var, :x}}
   end
 
   # The deprecated form is the subject here.
   # credo:disable-for-lines:12 Credo.Check.Refactor.UnlessWithElse
   test "lowers unless as an if over a negation, as Kernel defines it" do
-    assert Lower.lower(quote(do: unless(x, do: 1, else: 2))) ==
+    assert Lower.lower(ast("unless(x, do: 1, else: 2)")) ==
              {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, 2}}}
 
     # Elixir rejects `else` before `do`, so there is no meaning to keep.
-    assert Lower.lower(quote(do: unless(x, else: 2, do: 1))) == :error
-    assert Lower.lower(quote(do: if(x, else: 2, do: 1))) == :error
+    assert Lower.lower(ast("unless(x, else: 2, do: 1)")) == :error
+    assert Lower.lower(ast("if(x, else: 2, do: 1)")) == :error
 
-    assert Lower.lower(quote(do: unless(x, do: 1))) ==
+    assert Lower.lower(ast("unless(x, do: 1)")) ==
              {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, nil}}}
   end
 

@@ -113,12 +113,15 @@ theorem atoms_true {x y : Term}
       .ok (.atom "true")) : ∃ s, x = .atom s := by
   cases x <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
 
-theorem variable_returns (s : String) : Returns («variable/1» (.atom s)) := by
-  unfold «variable/1»
-  obtain ⟨r, hr⟩ := readable_returns s
-  rw [hr, Lynx.Except.ok_bind]
-  dsimp only
-  exact ret_guard (by simp) (fun _ => by simp) (by simp)
+theorem variable_returns (s : String) (context : Term) :
+    Returns («variable/2» (.atom s) context) := by
+  unfold «variable/2»
+  split
+  · obtain ⟨r, hr⟩ := readable_returns s
+    rw [hr, Lynx.Except.ok_bind]
+    dsimp only
+    exact ret_guard (by simp) (fun _ => by simp) (by simp)
+  · simp
 
 /-- One of the facts a functional-induction hypothesis conjoins. -/
 macro "from_ih" ih:ident : tactic => `(tactic| first
@@ -149,7 +152,7 @@ theorem lower_returns (x : Term) : Returns («lower/1» x) := by
       split
       · refine ret_guard (atoms_returns _ _) (fun h => ?_) ?_
         · obtain ⟨s, rfl⟩ := atoms_true h
-          exact variable_returns s
+          exact variable_returns s _
         · split <;> (try injections) <;> (try injections) <;> (try subst_vars) <;> (try simp only at ih) <;>
             returns_clause ih
       · split <;> (try simp only at ih) <;> returns_clause ih
@@ -198,7 +201,7 @@ theorem raise_ast_lowers (e : Term) :
     cases n <;> simp [Erlang.erlang.«is_atom/1»] at h1
     simp only [«raise_ast/2», Lynx.Except.pure_eq_ok, Except.ok.injEq, exists_eq_left']
     rw [LowersTo, «lower/1».eq_def]
-    simp [Erlang.erlang.«is_atom/1», «variable/1», h2]
+    simp [Erlang.erlang.«is_atom/1», «variable/2», h2]
   | case3 o a b iha ihb =>
     intro h m
     simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at h

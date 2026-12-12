@@ -24,11 +24,13 @@ defmodule Burnish.Lower do
   @doc "The core expression `ast` stands for, or `:error` if it holds a form the core lacks."
   @spec lower(Macro.t()) :: {:ok, Core.t()} | :error
   # Each clause recurses directly on its own subterms, so Lean sees the
-  # recursion is structural; an `if`'s branches are matched in place, in
-  # either order, and a repeated key is refused rather than resolved.
+  # recursion is structural; an `if`'s branches are matched in place,
+  # `do` before `else` as Elixir requires, and any other keys are refused.
   # A literal the formatter wrapped, or a parenthesized expression.
   def lower({:__block__, _meta, [value]}), do: lower(value)
-  def lower({name, _meta, context}) when is_atom(name) and is_atom(context), do: variable(name)
+
+  def lower({name, _meta, context}) when is_atom(name) and is_atom(context),
+    do: variable(name, context)
 
   def lower({:+, _meta, [a, b]}),
     do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :add, a, b}})
@@ -135,9 +137,15 @@ defmodule Burnish.Lower do
   defp binds?([head | tail]), do: binds?(head) or binds?(tail)
   defp binds?(_leaf), do: false
 
-  defp variable(name) do
+  # A variable's context is part of its identity: an `x` a macro built
+  # (its context the macro's module) is another variable than the `x`
+  # written in source. The core names a variable by its name alone, so it
+  # takes only the written ones, which are all that parsed source holds.
+  defp variable(name, nil) do
     if readable?(name), do: {:ok, {:var, name}}, else: :error
   end
+
+  defp variable(_name, _context), do: :error
 
   @doc "Whether code may read the variable `name`: `_` cannot be read, and reading `_name` warns."
   @spec readable?(atom()) :: boolean()

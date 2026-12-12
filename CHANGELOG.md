@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `lower/1` refuses a variable with a context, one a macro built, which
+  Elixir treats as another variable than the one written with its name.
+
 - The world a call runs in now answers it by its code and the calls
   made before it, not with the next result of a fixed list, so the
   proofs hold for a world that reacts to what the program does.
