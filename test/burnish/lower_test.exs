@@ -32,6 +32,18 @@ defmodule Burnish.LowerTest do
              {:ok, {:op, :add, {:call, call}, {:lit, 0}}}
 
     assert Lower.lower(quote(do: not x)) == {:ok, {:call, quote(do: not x)}}
+
+    # Credo flags this cond as code; here it is data, so it is a string.
+    one_condition =
+      Code.string_to_quoted!("""
+      cond do
+        x -> 1
+        true -> 2
+      end
+      """)
+
+    assert Lower.lower(one_condition) == {:ok, {:if, {:var, :x}, {:lit, 1}, {:lit, 2}}}
+
     # `y` would be bound for the code after the match.
     assert Lower.lower(quote(do: f(y = 1) + y)) == :error
   end

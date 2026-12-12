@@ -168,6 +168,34 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "prints a cond of one condition as an if" do
+    source = """
+    cond do
+      ready?(a) -> run(a)
+      true -> wait(a)
+    end
+    """
+
+    assert format(source) == """
+           if ready?(a) do
+             run(a)
+           else
+             wait(a)
+           end
+           """
+
+    # Two conditions stay a cond.
+    source = """
+    cond do
+      ready?(a) -> run(a)
+      done?(a) -> :ok
+      true -> wait(a)
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "drops what a boolean already says" do
     assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
              "def f(x, y), do: x == y\n"

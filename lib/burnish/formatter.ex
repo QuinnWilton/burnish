@@ -210,12 +210,12 @@ defmodule Burnish.Formatter do
   # implicit `else: nil`, so `if c do nil else x end` is no gain. And an
   # expression holding a comment is left alone: the comment stays on its
   # line, so a rewrite that moves or drops code moves it away from the
-  # code it describes.
+  # code it describes. A term no rule changed may still print smaller, as
+  # a `cond` of one condition prints as an `if`.
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
          {:ok, core} <- Lower.lower(ast),
-         %{term: new, checked?: true} when new != core <-
-           Simplify.simplify(core, rules: ctx.rules),
+         %{term: new, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
          raised = Lower.raise_like(new, ast),
          false <- statement_operand?(raised),
          true <- weight(raised) < weight(ast) do

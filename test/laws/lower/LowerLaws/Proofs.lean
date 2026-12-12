@@ -130,6 +130,7 @@ macro "from_ih" ih:ident : tactic => `(tactic| first
 macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | exact returns_ok _
   | exact literal_returns _
+  | exact opaque_returns _
   | (apply ret_bind (key_returns _))
   | (apply ret_bind; from_ih $ih)
   | intro _
@@ -350,11 +351,25 @@ theorem reuse_returns (e o : Term) :
   case case11 => rw [«reuse/2».eq_13]; reuse_clause
   case case12 => rw [«reuse/2».eq_14]; reuse_clause
 
+/-- `respell/2` prints a `cond` of one condition as an `if`, reusing
+its parts, and leaves everything else to `reuse/2`. -/
+theorem respell_returns (e o : Term) (h : «printable?/1» e = .ok Term.true) :
+    Returns («respell/2» e o) := by
+  unfold «respell/2»
+  split
+  · repeat' (first
+      | exact returns_ok _
+      | (apply ret_bind; apply reuse_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
+      | (apply ret_bind)
+      | intro _
+      | split)
+  · exact reuse_returns _ _ h
+
 /-! The law. -/
 
 theorem raise_lowers (e o : Term) (h : «printable?/1» e = .ok Term.true) :
     «raise_lowers:ensures/2» e o = .ok Term.true := by
-  obtain ⟨c, hc⟩ := reuse_returns e o h
+  obtain ⟨c, hc⟩ := respell_returns e o h
   obtain ⟨l, hl⟩ := lower_returns c
   obtain ⟨r, hr, hlr⟩ := raise_ast_lowers e h .nil
   simp only [«raise_lowers:ensures/2», «raise_like/2», hc, hl, Lynx.Except.ok_bind]

@@ -101,6 +101,22 @@ defmodule Burnish.Lower do
     end
   end
 
+  # A `cond` of one condition and a final `true` is an `if`: `true` is
+  # truthy, so the last clause runs whenever the first does not. Any
+  # other `cond` stays a call.
+  def lower({:cond, _meta, [[{k, [{:->, _m1, [[c], t]}, {:->, _m2, [[last], e]}]}]]} = code) do
+    case {key(k), key(last)} do
+      {:do, true} ->
+        with {:ok, c} <- lower(c),
+             {:ok, t} <- lower(t),
+             {:ok, e} <- lower(e),
+             do: {:ok, {:if, c, t, e}}
+
+      _ ->
+        opaque(code)
+    end
+  end
+
   def lower(value), do: literal(value)
 
   defp literal(value) when is_integer(value) or is_atom(value), do: {:ok, {:lit, value}}
@@ -150,7 +166,7 @@ defmodule Burnish.Lower do
   """
   @spec raise_like(Core.t(), Macro.t()) :: Macro.t()
   def raise_like(expr, original) do
-    candidate = reuse(expr, original)
+    candidate = respell(expr, original)
 
     # The very comparison the law states, so its proof need not take
     # `===` apart.
@@ -257,6 +273,25 @@ defmodule Burnish.Lower do
   end
 
   defp reuse(e, o), do: kept(e, o, raise_ast(e, line(o)))
+
+  # A `cond` of one condition is printed as the `if` it is, rewritten or
+  # not: credo asks for the `if` (`Credo.Check.Refactor.CondStatements`).
+  # Apart from `reuse/2`, as one more clause there costs Lean more than
+  # it allows to state that function's equations.
+  defp respell(
+         {:if, c, t, e},
+         {:cond, meta, [[{_k, [{:->, _m1, [[oc], ot]}, {:->, _m2, [[_last], oe]}]}]]}
+       ) do
+    branches =
+      case e do
+        {:lit, nil} -> [do: reuse(t, ot)]
+        _ -> [do: reuse(t, ot), else: reuse(e, oe)]
+      end
+
+    {:if, meta, [reuse(c, oc), branches]}
+  end
+
+  defp respell(expr, original), do: reuse(expr, original)
 
   defp kept(expr, original, built) do
     case lower(original) do

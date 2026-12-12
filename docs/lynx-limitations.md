@@ -387,8 +387,14 @@ clause into three equations, so the equation numbers (`eq_10` to
 `eq_12`) drift from the functional-induction case numbers (`case10`),
 and every later case is proved by an equation two higher.
 
+  It happened again for a clause that overlaps only the catch-all, with
+  a deep pattern (a `cond` of two clauses): the catch-all's equation
+  carries every earlier pattern, negated, as a premise.
+
 - Instead: one clause, deciding in its body, and the proof splits the
-  case with `by_cases` on the patterns the equations split on.
+  case with `by_cases` on the patterns the equations split on; or, for
+  a form of its own, a small function in front of `reuse/2` that hands
+  everything else on to it.
 - Would help: equation lemmas for overlapping patterns at a cost that
   grows with the clauses, not their interactions; or lemmas named by
   clause rather than by position.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A `cond` of one condition and a final `true ->` is printed as the
+  `if` it is (credo's `CondStatements`), and the rules apply to it as
+  to an `if`. Any other `cond` is left as it is.
+
 - An `if` nested in the `do` of an `if` with the same `else` merges
   into one over `a && b`; one nested in the `else` with the same `do`,
   over `a || b`. `a && (b && c)` regroups to `a && b && c`, and `||`
