@@ -524,7 +524,14 @@ literal or a call known to return one gives. A count over the
 workspace shows how little that leaves: tests of emptiness by `length`
 or `Enum.count` (`length(xs) == 0`, `Enum.count(xs) > 0`) are common,
 and nearly all test a variable, whose type nothing in the syntax
-gives.
+gives. Counted by the argument's form over the workspace and the
+corpus, `length/1` compared with zero takes a variable 197 times, a
+field 73, `Access.get/2` 11 and a list literal 8; a call to a function
+that returns a list (`Repo.all/1`, a module's own) a handful. A class
+analysis of proper lists, fed by literals and by calls proved to return
+one, as `integer?/1` is fed, would have almost nothing to feed it: a
+guard `is_list/1` does not tell a proper list from an improper one,
+and `length_zero_proper` needs a proper one.
 
 A closure's body could join the core as a binder, `{:fn, x, body}`,
 and Lynx could prove the meaning of `{:map, xs, {:fn, x, body}}` as it
