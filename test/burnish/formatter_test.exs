@@ -615,28 +615,44 @@ defmodule Burnish.FormatterTest do
   defp unlined({tag, a, b}) when tag in [:and, :or], do: {tag, unlined(a), unlined(b)}
   defp unlined(leaf), do: leaf
 
+  # Where the expression sits, as a template around it and the way back
+  # to it from the `def`'s body: a do-block can go in the first, and not
+  # in the others, which Elixir's printer prints otherwise.
+  defp context do
+    StreamData.member_of([
+      {&"def f(x, y) do\n#{&1}\nend\n", & &1},
+      {&"def f(x, y), do: (#{&1})\n", & &1},
+      {&"def f(x, y), do: %{k: #{&1}}\n", fn {:%{}, _, [{_k, v}]} -> v end},
+      {&"def f(x, y), do: [#{&1}, 0]\n", fn {:__block__, _, [[v, _zero]]} -> v end}
+    ])
+  end
+
   # End to end: whatever burnish prints evaluates as the code it was
   # given, through lowering, the e-graph, the checker, raising, Elixir's
-  # printer and its parser. The law in test/laws/lower_test.exs proves
-  # the raising step; this holds the steps Lynx cannot model.
+  # printer and its parser, wherever the code sits. The law in
+  # test/laws/lower_test.exs proves the raising step; this holds the
+  # steps Lynx cannot model.
   property "formatting keeps what the code evaluates to" do
     opts = [literal_encoder: &{:ok, {:__block__, &2, [&1]}}, token_metadata: true]
 
     check all(
             expr <- CoreGen.expr(),
+            {template, back} <- context(),
             env <- CoreGen.env(),
             state <- CoreGen.state(),
             max_runs: 500
           ) do
-      vars = [{:x, [], nil}, {:y, [], nil}]
-      source = Macro.to_string({:def, [], [{:f, [], vars}, [do: Lower.raise_ast(expr, [])]]})
-      {:def, _, [_, [{_, given}]]} = Code.string_to_quoted!(source, opts)
+      source = template.(Macro.to_string(Lower.raise_ast(expr, [])))
       formatted = Formatter.format(source, burnish: [rules: Simplify.rules()])
-      {:def, _, [_, [{_, printed}]]} = Code.string_to_quoted!(formatted, opts)
-      {:ok, given} = Lower.lower(given)
-      {:ok, printed} = Lower.lower(printed)
+      {:ok, given} = source |> body(opts) |> back.() |> Lower.lower()
+      {:ok, printed} = formatted |> body(opts) |> back.() |> Lower.lower()
       assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
       assert Simplify.cost(printed) <= Simplify.cost(given)
     end
+  end
+
+  defp body(source, opts) do
+    {:def, _, [_, [{_, body}]]} = Code.string_to_quoted!(source, opts)
+    body
   end
 end
