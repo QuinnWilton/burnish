@@ -442,6 +442,15 @@ which `raise_like/2`'s check catches. Other literal patterns (atoms,
 `nil` and a wildcard) would need a core form of their own, with a test
 of equality where `if` tests truthiness.
 
+A `cond` of several conditions, ending in `true`, is a chain of `if`s
+as exactly, and lowering it so was tried against the workspace. What
+the rules then do to it is merge clauses with the same body into one
+condition (`a -> 3; b -> 3` into `a || b -> 3`) and turn a clause whose
+body is a boolean into an operand (`p1 > p2 -> true; p1 < p2 -> false`
+into `p1 > p2 || ...`), undoing a layout the author chose clause by
+clause. It was left out, and a `cond` of several conditions stays a
+call.
+
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,
 `a or b` and `not a` raise on a left operand that is not a boolean
