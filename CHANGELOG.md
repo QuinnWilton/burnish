@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A call that passes a standard function's default argument explicitly
+  is written without it: `Map.get(m, k, nil)` → `Map.get(m, k)`, and so
+  for `Map.pop/3`, `Keyword.get/3`, `Keyword.pop/3`, `List.first/2`,
+  `Process.get/2`, `Enum.at/3`, `Enum.find/3`, `Enum.join/2`,
+  `Enum.map_join/3` and `Enum.with_index/2`, after a pipe too. Each
+  shorter function is proved, from the standard library's own code, to
+  be the longer one applied to the default, so the two calls do the same
+  whatever their arguments do.
 - `<`, `>`, `<=` and `>=` are modelled as operators, as `==` and `!=`
   are, rather than as calls known to return a boolean. A negated
   comparison becomes its complement: `!(a > b)` → `a <= b`, and

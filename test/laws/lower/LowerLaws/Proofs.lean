@@ -136,13 +136,26 @@ theorem raise_ast_lowers (e : Term) :
 
 /-! `reuse/2` never raises on a printable term. -/
 
+theorem bare_returns (a : Term) : Returns («bare/1» a) := by
+  induction a using «bare/1».induct <;> rw [«bare/1».eq_def] <;> split <;> simp_all
+
+/-- Printing a kept term as the original, or as the call it lowered to. -/
+theorem respelled_returns (e o : Term) : Returns («respelled/2» e o) := by
+  unfold «respelled/2»
+  split
+  · obtain ⟨b, hb⟩ := bare_returns o
+    simp only [hb, Erlang.erlang.«=:=/2», bind, Except.bind]
+    split <;> rename_i h <;> try simp
+    split at * <;> simp_all [Term.true, Term.false]
+  · simp
+
 theorem kept_returns (e o b : Term) : Returns («kept/3» e o b) := by
   unfold «kept/3»
   obtain ⟨r, hr⟩ := lower_returns o
   rw [hr, Lynx.Except.ok_bind]
   dsimp only
   split
-  · exact ret_guard (by simp [Erlang.erlang.«=:=/2»]) (fun _ => by simp) (by simp)
+  · exact ret_guard (by simp [Erlang.erlang.«=:=/2»]) (fun _ => respelled_returns _ _) (by simp)
   · simp
 
 theorem line_of_returns (m : Term) : Returns («line_of/1» m) := by

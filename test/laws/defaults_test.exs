@@ -1,0 +1,82 @@
+defmodule Burnish.DefaultsLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  @moduletag timeout: :infinity
+
+  # `Burnish.Defaults.drop/1` writes `Map.get(m, k, nil)` as
+  # `Map.get(m, k)`. The claim is an equation between two functions, so
+  # it is stated as one, in Lean (`test/laws/defaults`): for any
+  # arguments, the shorter function is the longer one applied to the
+  # default. Equal functions do the same whatever their arguments make
+  # them do, returning, raising or calling a function value, which a
+  # law comparing two runs could not say where a run does not end.
+  #
+  # Lynx translates what a law reaches, so one law reaches every pair;
+  # it holds trivially, and the equations are what the group proves.
+
+  @postlude Path.expand("defaults/DefaultsLaws/Proofs.lean", __DIR__)
+  @external_resource @postlude
+
+  # One theorem per entry of `Burnish.Defaults.defaults/0`, named by its
+  # module and function (`map_get`), stating the shorter function equal
+  # to the longer one with the default.
+  for {module, name, arity, _index, _default} <- Burnish.Defaults.defaults() do
+    theorem = "#{Macro.underscore(Atom.to_string(module))}_#{name}"
+    short = "Elixir.#{module}.«#{name}/#{arity - 1}»"
+    long = "Elixir.#{module}.«#{name}/#{arity}»"
+
+    unless File.read!(@postlude) =~
+             ~r/theorem #{theorem}\b[^\n]*:\n\s*#{Regex.escape(short)}[^=\n]*= #{Regex.escape(long)}/ do
+      raise "#{@postlude} states no equation #{theorem} between #{short} and #{long}"
+    end
+  end
+
+  # Every pair the table names, called, so that the group translates it.
+  @doc false
+  def reached(a, b, f) do
+    {Map.get(a, b), Map.get(a, b, nil), Map.pop(a, b), Map.pop(a, b, nil), Keyword.get(a, b),
+     Keyword.get(a, b, nil), Keyword.pop(a, b), Keyword.pop(a, b, nil), List.first(a),
+     List.first(a, nil), Process.get(a), Process.get(a, nil), Enum.at(a, b), Enum.at(a, b, nil),
+     Enum.find(a, f), Enum.find(a, nil, f), Enum.join(a), Enum.join(a, ""), Enum.map_join(a, f),
+     Enum.map_join(a, "", f), Enum.with_index(a), Enum.with_index(a, 0)}
+  end
+
+  reached =
+    __ENV__.file
+    |> File.read!()
+    |> Code.string_to_quoted!()
+    |> Macro.prewalk([], fn
+      {{:., _, [{:__aliases__, _, [module]}, name]}, _, args} = node, acc when is_list(args) ->
+        {node, [{module, name, length(args)} | acc]}
+
+      node, acc ->
+        {node, acc}
+    end)
+    |> elem(1)
+
+  for {module, name, arity, _index, _default} <- Burnish.Defaults.defaults(),
+      n <- [arity - 1, arity],
+      {module, name, n} not in reached do
+    raise "reached/3 does not call #{module}.#{name}/#{n}"
+  end
+
+  laws "default arguments" do
+    postlude "defaults"
+
+    # Enumerating anything but a list, turning anything but a binary into
+    # a string, and the messages of errors, are left out: the equations
+    # do not look inside the functions they relate.
+    cutoff_impls Enumerable, except: [List]
+    cutoff_impls String.Chars, except: [BitString]
+    cutoff &Kernel.inspect/1
+    cutoff &Kernel.inspect/2
+    cutoff IO
+    cutoff Protocol.UndefinedError
+    cutoff &Enum.take_every_list/3
+
+    law reached(a, b, f),
+      ensures: is_function(fn -> reached(a, b, f) end, 0),
+      proof: ~LEAN"simp [«reached:ensures/3», Erlang.erlang.«is_function/2»]"
+  end
+end

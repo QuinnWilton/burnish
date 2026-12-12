@@ -371,6 +371,40 @@ not the code's: `if !c do x end` has an implicit `else: nil`, so the
 smaller core `if c, do: nil, else: x` prints larger. A rewrite is kept
 only when the Elixir AST it prints has fewer nodes.
 
+**Can a rule rewrite a call itself, not only what is around it?**
+Partly. The world answers a call by its code, so two calls are the
+same call when their code is the same; a rule that changes a call's
+code must show that the two codes run the same function on the same
+arguments. A function declared with a default argument is compiled as
+two, the shorter calling the longer with the default, so
+`Map.get(m, k, nil)` and `Map.get(m, k)` are the same call, and Lynx
+shows it from the standard library's own code: `Map.get/2` is, as a
+Lean function, `Map.get/3` applied to `nil` (`test/laws/defaults`).
+`Burnish.Lower` writes such a call without the default before it
+becomes a leaf, so the two spellings lower to the same `{:call, code}`
+and the meaning laws hold unchanged. The equation is stated between
+functions rather than as a law over runs, because it then holds whatever
+the arguments do, a closure that never returns included. `List.last/1`
+is the counter-example that shows the table must be checked: Elixir
+inlines `last/2` into it, so it repeats `last/2`'s first step rather
+than calling it, and it was left out.
+
+The rules that come to mind next, in pipelines, mostly fail under this
+relation. `Enum.map(xs, f) |> Enum.into(%{})` → `Map.new(xs, f)` calls
+`f` on the same elements in the same order on a list, but `Map.new/2`
+checks `is_function(f, 1)` first, so with a two-argument `f` the
+original raises `BadArityError` from inside `map` and the rewrite raises
+`FunctionClauseError`: a different exception. `Enum.filter |>
+Enum.count` → `Enum.count/2` holds for lists only, and a call to
+`Enumerable`'s reduce on a map threads the closure through a dispatcher
+whose depth grows with the map, so the two runs exhaust at different
+depths and no single equation relates them. And any reordering of calls
+to closures (`map |> filter` against `filter |> map`) changes the log.
+Under a weaker relation, "raises iff the original raises", some of
+these hold; under the strict one burnish uses, a rule over closures
+needs to see the closure's body, and that is the next increment worth
+trying: an `fn` whose body the core models.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

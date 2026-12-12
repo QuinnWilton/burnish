@@ -61,9 +61,111 @@ theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
     rw [«binds?/1».eq_def]
     split <;> simp_all [IsBool]
 
+/-! Canonical terms, part by part. -/
+
+@[simp] theorem canon_tuple (es : Array Term) :
+    Term.Canonical (.tuple es) ↔ ∀ x ∈ es.toList, Term.Canonical x := by
+  constructor
+  · intro h
+    cases h with
+    | tuple _ hx => exact fun x m => hx x (Array.mem_def.mpr m)
+  · exact fun h => .tuple _ fun x m => h x (Array.mem_def.mp m)
+
+@[simp] theorem canon_cons (a b : Term) :
+    Term.Canonical (.cons a b) ↔ Term.Canonical a ∧ Term.Canonical b := by
+  constructor
+  · intro h
+    cases h with
+    | cons _ _ ha hb => exact ⟨ha, hb⟩
+  · exact fun ⟨ha, hb⟩ => .cons _ _ ha hb
+
+@[simp] theorem canon_atom (s : String) : Term.Canonical (.atom s) := .atom s
+
+@[simp] theorem canon_nil : Term.Canonical .nil := .nil
+
+/-! `Burnish.Defaults.drop/1`, which `opaque/1` calls: it returns on
+any term, and keeps a canonical term canonical, as what it builds is
+parts of the term it was given. -/
+
+section Defaults
+
+open Elixir.Burnish.Defaults
+
+theorem count_int (l : Term) (n : Int) :
+    ∃ m : Int, «count/2» l (.integer n) = .ok (.integer m) := by
+  induction l generalizing n with
+  | cons a rest _ ih =>
+    obtain ⟨m, h⟩ := ih (n + 1)
+    exact ⟨m, by rw [«count/2».eq_def]; simpa [bind, Except.bind] using h⟩
+  | _ => exact ⟨n, by rw [«count/2».eq_def]; rfl⟩
+
+theorem default_bool (a d : Term) :
+    ∃ b : Bool, «default?/2» a d = .ok (if b then .atom "true" else .atom "false") := by
+  unfold «default?/2»
+  split <;> exact ⟨_, rfl⟩
+
+/-- What `cut/3` returns: no cut, or the list less one element. -/
+abbrev Cut (l r : Term) : Prop :=
+  r = .atom "error" ∨ ∃ rest, r = .tuple ⟨[.atom "ok", rest]⟩ ∧ (Term.Canonical l → Term.Canonical rest)
+
+theorem cut_spec (l : Term) (i : Int) (d : Term) : ∃ r, «cut/3» l (.integer i) d = .ok r ∧ Cut l r := by
+  induction l generalizing i with
+  | cons a tl _ ih =>
+    rw [«cut/3».eq_def]
+    split
+    · rename_i h _
+      injection h with h1 h2
+      subst h1 h2
+      obtain ⟨b, hb⟩ := default_bool a d
+      cases b <;> simp_all [Cut]
+    · rename_i h _
+      injection h with h1 h2
+      subst h1 h2
+      obtain ⟨r, hr, hc⟩ := ih (i - 1)
+      simp only [bind, Except.bind, Erlang.erlang.«-/2_integers», hr]
+      rcases hc with rfl | ⟨rest, rfl, hrest⟩
+      · simp [Cut]
+      · exact ⟨_, rfl, .inr ⟨_, rfl, fun h => by simp_all⟩⟩
+    · simp_all
+  | _ => exact ⟨.atom "error", by rw [«cut/3».eq_def]; split <;> simp_all, .inl rfl⟩
+
+theorem entry_spec (a b c : Term) :
+    «entry/3» a b c = .ok (.atom "error") ∨
+      ∃ i d, «entry/3» a b c = .ok (.tuple ⟨[.atom "ok", .integer i, d]⟩) := by
+  unfold «entry/3»
+  split <;> simp
+
+theorem dropped_spec (m n args : Term) (off : Int) :
+    ∃ r, «dropped/4» m n args (.integer off) = .ok r ∧ Cut args r := by
+  unfold «dropped/4»
+  obtain ⟨k, hk⟩ := count_int args off
+  rcases entry_spec m n (.integer k) with he | ⟨i, d, he⟩
+  · exact ⟨_, by simp [hk, he], .inl rfl⟩
+  · obtain ⟨r, hr, hc⟩ := cut_spec args (i - off) d
+    exact ⟨r, by simp [hk, he, hr], hc⟩
+
+/-- `drop/1` returns, and keeps a canonical term canonical. -/
+theorem drop_spec (x : Term) : ∃ y, «drop/1» x = .ok y ∧ (Term.Canonical x → Term.Canonical y) := by
+  unfold «drop/1»
+  split
+  · rename_i m n md args
+    obtain ⟨r, hr, hc⟩ := dropped_spec m n args 0
+    rcases hc with rfl | ⟨rest, rfl, hrest⟩
+    · exact ⟨_, by simp [hr], id⟩
+    · exact ⟨_, by simp [hr]; rfl, fun h => by simp_all⟩
+  · rename_i m n md args
+    obtain ⟨r, hr, hc⟩ := dropped_spec m n args 1
+    rcases hc with rfl | ⟨rest, rfl, hrest⟩
+    · exact ⟨_, by simp [hr], id⟩
+    · exact ⟨_, by simp [hr]; rfl, fun h => by simp_all⟩
+  · exact ⟨_, rfl, id⟩
+
+end Defaults
+
 theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
   unfold «opaque/1»
-  rcases binds_bool x with h | h <;> simp [h]
+  obtain ⟨y, hy, _⟩ := drop_spec x
+  rcases binds_bool x with h | h <;> simp [h, hy]
 
 theorem literal_returns (v : Term) : Returns («literal/1» v) := by
   unfold «literal/1»
@@ -170,32 +272,13 @@ theorem atoms_both {x y : Term}
 
 /-! Lowering keeps terms canonical. -/
 
-@[simp] theorem canon_tuple (es : Array Term) :
-    Term.Canonical (.tuple es) ↔ ∀ x ∈ es.toList, Term.Canonical x := by
-  constructor
-  · intro h
-    cases h with
-    | tuple _ hx => exact fun x m => hx x (Array.mem_def.mpr m)
-  · exact fun h => .tuple _ fun x m => h x (Array.mem_def.mp m)
-
-@[simp] theorem canon_cons (a b : Term) :
-    Term.Canonical (.cons a b) ↔ Term.Canonical a ∧ Term.Canonical b := by
-  constructor
-  · intro h
-    cases h with
-    | cons _ _ ha hb => exact ⟨ha, hb⟩
-  · exact fun ⟨ha, hb⟩ => .cons _ _ ha hb
-
-@[simp] theorem canon_atom (s : String) : Term.Canonical (.atom s) := .atom s
-
-@[simp] theorem canon_nil : Term.Canonical .nil := .nil
-
 theorem opaque_canonical {x t : Term} (hx : Term.Canonical x)
     (h : «opaque/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
   unfold «opaque/1» at h
-  rcases binds_bool x with hb | hb <;> simp [hb] at h
+  obtain ⟨y, hy, hc⟩ := drop_spec x
+  rcases binds_bool x with hb | hb <;> simp [hb, hy] at h
   subst h
-  simp [hx]
+  simp [hc hx]
 
 theorem literal_canonical {x t : Term} (hx : Term.Canonical x)
     (h : «literal/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by

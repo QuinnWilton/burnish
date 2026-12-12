@@ -7,7 +7,9 @@ defmodule Burnish.Lower do
   `if`/`else` and `unless`/`else`
   (as `if` over `!`). Any other code, a call above all, is lowered as a
   `{:call, code}`: evaluated in place, once, for whatever it returns,
-  raises or does. Code that holds a match is not lowered at all, as a
+  raises or does. A call that passes a standard function's default
+  explicitly is lowered as the call without it (`Burnish.Defaults`),
+  which runs the same code, and printed so. Code that holds a match is not lowered at all, as a
   variable it binds may be read after it, and the core reads every
   variable from one environment.
 
@@ -17,6 +19,7 @@ defmodule Burnish.Lower do
   """
 
   alias Burnish.Core
+  alias Burnish.Defaults
 
   # Written as plain clauses and matches, without `Access`, `Keyword` or
   # `Enum`, so that Lynx translates it: `test/laws/lower_test.exs` proves
@@ -138,7 +141,7 @@ defmodule Burnish.Lower do
   defp opaque(code) do
     case binds?(code) do
       true -> :error
-      false -> {:ok, {:call, code}}
+      false -> {:ok, {:call, Defaults.drop(code)}}
     end
   end
 
@@ -303,10 +306,25 @@ defmodule Burnish.Lower do
 
   defp kept(expr, original, built) do
     case lower(original) do
-      {:ok, ^expr} -> original
+      {:ok, ^expr} -> respelled(expr, original)
       _ -> built
     end
   end
+
+  # A call is lowered without the default it passes explicitly, so an
+  # original that lowers to it is printed as it was lowered, wherever it
+  # is reused, once that leaves something out.
+  defp respelled({:call, code}, original) do
+    case code === bare(original) do
+      true -> original
+      false -> code
+    end
+  end
+
+  defp respelled(_expr, original), do: original
+
+  defp bare({:__block__, _meta, [inner]}), do: bare(inner)
+  defp bare(ast), do: ast
 
   defp line({_form, meta, _args}), do: line_of(meta)
   defp line(_ast), do: []

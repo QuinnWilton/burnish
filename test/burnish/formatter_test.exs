@@ -361,6 +361,47 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "leaves out a default argument passed explicitly" do
+    assert format("""
+           def f(m, xs, opts) do
+             a = Map.get(m, :k, nil)
+             b = xs |> Enum.map_join("", &to_string/1)
+             c = Enum.find(xs, nil, &is_atom/1)
+             d = if Keyword.get(opts, :on, nil), do: a, else: b
+             {c, d, Enum.join(xs, "")}
+           end
+           """) == """
+           def f(m, xs, opts) do
+             a = Map.get(m, :k)
+             b = xs |> Enum.map_join(&to_string/1)
+             c = Enum.find(xs, &is_atom/1)
+             d = if Keyword.get(opts, :on), do: a, else: b
+             {c, d, Enum.join(xs)}
+           end
+           """
+  end
+
+  test "keeps an argument that is not the default, or not written as it" do
+    source = """
+    defmodule M do
+      def f(m, default), do: {Map.get(m, :k, :none), Map.get(m, :k, default), Enum.join(m, ",")}
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "leaves the arguments of a call through an aliased name alone" do
+    source = """
+    defmodule M do
+      alias My.Map
+      def f(m), do: Map.get(m, :k, nil)
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "prints a file with nothing to simplify as Elixir's formatter does" do
     for file <- Path.wildcard("lib/**/*.ex") do
       source = File.read!(file)

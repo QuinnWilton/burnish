@@ -29,15 +29,23 @@ engine is proved correct as far as Lynx allows. Research stage.
   with witnesses, extracts the smallest term and has `Burnish.Check`
   replay its explanation; a refused explanation keeps the original.
 - `Burnish.Lower` — Elixir AST to the core and back. Code it does not
-  model becomes a call, unless it binds a variable; `raise_like/2` reuses
-  the original AST wherever the rewrite left it alone, and prints a
-  `cond` of one condition as the `if` it lowers to (`respell/2`, kept
-  apart from `reuse/2`, whose equations Lean struggles to state).
+  model becomes a call, unless it binds a variable, and a call that
+  passes a standard function's default explicitly becomes the call
+  without it (`Burnish.Defaults`), printed so wherever it is reused;
+  `raise_like/2` reuses the original AST wherever the rewrite left it
+  alone, and prints a `cond` of one condition as the `if` it lowers to
+  (`respell/2`, kept apart from `reuse/2`, whose equations Lean
+  struggles to state).
 - `Burnish.Rewrite` — the one trusted path from an AST and the engine's
   steps to the AST printed: lowers, has `Burnish.Check` replay the
   steps, raises, and returns only what `valid?/3` accepts (the printed
   AST lowers to exactly the checked term). Everything that finds or
   lays out a rewrite is untrusted; this validates its output.
+- `Burnish.Defaults` — the standard functions whose default argument
+  `drop/1` leaves out of a call that writes it literally:
+  `Map.get(m, k, nil)` is `Map.get(m, k)`, as the shorter function is
+  compiled as a call of the longer one with the default. Plain clauses,
+  as Lynx translates it with `Burnish.Lower`.
 - `Burnish.Positions` — where the formatter may rewrite: `positions/1`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments), and `at/2` and
@@ -72,6 +80,14 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   Elixir (`rule/3`) about calls the corpus holds
   (`Map.has_key?/2 == true`, `!!`) from what the called function
   returns; and `length(xs) == 0 → xs == []` for proper lists only.
+- `test/laws/defaults_test.exs` proves `Burnish.Defaults`' table from
+  the standard library's own code: for each entry, an equation in Lean
+  (`test/laws/defaults`) that the shorter function is the longer one
+  applied to the default, so the two calls do the same whatever their
+  arguments do (the file does not compile unless the equations name
+  exactly `Defaults.defaults/0`). One law reaches every pair, as Lynx
+  translates only what a law reaches; an equation between functions is
+  not a law's shape, which compares two runs that must end.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
   `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)

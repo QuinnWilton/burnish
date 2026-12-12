@@ -515,3 +515,27 @@ above ran into.
   `List.zipWith.induct` failing under the group's budget. The two groups
   set `options: [maxHeartbeats: 800_000]`.
 - Would help: the fix upstream.
+
+## An equation between two functions is not a law
+
+A law compares one run with another, and a run that calls a function
+value it was given may not end: `Lynx.Exception.exhausted` cannot be
+caught, so a law over an arbitrary closure, or over inputs that reach
+code a group cuts off, cannot be proved. That two functions are equal
+is still a plain Lean equation, but Lynx translates only what a law
+reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
+
+- Hit in: `test/laws/defaults_test.exs`, which states that
+  `Map.get/2` is `Map.get/3` with `nil`, and so for each entry of
+  `Burnish.Defaults.defaults/0`.
+- Instead: one law that holds trivially (`is_function` of a closure
+  calling every pair) makes the group translate them, and the
+  equations are theorems in a postlude, most of them `rfl`. Reaching
+  `Enum` from a law also needed cut-offs for three cycles in the
+  standard library (`Enum` → `Kernel.inspect` → `Inspect` → `Enum`,
+  `Enum` → `IO` → `Enum`, and `String.Chars` →
+  `Protocol.UndefinedError` → `Kernel` → `String.Chars`) and for
+  `Enum.take_every_list/3`, whose termination Lean cannot show.
+- Would help: a declaration that translates a function without a law,
+  and a way to state an equation between functions in the law
+  language.
