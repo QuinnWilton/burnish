@@ -131,16 +131,22 @@ defmodule Burnish.Simplify do
       witnesses = EGraph.witnesses(g)
       members = members(g)
 
+      # Instances are made as they are added, and adding stops once the
+      # graph outgrows its budget: where one class holds many `if`s (every
+      # branch the same value), pairing each with each makes millions of
+      # instances, of which the budget would keep few.
       {next, changed?} =
         g.nodes
-        |> Enum.flat_map(fn {_id, node} -> matches(g, node, witnesses, members) end)
-        |> Enum.filter(fn {rule, _lhs, _rhs} -> rule in rules end)
-        |> Enum.uniq()
-        |> Enum.reduce({g, false}, fn {rule, lhs, rhs}, {g, changed?} ->
+        |> Stream.flat_map(fn {_id, node} -> matches(g, node, witnesses, members) end)
+        |> Stream.filter(fn {rule, _lhs, _rhs} -> rule in rules end)
+        |> Stream.uniq()
+        |> Enum.reduce_while({g, false}, fn {rule, lhs, rhs}, {g, changed?} ->
           {g, l} = EGraph.add(g, lhs)
           {g, r} = EGraph.add(g, rhs)
           joined? = EGraph.find(g, l) != EGraph.find(g, r)
-          {EGraph.union(g, l, r, {:rule, rule}), changed? or joined?}
+          g = EGraph.union(g, l, r, {:rule, rule})
+          step = if map_size(g.nodes) > budget, do: :halt, else: :cont
+          {step, {g, changed? or joined?}}
         end)
 
       next = EGraph.rebuild(next)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Saturation stops adding a round's rule instances once the e-graph
+  outgrows its budget, rather than at the next round: code with many
+  `if`s whose branches are all the same value made millions of
+  instances in one round, and took seconds to format.
 - A file whose rewritten code Elixir's printer raises on is no longer a
   crash: the printer is tried again with an `if`'s keys as the parser
   writes them, which it prints where a do-block cannot go (a map's
