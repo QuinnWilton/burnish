@@ -31,7 +31,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   with witnesses, extracts the smallest term and has `Burnish.Check`
   replay its explanation; a refused explanation keeps the original.
 - `Burnish.Lower` — Elixir AST to the core and back. Code it does not
-  model becomes a call, unless it binds a variable, and a call that
+  model becomes a call, unless it binds a variable outside a scope of
+  its own (an `if`'s clause, the right operand of `&&` or `||`), and a call that
   passes a standard function's default explicitly becomes the call
   without it (`Burnish.Defaults`), printed so wherever it is reused; a
   `case` with a `true` and a `false` clause, or with one of them and
@@ -145,7 +146,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
   raises, each form lowers to the core term the meaning laws start from
   (its keys plain or wrapped), literals and source variables lower to
-  themselves, code that lowers holds no match, and what `raise_like/2`
+  themselves, code that lowers holds no match outside the scopes Elixir
+  keeps a match's bindings to, and what `raise_like/2`
   builds, around any original AST, lowers back to the term it was given. Elixir's printer and parser are
   outside Lynx; `Burnish.Formatter` parses back what it prints instead,
   and a property test holds the whole pipeline end to end.

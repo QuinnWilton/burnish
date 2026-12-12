@@ -15,7 +15,11 @@ defmodule Burnish.Lower do
   explicitly is lowered as the call without it (`Burnish.Defaults`),
   which runs the same code, and printed so. Code that holds a match is not lowered at all, as a
   variable it binds may be read after it, and the core reads every
-  variable from one environment.
+  variable from one environment, unless it is a whole scope of its own:
+  an `if`'s clause, or the right operand of `&&` or `||`, whose
+  bindings Elixir keeps to it. There it is a call like any other code,
+  and a rewrite that would move it out of its scope prints code that
+  does not lower, which `Burnish.Rewrite` refuses.
 
   This assumes `Kernel`'s operators, `if` and `unless`. A module that imports its
   own (`import Kernel, except: [+: 2]`) means something else by them;
@@ -70,10 +74,10 @@ defmodule Burnish.Lower do
   def lower({:!, _meta, [a]}), do: with({:ok, a} <- lower(a), do: {:ok, {:not, a}})
 
   def lower({:&&, _meta, [a, b]}),
-    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:and, a, b}})
+    do: with({:ok, a} <- lower(a), {:ok, b} <- scope(lower(b), b), do: {:ok, {:and, a, b}})
 
   def lower({:||, _meta, [a, b]}),
-    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:or, a, b}})
+    do: with({:ok, a} <- lower(a), {:ok, b} <- scope(lower(b), b), do: {:ok, {:or, a, b}})
 
   # `and`, `or` and `not` raise on a left operand that is not a boolean;
   # on one whose every value is a boolean they are `&&`, `||` and `!`.
@@ -123,15 +127,22 @@ defmodule Burnish.Lower do
   # cannot reach by unfolding.
   def lower({:if, _meta, [c, [{k, t}]]}) do
     case key(k) do
-      :do -> with({:ok, c} <- lower(c), {:ok, t} <- lower(t), do: {:ok, {:if, c, t, {:lit, nil}}})
-      _ -> :error
+      :do ->
+        with(
+          {:ok, c} <- lower(c),
+          {:ok, t} <- scope(lower(t), t),
+          do: {:ok, {:if, c, t, {:lit, nil}}}
+        )
+
+      _ ->
+        :error
     end
   end
 
   def lower({:if, _meta, [c, [{k1, v1}, {k2, v2}]]}) do
     with {:ok, c} <- lower(c),
-         {:ok, v1} <- lower(v1),
-         {:ok, v2} <- lower(v2) do
+         {:ok, v1} <- scope(lower(v1), v1),
+         {:ok, v2} <- scope(lower(v2), v2) do
       case {key(k1), key(k2)} do
         {:do, :else} -> {:ok, {:if, c, v1, v2}}
         _ -> :error
@@ -231,6 +242,15 @@ defmodule Burnish.Lower do
     do: {:ok, {:lit, value}}
 
   defp literal(value), do: opaque(value)
+
+  # What code that runs in a scope of its own lowers to, from what it
+  # lowers to anywhere (`lowered`): code that binds a variable there, in
+  # an `if`'s clause or the right operand of `&&` or `||`, binds it for
+  # that scope alone, so it is a call like any code the core does not
+  # model. Given `lower/1`'s result rather than calling it, so that
+  # `lower/1` recurses only on itself.
+  defp scope({:ok, term}, _code), do: {:ok, term}
+  defp scope(_error, code), do: {:ok, {:call, Defaults.drop(code)}}
 
   defp opaque(code) do
     case binds?(code) do

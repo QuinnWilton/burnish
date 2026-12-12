@@ -811,6 +811,47 @@ defmodule Burnish.FormatterTest do
     assert format(once) == once
   end
 
+  test "rewrites around a clause that binds a variable" do
+    # The clause's binding is the clause's alone, so it is one call.
+    source = """
+    def f(c, x) do
+      if c do
+        nil
+      else
+        y = g(x)
+        h(y)
+      end
+    end
+    """
+
+    assert format(source) == """
+           def f(c, x) do
+             if !c do
+               y = g(x)
+               h(y)
+             end
+           end
+           """
+  end
+
+  test "keeps a clause that binds a variable within its if" do
+    # Both clauses are the same, but either alone would bind `y` for the
+    # code after the `if`.
+    source = """
+    def f(c) do
+      if c do
+        y = g()
+        h(y)
+      else
+        y = g()
+        h(y)
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "rewrites what a rewrite keeps within it in the same run" do
     # Dropping the outer default moves the function to another argument,
     # the inner call with it.

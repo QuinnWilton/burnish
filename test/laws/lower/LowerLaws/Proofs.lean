@@ -61,7 +61,7 @@ macro "lower_node" : tactic => `(tactic| (
   try simp only [LowersTo] at *
   rw [«lower/1».eq_def]
   simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«is_integer/1», «key/1»,
-    «literal/1», lower_integer, lower_atom, lower_binary]))
+    «literal/1», lower_integer, lower_atom, lower_binary, scope_ok]))
 
 -- Each branch of the literal case uses only some of its simp lemmas.
 set_option linter.unusedSimpArgs false in
@@ -833,16 +833,60 @@ theorem matches_pair (a b : Term) :
   rw [«matches?/1».eq_def]
   all_goals first | rfl | (split <;> simp_all)
 
-/-- A node whose form is not a match's is a match only where its
-arguments hold one. -/
-theorem matches_node {s : String} (hs : s ≠ "=") (md args : Term) :
+/-- A node whose form is neither a match's nor one that runs a part in a
+scope of its own is a match only where its arguments hold one. -/
+theorem matches_node {s : String} (hs : s ≠ "=" ∧ s ≠ "if" ∧ s ≠ "&&" ∧ s ≠ "||") (md args : Term) :
     «matches?/1» (.tuple ⟨[.atom s, md, args]⟩) = «matches?/1» args := by
+  obtain ⟨hs1, hs2, hs3, hs4⟩ := hs
   rw [«matches?/1».eq_def]
   split <;> rename_i heq <;>
     (try simp only [Term.tuple.injEq, Array.mk.injEq, List.cons.injEq, and_true, reduceCtorEq]
       at heq) <;>
     (try obtain ⟨h1, h2, h3⟩ := heq) <;> (try subst_vars) <;>
     simp_all [matches_atom, Term.false]
+
+/-- An `if` holds a match only where its condition does: its clauses
+are scopes of their own. -/
+theorem matches_if (md c cl : Term) :
+    «matches?/1» (.tuple ⟨[.atom "if", md, .cons c (.cons cl .nil)]⟩) = «matches?/1» c := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+/-- `&&` and `||` hold a match only where their left operand does: the
+right runs in a scope of its own. -/
+theorem matches_and (md a b : Term) :
+    «matches?/1» (.tuple ⟨[.atom "&&", md, .cons a (.cons b .nil)]⟩) = «matches?/1» a := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+theorem matches_or (md a b : Term) :
+    «matches?/1» (.tuple ⟨[.atom "||", md, .cons a (.cons b .nil)]⟩) = «matches?/1» a := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+/-- Whether code holds a match is a boolean on every term. -/
+theorem matches_bool (x : Term) : IsBool («matches?/1» x) := by
+  induction x using «matches?/1».induct with
+  | case1 => simp [«matches?/1», IsBool]
+  | case2 md c cl ih => rw [matches_if]; exact ih
+  | case3 md a b ih => rw [matches_and]; exact ih
+  | case4 md a b ih => rw [matches_or]; exact ih
+  | case5 form md args _ _ _ _ ihf iha =>
+    have e : «matches?/1» (.tuple ⟨[form, md, args]⟩) =
+        Lynx.Except.orElse («matches?/1» form) («matches?/1» args) true := by
+      rw [«matches?/1».eq_def]
+      split <;> simp_all
+    rw [e]
+    exact orElse_bool ihf iha
+  | case6 a b iha ihb =>
+    rw [matches_pair]
+    exact orElse_bool iha ihb
+  | case7 a b iha ihb =>
+    rw [matches_cons]
+    exact orElse_bool iha ihb
+  | case8 =>
+    rw [«matches?/1».eq_def]
+    split <;> simp_all [IsBool, Term.false]
 
 /-- A variable, its name and context atoms, holds no match. -/
 theorem matches_variable (s c : String) (md : Term) :
@@ -871,12 +915,37 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
       split <;> simp_all
     rw [e] at h
     obtain ⟨hf, ha⟩ := orElse_false_both (binds_bool form) h
-    have e' : «matches?/1» (.tuple ⟨[form, md, args]⟩) =
-        Lynx.Except.orElse («matches?/1» form) («matches?/1» args) true := by
-      rw [«matches?/1».eq_def]
-      split <;> simp_all
-    rw [e', ihf hf, iha ha]
-    simp [Term.false]
+    have hmf := ihf hf
+    have hma := iha ha
+    have head : ∀ {a b : Term}, args = .cons a (.cons b .nil) → «matches?/1» a = .ok Term.false := by
+      rintro a b rfl
+      rw [matches_cons] at hma
+      exact (orElse_false_both (matches_bool _) hma).1
+    rw [«matches?/1».eq_def]
+    split
+    · rename_i heq
+      simp at heq
+      exact absurd heq.1 nq
+    · rename_i heq
+      simp at heq
+      exact head heq.2.2
+    · rename_i heq
+      simp at heq
+      exact head heq.2.2
+    · rename_i heq
+      simp at heq
+      exact head heq.2.2
+    · rename_i heq
+      simp at heq
+      obtain ⟨rfl, -, rfl⟩ := heq
+      rw [hmf, hma]
+      simp [Term.false]
+    · rename_i heq
+      simp at heq
+    · rename_i heq
+      simp at heq
+    · rename_i _ _ _ _ hg _ _
+      exact absurd rfl (hg form md args)
   | case3 a b iha ihb =>
     simp only [«binds?/1»] at h
     obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
@@ -970,7 +1039,8 @@ macro "no_match_clause" h:ident : tactic => `(tactic| (
     | exact opaque_ok $h
     | exact literal_ok $h
     | (simp at $h:ident; done)
-    | (simp_all [matches_node, matches_cons, matches_pair, matches_nil, matches_atom, key_do, key_else,
+    | (simp_all [matches_node, matches_if, matches_and, matches_or, matches_cons, matches_pair,
+        matches_nil, matches_atom, key_do, key_else,
         key_true, key_false, key_ok, key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary,
         Term.false])))
 

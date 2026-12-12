@@ -356,6 +356,20 @@ theorem variable_returns (s : String) (context : Term) :
     exact ret_guard (by simp) (fun _ => by simp) (by simp)
   · simp
 
+/-- Code in a scope of its own that lowers anywhere lowers to the same. -/
+@[simp] theorem scope_ok (t c : Term) :
+    «scope/2» (.tuple #[.atom "ok", t]) c = .ok (.tuple #[.atom "ok", t]) := by
+  unfold «scope/2»; rfl
+
+/-- Code in a scope of its own lowers, to what it lowers to anywhere or
+to a call. -/
+theorem scope_returns (r c : Term) : Returns («scope/2» r c) := by
+  unfold «scope/2»
+  split
+  · exact returns_ok _
+  · obtain ⟨y, hy, -⟩ := drop_spec c
+    simp [hy, bind, Except.bind, pure, Except.pure]
+
 /-- One of the facts a functional-induction hypothesis conjoins. -/
 macro "from_ih" ih:ident : tactic => `(tactic| first
   | exact $ih | exact $(ih).1 | exact $(ih).2 | exact $(ih).2.1 | exact $(ih).2.2
@@ -371,6 +385,7 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | (apply ret_bind (boolean_returns _))
   | (apply ret_bind (wildcard_returns _))
   | (apply ret_guard (atom_or_binary_returns _))
+  | (apply ret_bind (scope_returns _ _))
   | (apply ret_bind; from_ih $ih)
   | intro _
   | split))
@@ -430,6 +445,23 @@ theorem variable_canonical {s : String} {c t : Term}
     simp
   · simp at h
 
+/-- What code in a scope of its own lowers to is canonical: what it
+lowers to anywhere, or a call of it with its defaults dropped. -/
+theorem scope_canonical {r c t : Term} (hc : Term.Canonical c)
+    (hr : ∀ t', r = .tuple ⟨[.atom "ok", t']⟩ → Term.Canonical t')
+    (h : «scope/2» r c = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
+  unfold «scope/2» at h
+  split at h
+  · rename_i t'
+    simp only [pure, Except.pure, Except.ok.injEq, Term.tuple.injEq] at h
+    simp at h
+    subst h
+    exact hr _ rfl
+  · obtain ⟨y, hy, hcy⟩ := drop_spec c
+    simp [hy, Except.bind, pure, Except.pure] at h
+    subst h
+    simp [hcy hc]
+
 /-- A clause of `lower/1` that returned: what it built is canonical, its
 parts canonical as parts of a canonical term or by `ih`. -/
 macro "canonical_clause" h:ident : tactic => `(tactic| (
@@ -440,7 +472,10 @@ macro "canonical_clause" h:ident : tactic => `(tactic| (
     | exact opaque_canonical (by assumption) $h
     | exact literal_canonical (by assumption) $h
     | (simp at $h:ident; done)
-    | (simp at $h:ident; subst $h; simp_all [canonical_of_atomOrBinary])))
+    | (simp at $h:ident; subst $h; simp_all [canonical_of_atomOrBinary])
+  all_goals (try (repeat' (first
+    | (refine scope_canonical ?_ ?_ (by assumption) <;> simp_all; done)
+    | refine ⟨?_, ?_⟩)))))
 
 set_option maxHeartbeats 1000000 in
 theorem lower_canonical (x : Term) :

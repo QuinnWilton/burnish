@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Code that binds a variable in an `if`'s clause, or in the right
+  operand of `&&` or `||`, no longer keeps the formatter from rewriting
+  around it: Elixir keeps the binding to that scope, so the clause is
+  one call. `if c do nil else y = g(x); h(y) end` becomes `if !c do
+  ... end`.
 - The formatter rewrites code in a `defimpl` body and in the operands of
   `<>`.
 - The formatter rewrites code a rewrite keeps within it in the same run,
