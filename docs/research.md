@@ -289,6 +289,13 @@ file through `Code.quoted_to_algebra/2`: its normalizer wraps a keyword
 argument before a do-block as a list literal, which prints bracketed
 when a comment sits among the arguments, so the parser's code is now
 printed as the parser gave it and only the rewritten code normalized.
+Another was a rewrite that keeps code it could itself rewrite:
+`Enum.map_join(xs, "", fn ys -> Enum.join(ys, "") end)` drops the
+outer default, which moves the function to another argument, so the
+inner call's position from before names nothing, and only a second run
+dropped its default. The formatter now repeats its pass over the code
+as rewritten until a pass changes nothing; each rewrite makes the file
+lighter, so the passes end.
 
 **Can lowering and raising be proved?** Raising can, and the proof
 shaped the code. The law: for any printable core term and any original

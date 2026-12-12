@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The formatter rewrites code a rewrite keeps within it in the same run,
+  where a second run did before: `Enum.map_join(xs, "", fn ys ->
+  Enum.join(ys, "") end)` drops both defaults at once.
 - A law proves fusing two maps sound when the second body is total,
   for any first body, beside the one for a total first body.
 - A law shows why rewrites keep the exception an expression raises, not

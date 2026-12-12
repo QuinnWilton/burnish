@@ -811,6 +811,20 @@ defmodule Burnish.FormatterTest do
     assert format(once) == once
   end
 
+  test "rewrites what a rewrite keeps within it in the same run" do
+    # Dropping the outer default moves the function to another argument,
+    # the inner call with it.
+    source = """
+    def f(xs), do: Enum.map_join(xs, "", fn ys -> Enum.join(ys, "") end)
+    def g(xs, y), do: if(xs, do: xs, else: if(y, do: y, else: []))
+    """
+
+    assert format(source) == """
+           def f(xs), do: Enum.map_join(xs, fn ys -> Enum.join(ys) end)
+           def g(xs, y), do: xs || y || []
+           """
+  end
+
   test "keeps the original where Elixir's printer would change the code" do
     # Both branches are the same, so the outer `if` simplifies away, but
     # Elixir prints `(!if ... end) - 1` as `!if ... end - 1`, which parses

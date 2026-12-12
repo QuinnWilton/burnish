@@ -191,35 +191,56 @@ defmodule Burnish.Formatter do
   @doc false
   @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), [Positions.position()]}
   def rewrite(forms, rules \\ @rules, comments \\ []) do
+    aliased = Positions.aliased(forms)
+    names = aliased ++ Positions.locals(forms)
+    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line), aliased: aliased}
+    passes(forms, names, ctx, [])
+  end
+
+  # A pass leaves alone the parts of what it rewrote, though a rewrite may
+  # keep them (`Enum.map_join(xs, "", fn ys -> Enum.join(ys, "") end)`
+  # drops the outer `""` and moves the function, inner call and all, to
+  # another argument), so passes run until one rewrites nothing, as a
+  # second run of the formatter would otherwise. Each rewrite makes its
+  # expression lighter, and so the file, so the passes end. A rewrite
+  # moves no code outside its own position: the positions done stay
+  # those of the code the passes built, less those a later rewrite
+  # replaced, and those within one done before are part of it.
+  defp passes(ast, names, ctx, done) do
+    case pass(ast, names, ctx) do
+      {ast, []} ->
+        {ast, done}
+
+      {ast, new} ->
+        kept = Enum.reject(done, fn old -> Enum.any?(new, &List.starts_with?(old, &1)) end)
+        new = Enum.reject(new, fn p -> Enum.any?(kept, &List.starts_with?(p, &1)) end)
+        passes(ast, names, ctx, new ++ kept)
+    end
+  end
+
+  defp pass(forms, names, ctx) do
     # Each position comes before those within it, so an expression is
     # tried whole before its parts, and once rewritten its old parts'
     # positions no longer name code the file holds. A rewrite lands only
     # at a position `positions/1` gives for the code as it stands, which
-    # the laws prove evaluated: the positions come from the file as read,
-    # and the check keeps an earlier rewrite from moving one.
-    aliased = Positions.aliased(forms)
-    names = aliased ++ Positions.locals(forms)
-    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line), aliased: aliased}
-
-    {rewritten, done} =
-      forms
-      |> Positions.positions(names)
-      |> Enum.reduce({forms, []}, fn position, {ast, done} ->
-        if Enum.any?(done, &List.starts_with?(position, &1)) do
-          {ast, done}
+    # the laws prove evaluated: the positions come from the code as the
+    # pass starts, and the check keeps an earlier rewrite from moving one.
+    forms
+    |> Positions.positions(names)
+    |> Enum.reduce({forms, []}, fn position, {ast, done} ->
+      if Enum.any?(done, &List.starts_with?(position, &1)) do
+        {ast, done}
+      else
+        with {:ok, expr} <- Positions.at(ast, position),
+             {:ok, new} <- simplify(expr, ctx),
+             true <- position in Positions.positions(ast, names),
+             {:ok, ast} <- Positions.put(ast, position, new) do
+          {ast, [position | done]}
         else
-          with {:ok, expr} <- Positions.at(ast, position),
-               {:ok, new} <- simplify(expr, ctx),
-               true <- position in Positions.positions(ast, names),
-               {:ok, ast} <- Positions.put(ast, position, new) do
-            {ast, [position | done]}
-          else
-            _unchanged -> {ast, done}
-          end
+          _unchanged -> {ast, done}
         end
-      end)
-
-    {rewritten, done}
+      end
+    end)
   end
 
   # A rewrite is kept only when the code it prints is smaller, as the
