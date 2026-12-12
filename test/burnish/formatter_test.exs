@@ -638,18 +638,87 @@ defmodule Burnish.FormatterTest do
     check all(
             expr <- CoreGen.expr(),
             {template, back} <- context(),
+            seed <- StreamData.integer(),
             env <- CoreGen.env(),
             state <- CoreGen.state(),
             max_runs: 500
           ) do
-      source = template.(Macro.to_string(Lower.raise_ast(expr, [])))
+      :rand.seed(:exsss, seed)
+      source = template.(Macro.to_string(respell(Lower.raise_ast(expr, []))))
       formatted = Formatter.format(source, burnish: [rules: Simplify.rules()])
       {:ok, given} = source |> body(opts) |> back.() |> Lower.lower()
       {:ok, printed} = formatted |> body(opts) |> back.() |> Lower.lower()
-      assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
-      assert Simplify.cost(printed) <= Simplify.cost(given)
+
+      # Elixir's printer can print a form that parses as another
+      # (`!if ... end and 0` as `!((if ... end) and 0)`), which may make
+      # it a call with parts the formatter rewrites in place; then the
+      # comparison cannot follow it, as with `respell/1`'s forms.
+      if generated_calls?(given) do
+        assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
+        assert Simplify.cost(printed) <= Simplify.cost(given)
+      end
     end
   end
+
+  # The code as `raise_ast/2` prints it, with each operator and `if`
+  # written, at random, as another form Elixir has for it: a strict
+  # operator or a `case` on `true` and `false` where the operand is a
+  # boolean, `unless`, a `cond`. Each lowers to the same term. On an
+  # operand that may not be a boolean a strict operator or `case` would
+  # be a call, whose parts the formatter rewrites in place, by Elixir's
+  # evaluation rather than the core's, so the comparison here could not
+  # follow it.
+  defp respell(ast) do
+    Macro.postwalk(ast, fn
+      {op, meta, [a | _] = args} = node when op in [:&&, :||, :!] ->
+        if boolean?(a) and :rand.uniform(2) == 1, do: {strict(op), meta, args}, else: node
+
+      {:if, meta, [c, [do: t, else: e]]} = node ->
+        case :rand.uniform(4) do
+          1 ->
+            if boolean?(c),
+              do: {:case, meta, [c, [do: [{:->, [], [[true], t]}, {:->, [], [[false], e]}]]]},
+              else: node
+
+          2 ->
+            {:cond, meta, [[do: [{:->, [], [[c], t]}, {:->, [], [[true], e]}]]]}
+
+          3 ->
+            {:unless, meta, [{:!, [], [c]}, [do: t, else: e]]}
+
+          4 ->
+            node
+        end
+
+      node ->
+        node
+    end)
+  end
+
+  # Whether every call in `term` is one `CoreGen` makes, a leaf.
+  defp generated_calls?({:call, {name, _meta, _args}}), do: name in [:f, :g, :is_atom]
+  defp generated_calls?({:call, _code}), do: false
+  defp generated_calls?({:op, _op, a, b}), do: generated_calls?(a) and generated_calls?(b)
+  defp generated_calls?({:not, a}), do: generated_calls?(a)
+
+  defp generated_calls?({tag, a, b}) when tag in [:and, :or],
+    do: generated_calls?(a) and generated_calls?(b)
+
+  defp generated_calls?({:if, c, t, e}),
+    do: generated_calls?(c) and generated_calls?(t) and generated_calls?(e)
+
+  defp generated_calls?(_leaf), do: true
+
+  defp boolean?(ast) do
+    case Lower.lower(ast) do
+      {:ok, term} -> Burnish.Core.boolean?(term)
+      :error -> false
+    end
+  end
+
+  defp strict(:&&), do: :and
+  defp strict(:||), do: :or
+  defp strict(:!), do: :not
 
   defp body(source, opts) do
     {:def, _, [_, [{_, body}]]} = Code.string_to_quoted!(source, opts)
