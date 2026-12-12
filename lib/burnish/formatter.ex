@@ -142,8 +142,6 @@ defmodule Burnish.Formatter do
   @doc false
   @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), boolean()}
   def rewrite(forms, rules \\ @rules, comments \\ []) do
-    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line)}
-
     # Each position comes before those within it, so an expression is
     # tried whole before its parts, and once rewritten its old parts'
     # positions no longer name code the file holds. A rewrite lands only
@@ -151,6 +149,7 @@ defmodule Burnish.Formatter do
     # the laws prove evaluated: the positions come from the file as read,
     # and the check keeps an earlier rewrite from moving one.
     aliased = Positions.aliased(forms)
+    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line), aliased: aliased}
 
     {rewritten, done} =
       forms
@@ -184,6 +183,7 @@ defmodule Burnish.Formatter do
   # replays them and validates what it prints.
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
+         false <- calls_aliased?(ast, ctx.aliased),
          {:ok, core} <- Lower.lower(ast),
          %{steps: steps, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
          {:ok, raised} <- Rewrite.rewrite(ast, steps),
@@ -193,6 +193,22 @@ defmodule Burnish.Formatter do
     else
       _ -> :error
     end
+  end
+
+  # Whether `ast` calls a module by a name the file aliases to another:
+  # `Burnish.Core.returns_boolean?/1` takes `Map.has_key?(m, k)` for
+  # Elixir's, which returns a boolean.
+  defp calls_aliased?(ast, aliased) do
+    {_ast, found?} =
+      Macro.prewalk(ast, false, fn
+        {:., _meta, [{:__aliases__, _alias_meta, [name]}, _fun]} = node, found ->
+          {node, found or name in aliased}
+
+        node, found ->
+          {node, found}
+      end)
+
+    found?
   end
 
   # Whether `ast` has a block of several expressions as an operator's

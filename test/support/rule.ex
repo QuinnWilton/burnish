@@ -6,6 +6,31 @@ defmodule Burnish.Test.Rule do
   or the same exception. Plain functions, so the laws over them are pure.
   """
 
+  @doc """
+  Defines `name?/1`, whether `call` gives a boolean for `x` when it
+  returns, and records the call by name and arity (`module`, name and
+  arity for a remote call) in `@boolean_laws`, as
+  `Burnish.Core.returns_boolean?/1` names it.
+  """
+  defmacro returns_boolean({name, _, [arg]}, call) do
+    quote do
+      @boolean_laws unquote(Macro.escape(call_key(call)))
+
+      @doc false
+      def unquote(:"#{name}?")(unquote(arg)) do
+        is_boolean(unquote(call))
+      catch
+        _kind, _reason -> true
+      end
+    end
+  end
+
+  @doc false
+  def call_key({{:., _, [{:__aliases__, _, [module]}, name]}, _, args}),
+    do: {module, name, length(args)}
+
+  def call_key({name, _, args}) when is_atom(name), do: {name, length(args)}
+
   @doc "Defines a rule's two sides and their comparison."
   defmacro rule({name, _, [arg]}, lhs, rhs) do
     # A side need not read every variable of the pattern.

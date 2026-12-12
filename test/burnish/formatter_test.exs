@@ -2,7 +2,7 @@ defmodule Burnish.FormatterTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Burnish.{EGraph, Formatter, Lower, Simplify}
+  alias Burnish.{Formatter, Lower, Simplify}
   alias Burnish.Test.CoreGen
 
   import Burnish.Test.Outcome
@@ -306,6 +306,35 @@ defmodule Burnish.FormatterTest do
     defmodule M do
       alias My.Enum
       def f(x), do: Enum.any?(if !x, do: 1, else: 2)
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "simplifies a comparison of a call that returns a boolean" do
+    assert format("""
+           def f(m, x, y) do
+             a = Map.has_key?(m, :k) == true
+             b = !!is_atom(x)
+             c = if x < y, do: true, else: is_nil(y)
+             {a, b, c}
+           end
+           """) == """
+           def f(m, x, y) do
+             a = Map.has_key?(m, :k)
+             b = is_atom(x)
+             c = x < y || is_nil(y)
+             {a, b, c}
+           end
+           """
+  end
+
+  test "leaves alone a call that may not return a boolean" do
+    source = """
+    defmodule M do
+      alias My.Map
+      def f(m, x), do: {Map.has_key?(m, :k) == true, has_key?(m, :k) == true, !!List.first(x)}
     end
     """
 

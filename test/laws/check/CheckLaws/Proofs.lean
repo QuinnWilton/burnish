@@ -39,14 +39,6 @@ open Semantics
 
 /-! Side conditions are booleans. -/
 
-abbrev IsBool (r : Except Exception Term) : Prop := r = .ok Term.true ∨ r = .ok Term.false
-
-theorem andAlso_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.andAlso a b bb) := by
-  rcases ha with rfl | rfl
-  · simpa [Lynx.Except.andAlso_eq, bind, Except.bind, Term.true] using hb
-  · simp [IsBool, Lynx.Except.andAlso_eq, Term.true, Term.false]
-
 theorem is_integer_bool (x : Term) : IsBool (Erlang.erlang.«is_integer/1» x) := by
   cases x <;> simp [IsBool, Erlang.erlang.«is_integer/1»]
 
@@ -93,10 +85,6 @@ theorem total_bool (x : Term) : IsBool («total?/1» x) := by
       | exact (n10 _ _ rfl).elim | exact (n11 _ _ _ rfl).elim
       | simp [IsBool, pure, Except.pure, Term.false]
 
-theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) := by
-  unfold Erlang.erlang.«is_boolean/1»
-  split <;> simp [IsBool]
-
 theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   induction x using «boolean?/1».induct with
   | case1 value => simpa [«boolean?/1»] using is_boolean_bool value
@@ -104,13 +92,14 @@ theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   | case5 a b iha ihb | case6 a b iha ihb =>
     simpa [«boolean?/1»] using andAlso_bool (bb := true) iha ihb
   | case7 c t e iht ihe => simpa [«boolean?/1»] using andAlso_bool (bb := true) iht ihe
-  | case8 x n1 n2 n3 n4 n5 n6 n7 =>
+  | case8 code => simpa [«boolean?/1»] using returns_bool code
+  | case9 x n1 n2 n3 n4 n5 n6 n7 n8 =>
     unfold «boolean?/1»
     split
     all_goals first
       | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
       | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ _ rfl).elim
+      | exact (n7 _ _ _ rfl).elim | exact (n8 _ rfl).elim
       | simp [IsBool, pure, Except.pure, Term.false]
 
 /-- What `boolean?` claims: every value of the expression is a boolean. -/
@@ -185,7 +174,12 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     split at hk
     · exact iht ht env s1 v s' hk
     · exact ihe he env s1 v s' hk
-  | case8 x n1 n2 n3 n4 n5 n6 n7 =>
+  | case8 code =>
+    intro env s v s' hv
+    simp only [«boolean?/1»] at h
+    rw [eval_call] at hv
+    exact call_bool code s v s' h hv
+  | case9 x n1 n2 n3 n4 n5 n6 n7 n8 =>
     exfalso
     unfold «boolean?/1» at h
     split at h <;> simp_all

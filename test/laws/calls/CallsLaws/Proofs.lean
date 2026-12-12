@@ -121,4 +121,216 @@ theorem length_zero_wrong :
     Exception.classTerm, Exception.reason]
   decide
 
+/-! The calls `Burnish.Core.returns_boolean?/1` names return a boolean
+or raise, whatever their arguments. -/
+
+/-- `try do is_boolean(r) catch _, _ -> true end`, for an `r` that is a
+boolean or raises. -/
+theorem typed_of {r : Except Exception Term} {handler : Exception → Except Exception Term}
+    (h : BoolOrRaises r) (hh : ∀ e, handler e = .ok Term.true) :
+    Lynx.Except.tryWith (do let b ← r; Erlang.erlang.«is_boolean/1» b) (fun x => pure x)
+      handler = .ok Term.true := by
+  rcases h with rfl | rfl | ⟨e, rfl, ne⟩
+  · simp [Erlang.erlang.«is_boolean/1», Term.true, pure, Except.pure]
+  · simp [Erlang.erlang.«is_boolean/1», Term.false, Term.true, pure, Except.pure]
+  · simp [Lynx.Except.tryWith_error _ _ _ ne, hh]
+
+/-- A computation that gives `Term.true` or `Term.false`. -/
+theorem bool_ite {p : Prop} [Decidable p] :
+    BoolOrRaises (.ok (if p then Term.true else Term.false)) := by
+  split <;> simp [BoolOrRaises]
+
+theorem is_atom_boolean (x : Term) : «is_atom_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_atom_boolean:ensures/1», «is_atom_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_atom/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_binary_boolean (x : Term) : «is_binary_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_binary_boolean:ensures/1», «is_binary_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_binary/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_bitstring_boolean (x : Term) : «is_bitstring_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_bitstring_boolean:ensures/1», «is_bitstring_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_bitstring/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_boolean_boolean (x : Term) : «is_boolean_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_boolean_boolean:ensures/1», «is_boolean_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_boolean/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_float_boolean (x : Term) : «is_float_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_float_boolean:ensures/1», «is_float_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_float/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_function_boolean (x : Term) : «is_function_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_function_boolean:ensures/1», «is_function_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_function/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_integer_boolean (x : Term) : «is_integer_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_integer_boolean:ensures/1», «is_integer_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_integer/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_list_boolean (x : Term) : «is_list_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_list_boolean:ensures/1», «is_list_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_list/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_map_boolean (x : Term) : «is_map_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_map_boolean:ensures/1», «is_map_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_map/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_number_boolean (x : Term) : «is_number_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_number_boolean:ensures/1», «is_number_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_number/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_pid_boolean (x : Term) : «is_pid_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_pid_boolean:ensures/1», «is_pid_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_pid/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_port_boolean (x : Term) : «is_port_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_port_boolean:ensures/1», «is_port_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  simp [BoolOrRaises]
+
+theorem is_reference_boolean (x : Term) : «is_reference_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_reference_boolean:ensures/1», «is_reference_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_reference/1»
+  split <;> simp [BoolOrRaises]
+
+theorem is_tuple_boolean (x : Term) : «is_tuple_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_tuple_boolean:ensures/1», «is_tuple_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_tuple/1»
+  split <;> simp [BoolOrRaises]
+
+theorem not_boolean (x : Term) : «not_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«not_boolean:ensures/1», «not_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«not/1»
+  split <;> simp [BoolOrRaises]
+
+theorem lt_boolean (x y : Term) : «lt_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«lt_boolean:ensures/2», «lt_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«</2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem gt_boolean (x y : Term) : «gt_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«gt_boolean:ensures/2», «gt_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«>/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem le_boolean (x y : Term) : «le_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«le_boolean:ensures/2», «le_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«=</2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem ge_boolean (x y : Term) : «ge_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«ge_boolean:ensures/2», «ge_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«>=/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem exact_boolean (x y : Term) : «exact_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«exact_boolean:ensures/2», «exact_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«=:=/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem not_exact_boolean (x y : Term) : «not_exact_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«not_exact_boolean:ensures/2», «not_exact_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«=/=/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem is_map_key_boolean (x y : Term) : «is_map_key_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«is_map_key_boolean:ensures/2», «is_map_key_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_map_key/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem map_has_key_boolean (x y : Term) : «map_has_key_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«map_has_key_boolean:ensures/2», «map_has_key_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_map_key/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem is_function_arity_boolean (x y : Term) : «is_function_arity_boolean:ensures/2» x y = .ok Term.true := by
+  simp only [«is_function_arity_boolean:ensures/2», «is_function_arity_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«is_function/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem is_nil_boolean (x : Term) : «is_nil_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_nil_boolean:ensures/1», «is_nil_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Erlang.erlang.«==/2»
+  repeat' split
+  all_goals simp [BoolOrRaises]
+
+theorem keyword_has_key_boolean (kw k : Term) :
+    «keyword_has_key_boolean:ensures/2» kw k = .ok Term.true := by
+  simp only [«keyword_has_key_boolean:ensures/2», «keyword_has_key_boolean?/1»]
+  exact typed_of (has_key_shape kw k) fun _ => rfl
+
+theorem keyword_shape (kw : Term) : BoolOrRaises (Elixir.Keyword.«keyword?/1» kw) := by
+  induction kw using Elixir.Keyword.«keyword?/1».induct with
+  | case1 _ _ _ ih => rw [Elixir.Keyword.«keyword?/1».eq_def]; simpa using ih
+  | case2 => simp [Elixir.Keyword.«keyword?/1», BoolOrRaises, Term.true, pure, Except.pure]
+  | case3 x n1 n2 =>
+    rw [Elixir.Keyword.«keyword?/1».eq_def]
+    split
+    · exact (n1 _ _ _ rfl).elim
+    · exact (n2 rfl).elim
+    · simp [BoolOrRaises, Term.false, pure, Except.pure]
+
+theorem keyword_boolean (kw : Term) : «keyword_boolean:ensures/1» kw = .ok Term.true := by
+  simp only [«keyword_boolean:ensures/1», «keyword_boolean?/1»]
+  exact typed_of (keyword_shape kw) fun _ => rfl
+
+theorem is_struct_boolean (x : Term) : «is_struct_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_struct_boolean:ensures/1», «is_struct_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  repeat' split
+  all_goals simp [Lynx.Except.guard, Erlang.erlang.«is_atom/1», BoolOrRaises, pure, Except.pure]
+  all_goals (try split) <;> simp [BoolOrRaises, Term.true, Term.false]
+
+theorem is_exception_boolean (x : Term) : «is_exception_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_exception_boolean:ensures/1», «is_exception_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  repeat' split
+  all_goals simp [Lynx.Except.guard, Erlang.erlang.«is_atom/1», BoolOrRaises, pure, Except.pure]
+  all_goals (try split) <;> simp [BoolOrRaises, Term.true, Term.false]
+
 end CallsLaws

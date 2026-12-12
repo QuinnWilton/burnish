@@ -304,15 +304,114 @@ theorem map_get3_nx (m k d : Term) : NX (Elixir.Map.«get/3» m k d) := by
   simp only
   split <;> (try split) <;> simp [NX, Erlang.erlang.«error/2»]
 
+/-! A world answers a call `returns_boolean?/1` names with a boolean,
+or by raising. -/
+
+/-- A computation that returns a boolean. -/
+abbrev IsBool (r : Except Exception Term) : Prop := r = .ok Term.true ∨ r = .ok Term.false
+
+theorem andAlso_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.andAlso a b bb) := by
+  rcases ha with rfl | rfl
+  · simpa [Lynx.Except.andAlso_eq, bind, Except.bind, Term.true] using hb
+  · simp [IsBool, Lynx.Except.andAlso_eq, Term.true, Term.false]
+
+theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) := by
+  unfold Erlang.erlang.«is_boolean/1»
+  split <;> simp [IsBool]
+
+theorem arity_returns (l : Term) : ∃ i : Int, «arity/1» l = .ok (.integer i) := by
+  induction l using «arity/1».induct with
+  | case1 _ args ih =>
+    obtain ⟨i, hi⟩ := ih
+    exact ⟨i + 1, by rw [«arity/1».eq_def]; simp [hi]⟩
+  | case2 l nc =>
+    refine ⟨0, ?_⟩
+    rw [«arity/1».eq_def]
+    split
+    · exact (nc _ _ rfl).elim
+    · rfl
+
+theorem member_bool (v : Term) (l : List Term) :
+    IsBool (Erlang.lists.«member/2» v (Term.list l)) := by
+  rw [Erlang.lists.«member/2_list»]
+  split <;> simp [IsBool, Term.true, Term.false]
+
+theorem returns_bool (c : Term) : IsBool («returns_boolean?/1» c) := by
+  unfold «returns_boolean?/1»
+  split
+  · rename_i args
+    obtain ⟨i, hi⟩ := arity_returns args
+    simp only [hi, bind, Except.bind]
+    exact member_bool _ _
+  · rename_i args _
+    obtain ⟨i, hi⟩ := arity_returns args
+    simp only [hi, bind, Except.bind]
+    exact member_bool _ _
+  · simp [IsBool, pure, Except.pure, Term.false]
+
+theorem typed_nx (c r : Term) : NX («typed/2» c r) := by
+  unfold «typed/2»
+  split
+  · rename_i v
+    rcases returns_bool c with h | h <;> rcases is_boolean_bool v with hb | hb <;>
+      simp [h, hb, Lynx.Except.andAlso_eq, Erlang.erlang.«not/1», NX, bind, Except.bind, pure,
+        Except.pure, Term.true, Term.false]
+  · simp [NX, pure, Except.pure]
+
+/-- What `typed/2` gives for a call that returns a boolean, if it
+returned: a boolean. -/
+theorem typed_bool (c r v : Term) (h : «returns_boolean?/1» c = .ok Term.true)
+    (ht : «typed/2» c r = .ok (.tuple #[.atom "ok", v])) :
+    v = .atom "true" ∨ v = .atom "false" := by
+  unfold «typed/2» at ht
+  split at ht
+  · rename_i w
+    rcases is_boolean_bool w with hb | hb
+    · simp [h, hb, Lynx.Except.andAlso_eq, Erlang.erlang.«not/1», bind, Except.bind, pure,
+        Except.pure, Term.true, Term.false] at ht
+      subst ht
+      exact bool_of _ hb
+    · simp [h, hb, Lynx.Except.andAlso_eq, Erlang.erlang.«not/1», bind, Except.bind, pure,
+        Except.pure, Term.true, Term.false] at ht
+  · rename_i nm
+    simp [pure, Except.pure] at ht
+    exact (nm _ ht).elim
+
 theorem call_nx (c s : Term) : NX («call/2» c s) := by
   unfold «call/2»
   split
   · apply bind_nx (by unfold Erlang.erlang.«is_map/1»; split <;> simp [NX])
     intro v
     split <;> first
-      | exact bind_nx (map_get3_nx _ _ _) (fun _ => by simp [NX])
+      | exact bind_nx (map_get3_nx _ _ _) fun _ =>
+          bind_nx (typed_nx _ _) fun _ => by simp [NX, pure, Except.pure]
       | simp [NX, pure, Except.pure]
   · simp [NX, pure, Except.pure]
+
+/-- What a call that returns a boolean gives, if it returned: a boolean. -/
+theorem call_bool (c s v s' : Term) (h : «returns_boolean?/1» c = .ok Term.true)
+    (hv : «call/2» c s = .ok (R v s')) : v = .atom "true" ∨ v = .atom "false" := by
+  unfold «call/2» at hv
+  split at hv
+  · rename_i answers log
+    cases hm : Erlang.erlang.«is_map/1» answers with
+    | error e => simp [hm, bind, Except.bind] at hv
+    | ok b =>
+      simp only [hm, bind, Except.bind] at hv
+      split at hv
+      · cases hg : Elixir.Map.«get/3» answers (.tuple #[c, log])
+            (.tuple #[.atom "raise", .atom "error", .atom "no_result"]) with
+        | error e => simp [hg] at hv
+        | ok a =>
+          cases ht : «typed/2» c a with
+          | error e => simp [hg, ht] at hv
+          | ok r =>
+            simp [hg, ht, pure, Except.pure] at hv
+            exact typed_bool c a v h (by rw [ht, hv.1])
+      · simp [pure, Except.pure] at hv
+      · simp at hv
+  · simp [pure, Except.pure] at hv
 
 theorem eval_nx (env x s : Term) : NX («eval/3» x env s) := by
   induction x, s using «eval/3».induct with

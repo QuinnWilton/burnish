@@ -136,5 +136,39 @@ defmodule Burnish.SimplifyTest do
       assert Core.eval({:call, :h}, %{}, {world, []}) ==
                {{:raise, :error, :no_result}, {world, [:h]}}
     end
+
+    test "answers a call that returns a boolean with a boolean or a raise" do
+      call = quote(do: Map.has_key?(m, :k))
+      typed = fn answer -> Core.eval({:call, call}, %{}, {%{{call, []} => answer}, []}) end
+
+      assert {{:ok, true}, _state} = typed.({:ok, true})
+      assert {{:raise, :error, :boom}, _state} = typed.({:raise, :error, :boom})
+      assert {{:raise, :error, :no_result}, _state} = typed.({:ok, 1})
+    end
+  end
+
+  describe "Core.returns_boolean?/1" do
+    test "names Kernel's boolean functions by arity and standard modules' by name" do
+      assert Core.returns_boolean?(quote(do: is_atom(x)))
+      assert Core.returns_boolean?(quote(do: x < y))
+      assert Core.returns_boolean?(quote(do: Map.has_key?(m, k)))
+      assert Core.returns_boolean?(quote(do: Keyword.keyword?(kw)))
+
+      refute Core.returns_boolean?(quote(do: is_atom(x, y)))
+      refute Core.returns_boolean?(quote(do: is_struct(x, Foo)))
+      refute Core.returns_boolean?(quote(do: Map.has_key?(m)))
+      refute Core.returns_boolean?(quote(do: My.Map.has_key?(m, k)))
+      refute Core.returns_boolean?(quote(do: has_key?(m, k)))
+      refute Core.returns_boolean?(quote(do: m.valid?))
+    end
+
+    test "names only modules the formatter distrusts when the file aliases them" do
+      {_functions, remotes} = Core.boolean_calls()
+
+      for {module, _name, _arity} <- remotes do
+        alias_form = {:alias, [], [{:__aliases__, [], [:My, module]}]}
+        assert Burnish.Positions.aliased(alias_form) == [module]
+      end
+    end
   end
 end

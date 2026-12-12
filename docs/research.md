@@ -235,9 +235,9 @@ Elixir 1.20 deprecates. It needs no new rule. `unless c` lowers to
 branches; twice, it turns `unless !c` into `if c`. An `unless` without
 an `else` stays, as an `if` would need the negation back.
 
-Result types for calls, by the same count, are not worth it yet: about
-fifteen sites compare a standard predicate or a comparison with a
-boolean. The 177 `x == true` compare a variable or a field, and 35
+Result types for calls, by the same count, were not worth it then:
+about fifteen sites compare a standard predicate or a comparison with a
+boolean (they are now typed; see "How are calls modelled?"). The 177 `x == true` compare a variable or a field, and 35
 compare a predicate of the project's own, whose result type is unknown.
 
 The shapes counted since, and where they led:
@@ -399,7 +399,27 @@ it is and on what came before it. A call's result is unknown,
 so no rule may assume its type, and `total?` now means "never raises and
 makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
 Code that binds a variable (`=`) is not lowered at all, as the binding
-could reach code the rewrite moves. What remains is a result type per
-proved function, so that `Map.has_key?(m, k) == true` meets
-`boolean?/1`; the corpus gives it few sites (see "Which rules are worth
-proving?").
+could reach code the rewrite moves.
+
+Calls now have result types where one is proved. `returns_boolean?/1`
+names Kernel's type checks and comparisons, by name and arity, and
+`Map.has_key?/2`, `Keyword.has_key?/2` and `Keyword.keyword?/1`; a
+world answers such a call with a boolean or by raising, any other
+answer being no answer, and `boolean?/1` holds of the call. So every
+rule that needs a boolean operand applies to one: `Map.has_key?(m, k)
+== true`, `!!is_atom(x)`, `if x < y, do: true, else: e`. Each entry has
+its law: the function, from its own code, returns a boolean or raises
+whatever its arguments, and the law file refuses to compile unless its
+laws name exactly the table's entries. Two left out for want of a
+proof: `is_struct/2` and `is_exception/2` raise an `ArgumentError`
+Lynx cannot follow, and `MapSet.member?/2` reaches a model of `:sets`
+that exhausts (`docs/lynx-limitations.md`). That the code calls the
+function it names is a claim about the file: Kernel's imports cannot be
+shadowed without a compile error, and the formatter leaves alone an
+expression calling a module by a name the file aliases elsewhere.
+
+The corpus has few sites for it, as counted before: nineteen, eight of
+them in tests, where they sit in `assert`'s arguments. In library code
+the boolean shapes hold mostly fields (`user.is_disabled == true`, 140
+of 643), `Access.get/2` (116) and variables (82), whose types only
+inference could give.

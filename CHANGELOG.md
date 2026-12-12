@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Calls known to return a boolean (Kernel's type checks and
+  comparisons, `Map.has_key?/2`, `Keyword.has_key?/2`,
+  `Keyword.keyword?/1`) count as booleans, each proved from the
+  function's own code, so `Map.has_key?(m, k) == true`,
+  `!!is_atom(x)` and `if x < y, do: true, else: e` simplify.
+
 - The formatter no longer rewrites the arguments of a call that may be a
   macro because its name is a Kernel function's at another arity
   (`put_in(data[:a], v)` is the macro `put_in/2`), or because the file

@@ -23,6 +23,46 @@ defmodule Burnish.CallsLawsTest do
   # credo:disable-for-next-line Credo.Check.Warning.ExpensiveEmptyEnumCheck
   rule length_zero(xs), length(xs) == 0, xs == []
 
+  # The calls `Burnish.Core.returns_boolean?/1` names return a boolean
+  # when they return, whatever their arguments.
+  Module.register_attribute(__MODULE__, :boolean_laws, accumulate: true)
+
+  returns_boolean is_atom_boolean(x), is_atom(x)
+  returns_boolean is_binary_boolean(x), is_binary(x)
+  returns_boolean is_bitstring_boolean(x), is_bitstring(x)
+  returns_boolean is_boolean_boolean(x), is_boolean(x)
+  returns_boolean is_float_boolean(x), is_float(x)
+  returns_boolean is_function_boolean(x), is_function(x)
+  returns_boolean is_function_arity_boolean({x, n}), is_function(x, n)
+  returns_boolean is_integer_boolean(x), is_integer(x)
+  returns_boolean is_list_boolean(x), is_list(x)
+  returns_boolean is_map_boolean(x), is_map(x)
+  returns_boolean is_map_key_boolean({m, k}), is_map_key(m, k)
+  returns_boolean is_nil_boolean(x), is_nil(x)
+  returns_boolean is_number_boolean(x), is_number(x)
+  returns_boolean is_pid_boolean(x), is_pid(x)
+  returns_boolean is_port_boolean(x), is_port(x)
+  returns_boolean is_reference_boolean(x), is_reference(x)
+  returns_boolean is_tuple_boolean(x), is_tuple(x)
+  returns_boolean is_struct_boolean(x), is_struct(x)
+  returns_boolean is_exception_boolean(x), is_exception(x)
+  returns_boolean not_boolean(x), not x
+  returns_boolean lt_boolean({x, y}), x < y
+  returns_boolean gt_boolean({x, y}), x > y
+  returns_boolean le_boolean({x, y}), x <= y
+  returns_boolean ge_boolean({x, y}), x >= y
+  returns_boolean exact_boolean({x, y}), x === y
+  returns_boolean not_exact_boolean({x, y}), x !== y
+  returns_boolean map_has_key_boolean({m, k}), Map.has_key?(m, k)
+  returns_boolean keyword_has_key_boolean({kw, k}), Keyword.has_key?(kw, k)
+  returns_boolean keyword_boolean(kw), Keyword.keyword?(kw)
+
+  {functions, remotes} = Burnish.Core.boolean_calls()
+
+  if Enum.sort(@boolean_laws) != Enum.sort(functions ++ remotes) do
+    raise "the boolean laws do not cover Burnish.Core.boolean_calls/0 exactly"
+  end
+
   # Whether `xs` is a proper list: no guard can say so.
   @doc false
   def proper_list?([]), do: true
@@ -43,6 +83,122 @@ defmodule Burnish.CallsLawsTest do
     law keyword_true(kw, k),
       ensures: keyword_true?({kw, k}),
       proof: ~LEAN"exact CallsLaws.keyword_true _ _"
+
+    law is_atom_boolean(x),
+      ensures: is_atom_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_atom_boolean _"
+
+    law is_binary_boolean(x),
+      ensures: is_binary_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_binary_boolean _"
+
+    law is_bitstring_boolean(x),
+      ensures: is_bitstring_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_bitstring_boolean _"
+
+    law is_boolean_boolean(x),
+      ensures: is_boolean_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_boolean_boolean _"
+
+    law is_float_boolean(x),
+      ensures: is_float_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_float_boolean _"
+
+    law is_function_boolean(x),
+      ensures: is_function_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_function_boolean _"
+
+    law is_function_arity_boolean(x, n),
+      ensures: is_function_arity_boolean?({x, n}),
+      proof: ~LEAN"exact CallsLaws.is_function_arity_boolean _ _"
+
+    law is_integer_boolean(x),
+      ensures: is_integer_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_integer_boolean _"
+
+    law is_list_boolean(x),
+      ensures: is_list_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_list_boolean _"
+
+    law is_map_boolean(x),
+      ensures: is_map_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_map_boolean _"
+
+    law is_map_key_boolean(m, k),
+      ensures: is_map_key_boolean?({m, k}),
+      proof: ~LEAN"exact CallsLaws.is_map_key_boolean _ _"
+
+    law is_nil_boolean(x),
+      ensures: is_nil_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_nil_boolean _"
+
+    law is_number_boolean(x),
+      ensures: is_number_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_number_boolean _"
+
+    law is_pid_boolean(x),
+      ensures: is_pid_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_pid_boolean _"
+
+    law is_port_boolean(x),
+      ensures: is_port_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_port_boolean _"
+
+    law is_reference_boolean(x),
+      ensures: is_reference_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_reference_boolean _"
+
+    law is_tuple_boolean(x),
+      ensures: is_tuple_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_tuple_boolean _"
+
+    law is_struct_boolean(x),
+      ensures: is_struct_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_struct_boolean _"
+
+    law is_exception_boolean(x),
+      ensures: is_exception_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_exception_boolean _"
+
+    law not_boolean(x),
+      ensures: not_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.not_boolean _"
+
+    law lt_boolean(x, y),
+      ensures: lt_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.lt_boolean _ _"
+
+    law gt_boolean(x, y),
+      ensures: gt_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.gt_boolean _ _"
+
+    law le_boolean(x, y),
+      ensures: le_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.le_boolean _ _"
+
+    law ge_boolean(x, y),
+      ensures: ge_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.ge_boolean _ _"
+
+    law exact_boolean(x, y),
+      ensures: exact_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.exact_boolean _ _"
+
+    law not_exact_boolean(x, y),
+      ensures: not_exact_boolean?({x, y}),
+      proof: ~LEAN"exact CallsLaws.not_exact_boolean _ _"
+
+    law map_has_key_boolean(m, k),
+      ensures: map_has_key_boolean?({m, k}),
+      proof: ~LEAN"exact CallsLaws.map_has_key_boolean _ _"
+
+    law keyword_has_key_boolean(kw, k),
+      ensures: keyword_has_key_boolean?({kw, k}),
+      proof: ~LEAN"exact CallsLaws.keyword_has_key_boolean _ _"
+
+    law keyword_boolean(kw),
+      ensures: keyword_boolean?(kw),
+      proof: ~LEAN"exact CallsLaws.keyword_boolean _"
 
     # Sound only for proper lists: on `[1 | 2]`, `length/1` raises and
     # `xs == []` is false (`CallsLaws.length_zero_wrong`). `is_list/1`

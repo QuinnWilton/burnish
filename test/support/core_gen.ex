@@ -14,7 +14,8 @@ defmodule Burnish.Test.CoreGen do
         constant({:lit, 0}),
         map(member_of([true, false, nil, :a]), &{:lit, &1}),
         map(member_of([:x, :y]), &{:var, &1}),
-        map(member_of([:f, :g]), &{:call, {&1, [], []}})
+        map(member_of([:f, :g]), &{:call, {&1, [], []}}),
+        constant({:call, {:is_atom, [], [:x]}})
       ])
 
     tree(leaf, fn child ->
@@ -32,12 +33,13 @@ defmodule Burnish.Test.CoreGen do
     end)
   end
 
-  # A world that answers the calls `expr/0` makes (`f()` and `g()`) after
-  # any history of up to three calls, with small integers and booleans,
-  # or a raise, and leaves some unanswered.
+  # A world that answers the calls `expr/0` makes (`f()`, `g()` and
+  # `is_atom(x)`, which returns a boolean) after any history of up to
+  # three calls, with small integers and booleans, or a raise, and leaves
+  # some unanswered.
   @spec state() :: StreamData.t(Burnish.Core.state())
   def state do
-    codes = [{:f, [], []}, {:g, [], []}]
+    codes = [{:f, [], []}, {:g, [], []}, {:is_atom, [], [:x]}]
 
     keys =
       for history <- Enum.flat_map(0..3, &histories(codes, &1)),

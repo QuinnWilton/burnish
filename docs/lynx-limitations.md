@@ -241,7 +241,11 @@ Exception -> ErlangError -> Kernel -> Inspect.Opts -> Inspect ->
 Inspect.Any -> Enum -> Enumerable -> Enumerable.File.Stream -> Enum)".
 `Keyword.get/3` and `Enum.map/2` fail the same way.
 
-- Hit in: `Burnish.Lower`, the first time a law reached it.
+- Hit in: `Burnish.Lower`, the first time a law reached it; and
+  `is_struct/2` and `is_exception/2`, whose expansions raise
+  `ArgumentError` for a name that is not an atom, so no law proves they
+  return a boolean and `Burnish.Core.returns_boolean?/1` leaves them
+  out.
 - Instead: one clause per operator, and `:lists.keyfind/3` or a
   recursive helper where a keyword list is searched.
 - Would help: a model of `Access.get/2` on maps and keyword lists, or
@@ -469,3 +473,17 @@ postlude, as those functions had no translation in it.
   about a function only one group reaches live in that group's proofs.
 - Would help: translating the whole of a module a postlude imports, or
   building only the postlude files a group's proofs import.
+
+## A model that exhausts on a case the real function handles
+
+`MapSet.member?/2` calls `:sets.is_element/2`, which Lynx models for
+version 2 sets (maps) only: on anything else it exhausts ("version 1
+sets are not modeled"), where the real function answers or raises. A
+law that `MapSet.member?/2` returns a boolean or raises, whatever its
+arguments, quantifies over those too, so it cannot be proved, and
+`Burnish.Core.returns_boolean?/1` leaves the function out.
+
+- Hit in: `test/laws/calls_test.exs`, the boolean laws.
+- Would help: a model of version 1 sets, or one that raises `badarg`
+  on a term that is no set, as the real `is_element/2` does on a term
+  of neither kind.

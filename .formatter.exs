@@ -8,7 +8,8 @@ laws_macros = [
   cutoff_impls: 2,
   dynamic: 1,
   termination_suffix: 2,
-  rule: 3
+  rule: 3,
+  returns_boolean: 2
 ]
 
 [

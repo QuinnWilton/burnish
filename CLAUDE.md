@@ -11,7 +11,10 @@ engine is proved correct as far as Lynx allows. Research stage.
   meaning; every rule is proved against `eval/3`. A call is an opaque
   leaf: the world answers it by its code and the calls made before it,
   and it is logged, so equivalence keeps every call and its order, in
-  any world that reacts to what the program does. One clause per form, with
+  any world that reacts to what the program does. A call
+  `returns_boolean?/1` names (Kernel's type checks and comparisons by
+  name and arity, a few standard predicates) is answered with a boolean
+  or a raise, so `boolean?/1` holds of it. One clause per form, with
   literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a
@@ -44,7 +47,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   distrusted. Plain clauses and recursion, so that Lynx translates it.
 - `Burnish.Formatter` — the `mix format` plugin. Tries each position
   `Burnish.Positions` gives, outermost first, and replaces one only if
-  it is still a position of the code as rewritten so far. Parses back
+  it is still a position of the code as rewritten so far, and never one
+  calling a module by a name the file aliases elsewhere. Parses back
   what it prints, as Elixir's printer can change code.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
@@ -59,11 +63,13 @@ engine is proved correct as far as Lynx allows. Research stage.
 proves the laws in `test/laws` in Lean with Lynx (needs elan:
 `export PATH=$HOME/.elan/bin:$PATH`; built in `_build/laws`).
 
-- `test/laws/calls_test.exs` proves rules over plain Elixir (the
-  `Burnish.Test.Rule.rule/3` macro) about calls the corpus holds
-  (`Map.has_key?/2 == true`, `Keyword.has_key?/2 == true`, `!!`) from
-  what the called function returns, whatever its arguments; and
-  `length(xs) == 0 → xs == []` for proper lists only.
+- `test/laws/calls_test.exs` proves that every call
+  `Core.returns_boolean?/1` names returns a boolean or raises, whatever
+  its arguments (`returns_boolean/2`; the file does not compile unless
+  its laws name exactly `Core.boolean_calls/0`), and rules over plain
+  Elixir (`rule/3`) about calls the corpus holds
+  (`Map.has_key?/2 == true`, `!!`) from what the called function
+  returns; and `length(xs) == 0 → xs == []` for proper lists only.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
   `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)

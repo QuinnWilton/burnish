@@ -18,6 +18,14 @@ defmodule Burnish.Core do
   alike wherever a call's result depends only on what it is and what
   came before it.
 
+  A world answers a call that `returns_boolean?/1` names, such as
+  `is_atom(x)` or `Map.has_key?(m, k)`, with a boolean or by raising, as
+  the function it calls does whatever its arguments: an answer of any
+  other value is no answer. That the function does is proved of each one
+  from its own code (`test/laws/calls_test.exs`); that the code names
+  that function is a claim about the file it is read from, which
+  `Burnish.Formatter` keeps.
+
   `{:op, op, a, b}` is a strict operator: `a` is evaluated, then `b`,
   each once, as Elixir does. `{:and, a, b}` and `{:or, a, b}` are `&&`
   and `||`: `b` is evaluated only when `a` does not decide the result.
@@ -113,7 +121,8 @@ defmodule Burnish.Core do
   defp call(code, {answers, log}) do
     case is_map(answers) do
       true ->
-        {Map.get(answers, {code, log}, {:raise, :error, :no_result}), {answers, [code | log]}}
+        {typed(code, Map.get(answers, {code, log}, {:raise, :error, :no_result})),
+         {answers, [code | log]}}
 
       false ->
         {{:raise, :error, :no_result}, {answers, [code | log]}}
@@ -121,6 +130,81 @@ defmodule Burnish.Core do
   end
 
   defp call(code, state), do: {{:raise, :error, :no_result}, {%{}, [code, state]}}
+
+  # A call that returns a boolean answered with another value is no
+  # answer, so it raises.
+  defp typed(code, {:ok, value}) do
+    case returns_boolean?(code) and not is_boolean(value) do
+      true -> {:raise, :error, :no_result}
+      false -> {:ok, value}
+    end
+  end
+
+  defp typed(_code, answer), do: answer
+
+  # Kernel's functions and macros that return a boolean or raise,
+  # whatever their arguments, by name and arity: Kernel's imports cannot
+  # be shadowed by a local or another import of the same name and arity
+  # without a compile error, and `Burnish.Formatter` leaves alone a file
+  # that excludes them (`import Kernel, except: ...`).
+  @boolean_functions [
+    is_atom: 1,
+    is_binary: 1,
+    is_bitstring: 1,
+    is_boolean: 1,
+    is_float: 1,
+    is_function: 1,
+    is_function: 2,
+    is_integer: 1,
+    is_list: 1,
+    is_map: 1,
+    is_map_key: 2,
+    is_nil: 1,
+    is_number: 1,
+    is_pid: 1,
+    is_port: 1,
+    is_reference: 1,
+    is_tuple: 1,
+    is_struct: 1,
+    is_exception: 1,
+    not: 1,
+    <: 2,
+    >: 2,
+    <=: 2,
+    >=: 2,
+    ===: 2,
+    !==: 2
+  ]
+
+  # Standard modules' functions that return a boolean or raise, whatever
+  # their arguments, by module, name and arity.
+  @boolean_remotes [
+    {:Map, :has_key?, 2},
+    {:Keyword, :has_key?, 2},
+    {:Keyword, :keyword?, 1}
+  ]
+
+  @doc """
+  Whether `code` calls a function that returns a boolean or raises,
+  whatever its arguments: one of Kernel's, or a standard module's,
+  written with the module's name.
+  """
+  @spec returns_boolean?(term()) :: boolean()
+  def returns_boolean?({{:., _dot, [{:__aliases__, _alias, [module]}, name]}, _meta, args}),
+    do: {module, name, arity(args)} in @boolean_remotes
+
+  def returns_boolean?({name, _meta, args}), do: {name, arity(args)} in @boolean_functions
+  def returns_boolean?(_code), do: false
+
+  @doc """
+  The calls `returns_boolean?/1` names: Kernel's by name and arity, and
+  the standard modules' by module, name and arity.
+  """
+  @spec boolean_calls() :: {[{atom(), arity()}], [{atom(), atom(), arity()}]}
+  def boolean_calls, do: {@boolean_functions, @boolean_remotes}
+
+  defp arity([_arg | args]), do: arity(args) + 1
+  defp arity(_args), do: 0
 
   # What `op` gives for `x` and `y`, or what it raises, caught.
   defp attempt(op, x, y) do
@@ -172,6 +256,7 @@ defmodule Burnish.Core do
   def boolean?({:and, a, b}), do: boolean?(a) and boolean?(b)
   def boolean?({:or, a, b}), do: boolean?(a) and boolean?(b)
   def boolean?({:if, _c, t, e}), do: boolean?(t) and boolean?(e)
+  def boolean?({:call, code}), do: returns_boolean?(code)
   def boolean?(_expr), do: false
 
   # Integer arithmetic never raises, so an operator on two total
