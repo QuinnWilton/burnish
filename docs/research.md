@@ -666,16 +666,19 @@ so no rule may assume its type, and `total?` now means "never raises and
 makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
 Code that binds a variable (`=`) is not lowered at all, as the binding
 could reach code the rewrite moves, unless it is a whole scope Elixir
-keeps the binding to: an `if`'s clause, or the right operand of `&&` or
-`||`, which run in a `case` clause of their own (a `case`'s subject is
-no such scope: its bindings are seen after it). There it is a call like
+keeps the binding to: an `if`'s or `unless`'s clause, the body of any
+clause (a `cond`'s, a `case`'s), or the right operand of `&&` or `||`,
+which run in a `case` clause of their own (a `case`'s subject is no
+such scope: its bindings are seen after it, and a clause's head, a
+`cond`'s condition, is still looked in). There it is a call like
 any other code. A rewrite that moves it out of its scope (`if c, do: b,
 else: b` to `b`) prints code that does not lower, so `Rewrite.valid?/3`
 refuses it; the lowering law now says code that lowers holds no match
 outside such a scope, the scopes stated in the law file. That reaches
-fourteen more files of the workspace and the corpus, most of them `if c
-do nil else ... end` with a multi-line `else` that binds, now `if !c
-do ... end`.
+thirty-eight more files of the workspace and the corpus: `if c do nil
+else ... end` with a multi-line `else` that binds, now `if !c do ...
+end`; `unless c do ... else ... end`, now an `if` with its clauses
+turned around; and a `cond` of one condition and `true`, now an `if`.
 
 Calls now have result types where one is proved. `returns_boolean?/1`
 names Kernel's type checks, by name and arity, and

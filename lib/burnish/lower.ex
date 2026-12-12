@@ -16,8 +16,9 @@ defmodule Burnish.Lower do
   which runs the same code, and printed so. Code that holds a match is not lowered at all, as a
   variable it binds may be read after it, and the core reads every
   variable from one environment, unless it is a whole scope of its own:
-  an `if`'s clause, or the right operand of `&&` or `||`, whose
-  bindings Elixir keeps to it. There it is a call like any other code,
+  an `if`'s or `unless`'s clause, the body of a `cond`'s or a `case`'s
+  clause, or the right operand of `&&` or `||`, whose bindings Elixir
+  keeps to it. There it is a call like any other code,
   and a rewrite that would move it out of its scope prints code that
   does not lower, which `Burnish.Rewrite` refuses.
 
@@ -156,7 +157,7 @@ defmodule Burnish.Lower do
     case key(k) do
       :do ->
         with {:ok, c} <- lower(c),
-             {:ok, t} <- lower(t),
+             {:ok, t} <- scope(lower(t), t),
              do: {:ok, {:if, {:not, c}, t, {:lit, nil}}}
 
       _ ->
@@ -166,8 +167,8 @@ defmodule Burnish.Lower do
 
   def lower({:unless, _meta, [c, [{k1, v1}, {k2, v2}]]}) do
     with {:ok, c} <- lower(c),
-         {:ok, v1} <- lower(v1),
-         {:ok, v2} <- lower(v2) do
+         {:ok, v1} <- scope(lower(v1), v1),
+         {:ok, v2} <- scope(lower(v2), v2) do
       case {key(k1), key(k2)} do
         {:do, :else} -> {:ok, {:if, {:not, c}, v1, v2}}
         _ -> :error
@@ -182,8 +183,8 @@ defmodule Burnish.Lower do
     case {key(k), key(last)} do
       {:do, true} ->
         with {:ok, c} <- lower(c),
-             {:ok, t} <- lower(t),
-             {:ok, e} <- lower(e),
+             {:ok, t} <- scope(lower(t), t),
+             {:ok, e} <- scope(lower(e), e),
              do: {:ok, {:if, c, t, e}}
 
       _ ->
@@ -203,8 +204,8 @@ defmodule Burnish.Lower do
   # substituted.
   def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
     with {:ok, s} <- lower(s),
-         {:ok, b1} <- lower(b1),
-         {:ok, b2} <- lower(b2) do
+         {:ok, b1} <- scope(lower(b1), b1),
+         {:ok, b2} <- scope(lower(b2), b2) do
       case {key(k), key(p1), key(p2), Core.boolean?(s)} do
         {:do, true, false, true} ->
           {:ok, {:if, s, b1, b2}}

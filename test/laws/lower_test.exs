@@ -180,12 +180,17 @@ defmodule Burnish.LowerLawsTest do
 
   # Whether a match, `left = right`, occurs in `code` outside node
   # metadata and outside the scopes Elixir confines a match's bindings
-  # to: an `if`'s clauses, and the right operand of `&&` and `||`, which
-  # run in a `case` clause of their own. A binding there is not seen
-  # after the scope, so the core may take the scope for one opaque call.
+  # to: an `if`'s or `unless`'s clauses, a clause's body (in a `case`,
+  # `cond`, `fn` or any other form of clauses), and the right operand of
+  # `&&` and `||`, which run in a `case` clause of their own. A binding
+  # there is not seen after the scope, so the core may take the scope
+  # for one opaque call. A clause's head is still looked in: a `cond`'s
+  # condition, which `lower/1` lowers.
   @doc false
   def matches?({:=, _meta, [_left, _right]}), do: true
   def matches?({:if, _meta, [c, _clauses]}), do: matches?(c)
+  def matches?({:unless, _meta, [c, _clauses]}), do: matches?(c)
+  def matches?({:->, _meta, [head, _body]}), do: matches?(head)
   def matches?({:&&, _meta, [a, _b]}), do: matches?(a)
   def matches?({:||, _meta, [a, _b]}), do: matches?(a)
   def matches?({form, _meta, args}), do: matches?(form) or matches?(args)

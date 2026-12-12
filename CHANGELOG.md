@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Code that binds a variable in an `if`'s clause, or in the right
-  operand of `&&` or `||`, no longer keeps the formatter from rewriting
+- Code that binds a variable in an `if`'s or `unless`'s clause, the body
+  of a `cond`'s or `case`'s clause, or the right operand of `&&` or
+  `||`, no longer keeps the formatter from rewriting
   around it: Elixir keeps the binding to that scope, so the clause is
   one call. `if c do nil else y = g(x); h(y) end` becomes `if !c do
   ... end`.

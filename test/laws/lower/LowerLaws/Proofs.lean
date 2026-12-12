@@ -835,9 +835,10 @@ theorem matches_pair (a b : Term) :
 
 /-- A node whose form is neither a match's nor one that runs a part in a
 scope of its own is a match only where its arguments hold one. -/
-theorem matches_node {s : String} (hs : s ≠ "=" ∧ s ≠ "if" ∧ s ≠ "&&" ∧ s ≠ "||") (md args : Term) :
+theorem matches_node {s : String}
+    (hs : s ≠ "=" ∧ s ≠ "if" ∧ s ≠ "unless" ∧ s ≠ "->" ∧ s ≠ "&&" ∧ s ≠ "||") (md args : Term) :
     «matches?/1» (.tuple ⟨[.atom s, md, args]⟩) = «matches?/1» args := by
-  obtain ⟨hs1, hs2, hs3, hs4⟩ := hs
+  obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6⟩ := hs
   rw [«matches?/1».eq_def]
   split <;> rename_i heq <;>
     (try simp only [Term.tuple.injEq, Array.mk.injEq, List.cons.injEq, and_true, reduceCtorEq]
@@ -849,6 +850,18 @@ theorem matches_node {s : String} (hs : s ≠ "=" ∧ s ≠ "if" ∧ s ≠ "&&" 
 are scopes of their own. -/
 theorem matches_if (md c cl : Term) :
     «matches?/1» (.tuple ⟨[.atom "if", md, .cons c (.cons cl .nil)]⟩) = «matches?/1» c := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+theorem matches_unless (md c cl : Term) :
+    «matches?/1» (.tuple ⟨[.atom "unless", md, .cons c (.cons cl .nil)]⟩) = «matches?/1» c := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+/-- A clause holds a match only where its head does: its body is a scope
+of its own. -/
+theorem matches_clause (md h b : Term) :
+    «matches?/1» (.tuple ⟨[.atom "->", md, .cons h (.cons b .nil)]⟩) = «matches?/1» h := by
   rw [«matches?/1».eq_def]
   rfl
 
@@ -864,27 +877,31 @@ theorem matches_or (md a b : Term) :
   rw [«matches?/1».eq_def]
   rfl
 
+-- A case per clause of `matches?/1`, more than Lean's default budget.
+set_option maxHeartbeats 800000 in
 /-- Whether code holds a match is a boolean on every term. -/
 theorem matches_bool (x : Term) : IsBool («matches?/1» x) := by
   induction x using «matches?/1».induct with
   | case1 => simp [«matches?/1», IsBool]
   | case2 md c cl ih => rw [matches_if]; exact ih
-  | case3 md a b ih => rw [matches_and]; exact ih
-  | case4 md a b ih => rw [matches_or]; exact ih
-  | case5 form md args _ _ _ _ ihf iha =>
+  | case3 md c cl ih => rw [matches_unless]; exact ih
+  | case4 md h b ih => rw [matches_clause]; exact ih
+  | case5 md a b ih => rw [matches_and]; exact ih
+  | case6 md a b ih => rw [matches_or]; exact ih
+  | case7 form md args _ _ _ _ _ _ ihf iha =>
     have e : «matches?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («matches?/1» form) («matches?/1» args) true := by
       rw [«matches?/1».eq_def]
       split <;> simp_all
     rw [e]
     exact orElse_bool ihf iha
-  | case6 a b iha ihb =>
+  | case8 a b iha ihb =>
     rw [matches_pair]
     exact orElse_bool iha ihb
-  | case7 a b iha ihb =>
+  | case9 a b iha ihb =>
     rw [matches_cons]
     exact orElse_bool iha ihb
-  | case8 =>
+  | case10 =>
     rw [«matches?/1».eq_def]
     split <;> simp_all [IsBool, Term.false]
 
@@ -937,6 +954,12 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
       exact head heq.2.2
     · rename_i heq
       simp at heq
+      exact head heq.2.2
+    · rename_i heq
+      simp at heq
+      exact head heq.2.2
+    · rename_i heq
+      simp at heq
       obtain ⟨rfl, -, rfl⟩ := heq
       rw [hmf, hma]
       simp [Term.false]
@@ -944,7 +967,7 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
       simp at heq
     · rename_i heq
       simp at heq
-    · rename_i _ _ _ _ hg _ _
+    · rename_i _ _ _ _ _ _ hg _ _
       exact absurd rfl (hg form md args)
   | case3 a b iha ihb =>
     simp only [«binds?/1»] at h
@@ -1039,7 +1062,8 @@ macro "no_match_clause" h:ident : tactic => `(tactic| (
     | exact opaque_ok $h
     | exact literal_ok $h
     | (simp at $h:ident; done)
-    | (simp_all [matches_node, matches_if, matches_and, matches_or, matches_cons, matches_pair,
+    | (simp_all [matches_node, matches_if, matches_unless, matches_clause, matches_and, matches_or,
+        matches_cons, matches_pair,
         matches_nil, matches_atom, key_do, key_else,
         key_true, key_false, key_ok, key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary,
         Term.false])))

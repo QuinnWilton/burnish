@@ -834,6 +834,50 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "rewrites an unless or a cond whose clause binds a variable" do
+    source = """
+    def f(c) do
+      unless c do
+        y = g()
+        h(y)
+      else
+        :ok
+      end
+    end
+
+    def k(x) do
+      cond do
+        x == 0 ->
+          y = g()
+          h(y)
+
+        true ->
+          x
+      end
+    end
+    """
+
+    assert format(source) == """
+           def f(c) do
+             if c do
+               :ok
+             else
+               y = g()
+               h(y)
+             end
+           end
+
+           def k(x) do
+             if x == 0 do
+               y = g()
+               h(y)
+             else
+               x
+             end
+           end
+           """
+  end
+
   test "keeps a clause that binds a variable within its if" do
     # Both clauses are the same, but either alone would bind `y` for the
     # code after the `if`.
