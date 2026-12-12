@@ -136,9 +136,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   gives with a closure computing it, for any body at all. Lynx
   translates the closure to a pure function the dispatcher calls, so
   the proof is an induction on the list.
-  And fusing two such maps into one pass is sound when the first body
-  is `total?/1`, for any second body: a total body's value is the same
-  in every state (`total_const` in `test/laws/analyses`).
+  And fusing two such maps into one pass is sound when either body is
+  `total?/1`, whatever the other: a total body's value is the same in
+  every state (`total_const` in `test/laws/analyses`).
 - `test/laws/relation_test.exs` shows why the relation burnish keeps is
   the strict one: "raises iff the original raises" relates two
   expressions that a `catch` tells apart.

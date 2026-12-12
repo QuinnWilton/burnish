@@ -568,7 +568,9 @@ no result, which the closure throws out and the enumeration catches as
 itself. The proof costs little. So does the
 fusion rule's: `Enum.map(Enum.map(xs, f), g)` is one pass running `g`
 on each `f` as it is computed, over a proper list, whenever `f`'s body
-is `total?/1`, for any `g` at all, the first condition above. It needed
+is `total?/1`, for any `g` at all, the second condition above; and,
+the first, whenever `g`'s body is `total?/1`, for any `f` at all, as a
+total `g` maps whatever list `f`'s map returns in every state. It needed
 `total?/1`'s claim strengthened to say the value is the same in every
 state, not only that the state is kept: a total body runs, in the
 fused pass, after calls the second body made. What it costs is the

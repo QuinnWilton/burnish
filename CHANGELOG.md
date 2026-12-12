@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A law proves fusing two maps sound when the second body is total,
+  for any first body, beside the one for a total first body.
 - A law shows why rewrites keep the exception an expression raises, not
   only whether it raises: two expressions that both raise differ under
   a `catch` of one of their exceptions.

@@ -108,5 +108,13 @@ defmodule Burnish.ClosuresLawsTest do
       requires: proper_list?(xs) and is_map(env) and Burnish.Core.total?(b1),
       ensures: core_map_map(xs, x, b1, y, b2, env, s) === core_fused(xs, x, b1, y, b2, env, s),
       proof: ~LEAN"exact ClosuresLaws.map_fusion _ _ _ _ _ _ _ requires"
+
+    # The other way round: a second body that makes no call and never
+    # raises cannot show when it runs, so the fused map is the two maps
+    # for any first body.
+    law map_fusion_total_second(xs, x, b1, y, b2, env, s),
+      requires: proper_list?(xs) and is_map(env) and Burnish.Core.total?(b2),
+      ensures: core_map_map(xs, x, b1, y, b2, env, s) === core_fused(xs, x, b1, y, b2, env, s),
+      proof: ~LEAN"exact ClosuresLaws.map_fusion_total_second _ _ _ _ _ _ _ requires"
   end
 end
