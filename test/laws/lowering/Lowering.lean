@@ -38,10 +38,11 @@ theorem orElse_bool {a b : Except Exception Term} (ha : IsBool a) (hb : IsBool b
 
 /-- A form that runs a part in a scope of its own binds only where its
 other parts do. -/
-theorem binds_scope (s : String) (hs : s = "if" ∨ s = "unless" ∨ s = "->" ∨ s = "&&" ∨ s = "||")
+theorem binds_scope (s : String)
+    (hs : s = "if" ∨ s = "unless" ∨ s = "->" ∨ s = "&&" ∨ s = "||" ∨ s = "and" ∨ s = "or")
     (md a b : Term) :
     «binds?/1» (.tuple ⟨[.atom s, md, .cons a (.cons b .nil)]⟩) = «binds?/1» a := by
-  rcases hs with rfl | rfl | rfl | rfl | rfl <;> (rw [«binds?/1».eq_def]; rfl)
+  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (rw [«binds?/1».eq_def]; rfl)
 
 theorem binds_pair (a b : Term) :
     «binds?/1» (.tuple ⟨[a, b]⟩) = Lynx.Except.orElse («binds?/1» a) («binds?/1» b) true := by
@@ -64,20 +65,22 @@ theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
   | case4 md h b ih => rw [binds_scope "->" (by decide)]; exact ih
   | case5 md a b ih => rw [binds_scope "&&" (by decide)]; exact ih
   | case6 md a b ih => rw [binds_scope "||" (by decide)]; exact ih
-  | case7 form md args _ _ _ _ _ _ ihf iha =>
+  | case7 md a b ih => rw [binds_scope "and" (by decide)]; exact ih
+  | case8 md a b ih => rw [binds_scope "or" (by decide)]; exact ih
+  | case9 form md args _ _ _ _ _ _ _ _ ihf iha =>
     have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
       rw [«binds?/1».eq_def]
       split <;> simp_all
     rw [e]
     exact orElse_bool ihf iha
-  | case8 a b iha ihb =>
+  | case10 a b iha ihb =>
     rw [binds_pair]
     exact orElse_bool iha ihb
-  | case9 a b iha ihb =>
+  | case11 a b iha ihb =>
     rw [binds_cons]
     exact orElse_bool iha ihb
-  | case10 =>
+  | case12 =>
     rw [«binds?/1».eq_def]
     split <;> simp_all [IsBool, Term.false]
 

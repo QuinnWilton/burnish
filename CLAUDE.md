@@ -33,7 +33,7 @@ engine is proved correct as far as Lynx allows. Research stage.
 - `Burnish.Lower` — Elixir AST to the core and back. Code it does not
   model becomes a call, unless it binds a variable outside a scope of
   its own (an `if`'s or `unless`'s clause, a clause's body, the right
-  operand of `&&` or `||`), and a call that
+  operand of `&&`, `||`, `and` or `or`), and a call that
   passes a standard function's default explicitly becomes the call
   without it (`Burnish.Defaults`), printed so wherever it is reused; a
   `case` with a `true` and a `false` clause, or with one of them and

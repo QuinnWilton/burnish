@@ -684,8 +684,8 @@ makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
 Code that binds a variable (`=`) is not lowered at all, as the binding
 could reach code the rewrite moves, unless it is a whole scope Elixir
 keeps the binding to: an `if`'s or `unless`'s clause, the body of any
-clause (a `cond`'s, a `case`'s), or the right operand of `&&` or `||`,
-which run in a `case` clause of their own (a `case`'s subject is no
+clause (a `cond`'s, a `case`'s), or the right operand of `&&`, `||`,
+`and` or `or`, which run in a `case` clause of their own (a `case`'s subject is no
 such scope: its bindings are seen after it, and a clause's head, a
 `cond`'s condition, is still looked in). There it is a call like
 any other code. A rewrite that moves it out of its scope (`if c, do: b,
@@ -695,7 +695,11 @@ outside such a scope, the scopes stated in the law file. That reaches
 thirty-eight more files of the workspace and the corpus: `if c do nil
 else ... end` with a multi-line `else` that binds, now `if !c do ...
 end`; `unless c do ... else ... end`, now an `if` with its clauses
-turned around; and a `cond` of one condition and `true`, now an `if`.
+turned around; and a `cond` of one condition and `true`, now an `if`. The
+property test that formats generated code found `and` and `or` missing
+from the list once it generated code that binds in those scopes: it
+writes a `&&` on a boolean as `and`, whose right operand Lower then
+refused.
 The same scopes inside code the core leaves opaque (a function's body
 in a call's arguments, say) no longer keep it from being a call, as
 `Lower`'s test for a match now stops at them as the law's does: four
