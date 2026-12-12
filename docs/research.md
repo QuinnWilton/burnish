@@ -569,6 +569,19 @@ chain back as a `cond`, each clause with its original meta and its
 parts as written wherever they lower as before, so the blank lines
 between clauses stay.
 
+**What keeps the rest of the conditionals from lowering?** Counted
+over the workspace and the corpus (2026-12-12), nearly every `if` and
+`unless` lowers, and nine `cond`s in ten. What does not is a match in
+the condition (`if x = f() do ... end`, about a thousand `if`s and two
+hundred and fifty `cond`s), whose variable the branches, and the code
+after, read: the core has no binder for it. And `case`: some nine
+hundred lower, three thousand bind in a pattern or the subject, and
+nearly thirty thousand match a structure (`{:ok, v}`, `%{}`), which a
+core of values and comparisons cannot state. The one literal pattern
+left is `[]` (`case xs do [] -> a; _ -> b end`, which is `xs == []`
+exactly): some two hundred and fifty with a wildcard, five of them with
+boolean bodies a rule would fold.
+
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,
 `a or b` and `not a` raise on a left operand that is not a boolean
