@@ -451,8 +451,10 @@ as `call/3` passes its `args` on unchanged.
   each function unfolded by its `eq_def` and the helper's cases proved
   as a lemma given the bound.
 - Hit in: `test/laws/positions/PositionsLaws/Proofs.lean`.
-- Would help: a fix upstream in Lean's functional induction, or Lynx
-  emitting the bound induction itself for a mutual pair.
+- Upstream: the trigger is Lynx's applied lambda around a `match` whose
+  branch recurses under `>>=` (leanprover/lean4#15749, reported by José;
+  no mutual recursion needed). Fixed by leanprover/lean4#16589, merged
+  after v4.37.0-rc2, so Lynx's v4.36.0 toolchain still hits it.
 
 ## A postlude may mention only what every group using it reaches
 
