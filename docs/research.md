@@ -580,7 +580,10 @@ The group cuts off every `Enumerable` implementation but `List`'s, and
 `IO`, which only the clauses a binary pattern never reaches call, so
 the cycles go and the laws stay about the clauses that run. Over the
 workspace they reach four files. The `Enum` predicates stay out: their
-argument is the enumerable itself, which the syntax does not type. And some rules from the corpus are wrong in general: `length(xs) == 0 →
+argument is the enumerable itself, which the syntax does not type.
+`x in [a, b]` over a list literal expands to `:lists.member/2`, a
+boolean whatever the elements, but taken for one it reaches two files,
+too few for a law. And some rules from the corpus are wrong in general: `length(xs) == 0 →
 xs == []` changes the outcome on an improper list, and no guard tells
 the two apart, so it needs a fact the formatter cannot see in the
 syntax.
