@@ -9,7 +9,8 @@ laws_macros = [
   dynamic: 1,
   termination_suffix: 2,
   rule: 3,
-  returns_boolean: 2
+  returns_boolean: 2,
+  returns_boolean_on_binary: 2
 ]
 
 [

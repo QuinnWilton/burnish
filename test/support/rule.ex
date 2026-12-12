@@ -25,6 +25,24 @@ defmodule Burnish.Test.Rule do
     end
   end
 
+  @doc """
+  `returns_boolean/2` for a call `Burnish.Core.returns_boolean?/1` names
+  only with a literal string as its pattern, recorded in
+  `@binary_pattern_laws`: its law requires the pattern a binary.
+  """
+  defmacro returns_boolean_on_binary({name, _, [arg]}, call) do
+    quote do
+      @binary_pattern_laws unquote(Macro.escape(call_key(call)))
+
+      @doc false
+      def unquote(:"#{name}?")(unquote(arg)) do
+        is_boolean(unquote(call))
+      catch
+        _kind, _reason -> true
+      end
+    end
+  end
+
   @doc false
   def call_key({{:., _, [{:__aliases__, _, [module]}, name]}, _, args}),
     do: {module, name, length(args)}

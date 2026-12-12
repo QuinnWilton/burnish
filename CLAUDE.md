@@ -13,7 +13,9 @@ engine is proved correct as far as Lynx allows. Research stage.
   and it is logged, so equivalence keeps every call and its order, in
   any world that reacts to what the program does. A call
   `returns_boolean?/1` names (Kernel's type checks by name and arity, a
-  few standard predicates) is answered with a boolean or a raise, so
+  few standard predicates, and `String.starts_with?/2`, `ends_with?/2`
+  and `contains?/2` with a literal string as their pattern) is answered
+  with a boolean or a raise, so
   `boolean?/1` holds of it. `<`, `>`, `<=` and `>=` are operators, not
   calls: the term order is total, so they never raise, and each is its
   complement negated. One clause per form, with
@@ -90,7 +92,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/calls_test.exs` proves that every call
   `Core.returns_boolean?/1` names returns a boolean or raises, whatever
   its arguments (`returns_boolean/2`; the file does not compile unless
-  its laws name exactly `Core.boolean_calls/0`), and rules over plain
+  its laws name exactly `Core.boolean_calls/0`), and every String
+  predicate it names with a literal string as its pattern does so for
+  any binary pattern (`returns_boolean_on_binary/2`, against
+  `Core.binary_pattern_calls/0`), and rules over plain
   Elixir (`rule/3`) about calls the corpus holds
   (`Map.has_key?/2 == true`, `!!`) from what the called function
   returns; and `length(xs) == 0 → xs == []` for proper lists only.

@@ -359,4 +359,93 @@ theorem is_odd_boolean (x : Term) : «is_odd_boolean:ensures/1» x = .ok Term.tr
     Erlang.erlang.«band/2», Erlang.erlang.«==/2»]
   all_goals (rename_i n; cases n <;> simp only [bind, Except.bind] <;> split <;> simp)
 
+/-! The String predicates `Burnish.Core.returns_boolean?/1` names with a
+literal string as their pattern: for a binary pattern, each returns a
+boolean or raises, whatever its subject. `starts_with?/2` and
+`ends_with?/2` compare the pattern with a part of the subject, which
+`binary_part/3` takes in range or raises `badarg` for; `contains?/2`
+asks `:binary.match/2`, which answers a binary pattern, raising
+`badarg` for an empty one, which `"" == contents` keeps it from. -/
+
+theorem starts_with_shape (d : Dispatcher) (s p : Term)
+    (hp : Erlang.erlang.«is_binary/1» p = .ok Term.true) :
+    BoolOrRaises (Elixir.String.«starts_with?/2» d s p) := by
+  unfold Elixir.String.«starts_with?/2»
+  unfold Erlang.erlang.«is_binary/1» at hp
+  split at hp
+  case h_2 => simp [Term.true, Term.false] at hp
+  rename_i pb pv
+  dsimp only
+  unfold Erlang.erlang.«is_binary/1»
+  split
+  · simp [Term.true, Erlang.erlang.«byte_size/1»]
+    split
+    · rename_i hle
+      have hn : ¬ ((pb.size : Int) < 0) := by omega
+      simp only [Erlang.erlang.«binary_part/3», hn, ite_false, bind, Except.bind, Erlang.erlang.«==/2»]
+      split
+      · rename_i heq
+        split at heq <;> simp_all [MonadExceptOf.throw, BoolOrRaises] <;> (subst_vars; simp)
+      · split <;> simp [BoolOrRaises, Term.true, Term.false]
+    · simp [BoolOrRaises, Term.false]
+  · simp [Term.false, Lynx.Except.andAlso, BoolOrRaises]
+
+theorem contains_shape (s p : Term)
+    (hp : Erlang.erlang.«is_binary/1» p = .ok Term.true) :
+    BoolOrRaises (Elixir.String.«contains?/2» s p) := by
+  unfold Elixir.String.«contains?/2»
+  unfold Erlang.erlang.«is_binary/1» at hp
+  split at hp
+  case h_2 => simp [Term.true, Term.false] at hp
+  rename_i pb pv
+  dsimp only
+  simp [Erlang.erlang.«is_list/1», Lynx.Except.andAlso, Erlang.erlang.«is_binary/1»]
+  split
+  · simp [Term.true, Term.false, Erlang.binary.«match/2», Erlang.binary.«match/3», Lynx.Binary.bytes?,
+      Lynx.Binary.patterns?, Lynx.Binary.matchScope?, Erlang.erlang.«/=/2», Erlang.erlang.«==/2»,
+      Lynx.Except.orElse]
+    repeat' split
+    all_goals simp_all [BoolOrRaises, Lynx.Binary.unsupported, Lynx.Binary.badarg, Term.true, Term.false]
+  · simp [BoolOrRaises]
+
+theorem ends_with_shape (d : Dispatcher) (s p : Term)
+    (hp : Erlang.erlang.«is_binary/1» p = .ok Term.true) :
+    BoolOrRaises (Elixir.String.«ends_with?/2» d s p) := by
+  unfold Elixir.String.«ends_with?/2»
+  unfold Erlang.erlang.«is_binary/1» at hp
+  split at hp
+  case h_2 => simp [Term.true, Term.false] at hp
+  rename_i pb pv
+  dsimp only
+  unfold Erlang.erlang.«is_binary/1»
+  split
+  · simp [Term.true, Erlang.erlang.«byte_size/1»]
+    split
+    · have hn : ¬ ((pb.size : Int) < 0) := by omega
+      simp only [Erlang.erlang.«binary_part/3», hn, ite_false, bind, Except.bind, Erlang.erlang.«==/2»]
+      split
+      · rename_i heq
+        split at heq <;> simp_all [MonadExceptOf.throw, BoolOrRaises] <;> (subst_vars; simp)
+      · split <;> simp [BoolOrRaises, Term.true, Term.false]
+    · simp [BoolOrRaises, Term.false]
+  · simp [Term.false, Lynx.Except.andAlso, BoolOrRaises]
+
+theorem starts_with_boolean (d : Dispatcher) (s p : Term)
+    (requires : «starts_with_boolean:requires/2» s p = .ok Term.true) :
+    «starts_with_boolean:ensures/2» d s p = .ok Term.true := by
+  simp only [«starts_with_boolean:ensures/2», «starts_with_boolean?/1»]
+  exact typed_of (starts_with_shape d s p requires) fun _ => rfl
+
+theorem ends_with_boolean (d : Dispatcher) (s p : Term)
+    (requires : «ends_with_boolean:requires/2» s p = .ok Term.true) :
+    «ends_with_boolean:ensures/2» d s p = .ok Term.true := by
+  simp only [«ends_with_boolean:ensures/2», «ends_with_boolean?/1»]
+  exact typed_of (ends_with_shape d s p requires) fun _ => rfl
+
+theorem contains_boolean (s p : Term)
+    (requires : «contains_boolean:requires/2» s p = .ok Term.true) :
+    «contains_boolean:ensures/2» s p = .ok Term.true := by
+  simp only [«contains_boolean:ensures/2», «contains_boolean?/1»]
+  exact typed_of (contains_shape s p requires) fun _ => rfl
+
 end CallsLaws

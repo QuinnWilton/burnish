@@ -59,10 +59,22 @@ defmodule Burnish.CallsLawsTest do
   returns_boolean is_even_boolean(x), Integer.is_even(x)
   returns_boolean is_odd_boolean(x), Integer.is_odd(x)
 
+  # The String predicates `Burnish.Core.returns_boolean?/1` names with a
+  # literal string as their pattern return a boolean when they return,
+  # whatever their subject, for a binary pattern.
+  Module.register_attribute(__MODULE__, :binary_pattern_laws, accumulate: true)
+  returns_boolean_on_binary contains_boolean({s, p}), String.contains?(s, p)
+  returns_boolean_on_binary ends_with_boolean({s, p}), String.ends_with?(s, p)
+  returns_boolean_on_binary starts_with_boolean({s, p}), String.starts_with?(s, p)
+
   {functions, remotes} = Burnish.Core.boolean_calls()
 
   if Enum.sort(@boolean_laws) != Enum.sort(functions ++ remotes) do
     raise "the boolean laws do not cover Burnish.Core.boolean_calls/0 exactly"
+  end
+
+  if Enum.sort(@binary_pattern_laws) != Enum.sort(Burnish.Core.binary_pattern_calls()) do
+    raise "the binary pattern laws do not cover Burnish.Core.binary_pattern_calls/0 exactly"
   end
 
   # Whether `xs` is a proper list: no guard can say so.
@@ -73,6 +85,31 @@ defmodule Burnish.CallsLawsTest do
 
   laws "rules about calls" do
     postlude ["sides", "calls"]
+
+    cutoff_impls Enumerable, except: [List]
+    cutoff IO
+
+    # `String` reaches every `Enumerable` implementation through its
+    # list-of-patterns clause, one of which calls back into `Enum`, and
+    # `IO` through its compiled-pattern clause: cycles Lynx cannot
+    # translate. A binary pattern reaches neither clause, so the laws
+    # below hold without them.
+    law starts_with_boolean(s, p),
+      requires: is_binary(p),
+      ensures: starts_with_boolean?({s, p}),
+      proof:
+        ~LEAN"exact ⟨0, fun _ _ => by simp only [Lynx.apply_eq]; exact CallsLaws.starts_with_boolean _ _ _ requires⟩"
+
+    law ends_with_boolean(s, p),
+      requires: is_binary(p),
+      ensures: ends_with_boolean?({s, p}),
+      proof:
+        ~LEAN"exact ⟨0, fun _ _ => by simp only [Lynx.apply_eq]; exact CallsLaws.ends_with_boolean _ _ _ requires⟩"
+
+    law contains_boolean(s, p),
+      requires: is_binary(p),
+      ensures: contains_boolean?({s, p}),
+      proof: ~LEAN"exact CallsLaws.contains_boolean _ _ requires"
 
     law has_key_true(m, k),
       ensures: has_key_true?({m, k}),

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `String.starts_with?/2`, `String.ends_with?/2` and
+  `String.contains?/2` with a literal string as their pattern are known
+  to return a boolean, so `if String.starts_with?(s, "a"), do: x, else:
+  false` is `String.starts_with?(s, "a") && x`. Lynx proves each from
+  the standard library's code, for any binary pattern; a pattern held
+  in a variable may be compiled, which they hand to `:binary.match/2`.
 - `Positions.locals/1` leaves out a function named after a special
   form: a module may define `import/1`, but a call `import(x)` is still
   the special form, whose arguments are not evaluated code.

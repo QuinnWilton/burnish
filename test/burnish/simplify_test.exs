@@ -166,10 +166,26 @@ defmodule Burnish.SimplifyTest do
       refute Core.returns_boolean?(quote(do: m.valid?))
     end
 
+    test "names a String predicate only with a literal string as its pattern" do
+      wrapped = {:__block__, [delimiter: "\""], ["ab"]}
+
+      assert Core.returns_boolean?(quote(do: String.starts_with?(s, "ab")))
+      assert Core.returns_boolean?(quote(do: String.ends_with?(s, unquote(wrapped))))
+      assert Core.returns_boolean?(quote(do: String.contains?(s, "")))
+
+      refute Core.returns_boolean?(quote(do: String.contains?(s, p)))
+      refute Core.returns_boolean?(quote(do: String.contains?(s, "a#{x}")))
+      refute Core.returns_boolean?(quote(do: String.starts_with?(s, ["a", "b"])))
+
+      refute Core.returns_boolean?(
+               quote(do: String.starts_with?(s, :binary.compile_pattern("a")))
+             )
+    end
+
     test "names only modules the formatter distrusts when the file aliases them" do
       {_functions, remotes} = Core.boolean_calls()
 
-      for {module, _name, _arity} <- remotes do
+      for {module, _name, _arity} <- remotes ++ Core.binary_pattern_calls() do
         alias_form = {:alias, [], [{:__aliases__, [], [:My, module]}]}
         assert Burnish.Positions.aliased(alias_form) == [module]
       end

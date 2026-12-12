@@ -520,6 +520,13 @@ p) && x`).
 - Would help: translating a module cycle as one Lean module (or one
   `mutual` block), or a law that names the protocol implementations
   it may reach, the others left as unknown calls.
+- Worked around for the String predicates: `cutoff_impls Enumerable,
+  except: [List]` and `cutoff IO` break both cycles, and the laws
+  require a binary pattern, which reaches neither cut-off clause. A cut
+  function returns `exhausted`, which the laws' "raises" excludes, so a
+  clause the law did reach through a cutoff would fail, not hold
+  vacuously. The `Enum` predicates take the enumerable itself, so no
+  such requirement keeps the protocol out of their laws.
 
 ## A group's options do not reach what Lean realizes on demand
 

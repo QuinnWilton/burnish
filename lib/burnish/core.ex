@@ -186,14 +186,30 @@ defmodule Burnish.Core do
     {:Integer, :is_odd, 1}
   ]
 
+  # Standard modules' functions that return a boolean or raise whatever
+  # their subject, when their pattern, the last argument, is a binary.
+  # Given another pattern, a compiled one, they hand it to
+  # `:binary.match/2`, which Lynx's model does not answer, so a call is
+  # named only where its pattern is written as a literal string.
+  @binary_pattern_remotes [
+    {:String, :contains?, 2},
+    {:String, :ends_with?, 2},
+    {:String, :starts_with?, 2}
+  ]
+
   @doc """
   Whether `code` calls a function that returns a boolean or raises,
   whatever its arguments: one of Kernel's, or a standard module's,
-  written with the module's name.
+  written with the module's name, or a String predicate whose pattern is
+  a literal string.
   """
   @spec returns_boolean?(term()) :: boolean()
-  def returns_boolean?({{:., _dot, [{:__aliases__, _alias, [module]}, name]}, _meta, args}),
-    do: {module, name, arity(args)} in @boolean_remotes
+  def returns_boolean?({{:., _dot, [{:__aliases__, _alias, [module]}, name]}, _meta, args}) do
+    case {module, name, arity(args)} in @binary_pattern_remotes do
+      true -> literal_pattern?(args)
+      false -> {module, name, arity(args)} in @boolean_remotes
+    end
+  end
 
   def returns_boolean?({name, _meta, args}), do: {name, arity(args)} in @boolean_functions
   def returns_boolean?(_code), do: false
@@ -204,6 +220,22 @@ defmodule Burnish.Core do
   """
   @spec boolean_calls() :: {[{atom(), arity()}], [{atom(), atom(), arity()}]}
   def boolean_calls, do: {@boolean_functions, @boolean_remotes}
+
+  @doc """
+  The calls `returns_boolean?/1` names only with a literal string as
+  their pattern, by module, name and arity.
+  """
+  @spec binary_pattern_calls() :: [{atom(), atom(), arity()}]
+  def binary_pattern_calls, do: @binary_pattern_remotes
+
+  # Whether the pattern, a String predicate's second argument, is a
+  # string written without interpolation, as the parser gives it with or
+  # without the formatter's literal wrapper.
+  defp literal_pattern?([_subject, pattern]), do: literal_binary?(pattern)
+  defp literal_pattern?(_args), do: false
+
+  defp literal_binary?({:__block__, _meta, [value]}), do: is_binary(value)
+  defp literal_binary?(value), do: is_binary(value)
 
   defp arity([_arg | args]), do: arity(args) + 1
   defp arity(_args), do: 0

@@ -572,8 +572,15 @@ code writes most (`String.starts_with?/2`, `Enum.member?/2`,
 `Enum.empty?/1`) reach the `Enumerable` protocol, a cycle between
 modules Lynx cannot translate, and `String.contains?/2`, which does
 translate, reaches a model of `:binary.match/2` that exhausts on a
-compiled pattern (`docs/lynx-limitations.md`); so rules about them
-cannot be checked. And some rules from the corpus are wrong in general: `length(xs) == 0 →
+compiled pattern (`docs/lynx-limitations.md`). The String predicates
+came within reach by narrowing the claim to what the code shows: with
+a literal string for a pattern, the pattern is a binary, and for a
+binary pattern each returns a boolean or raises, whatever its subject.
+The group cuts off every `Enumerable` implementation but `List`'s, and
+`IO`, which only the clauses a binary pattern never reaches call, so
+the cycles go and the laws stay about the clauses that run. Over the
+workspace they reach four files. The `Enum` predicates stay out: their
+argument is the enumerable itself, which the syntax does not type. And some rules from the corpus are wrong in general: `length(xs) == 0 →
 xs == []` changes the outcome on an improper list, and no guard tells
 the two apart, so it needs a fact the formatter cannot see in the
 syntax.

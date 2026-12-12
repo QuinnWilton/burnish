@@ -361,13 +361,22 @@ theorem member_bool (v : Term) (l : List Term) :
   rw [Erlang.lists.«member/2_list»]
   split <;> simp [IsBool, Term.true, Term.false]
 
+theorem literal_pattern_bool (args : Term) : IsBool («literal_pattern?/1» args) := by
+  unfold «literal_pattern?/1»
+  split
+  · unfold «literal_binary?/1»
+    split <;> (unfold Erlang.erlang.«is_binary/1»; split <;> simp [IsBool, Term.true, Term.false])
+  · simp [IsBool, pure, Except.pure, Term.false]
+
 theorem returns_bool (c : Term) : IsBool («returns_boolean?/1» c) := by
   unfold «returns_boolean?/1»
   split
   · rename_i args
     obtain ⟨i, hi⟩ := arity_returns args
     simp only [hi, bind, Except.bind]
-    exact member_bool _ _
+    rcases member_bool (Term.tuple #[_, _, .integer i]) [_, _, _] with h | h <;> rw [h]
+    · exact literal_pattern_bool _
+    · exact member_bool _ _
   · rename_i args _
     obtain ⟨i, hi⟩ := arity_returns args
     simp only [hi, bind, Except.bind]

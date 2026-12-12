@@ -687,6 +687,26 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "takes a String predicate with a literal pattern for a boolean" do
+    assert format("""
+           def f(s, x) do
+             if String.starts_with?(s, "a"), do: x, else: false
+           end
+
+           def g(s, p, x) do
+             if String.starts_with?(s, p), do: x, else: false
+           end
+           """) == """
+           def f(s, x) do
+             String.starts_with?(s, "a") && x
+           end
+
+           def g(s, p, x) do
+             if String.starts_with?(s, p), do: x, else: false
+           end
+           """
+  end
+
   test "keeps a default passed to a module whose name the file aliases" do
     # `My.Exception` need not define `format/2`.
     source = """
