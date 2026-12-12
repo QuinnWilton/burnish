@@ -24,7 +24,9 @@ engine is proved correct as far as Lynx allows. Research stage.
   replay its explanation; a refused explanation keeps the original.
 - `Burnish.Lower` — Elixir AST to the core and back. Code it does not
   model becomes a call, unless it binds a variable; `raise_like/2` reuses
-  the original AST wherever the rewrite left it alone.
+  the original AST wherever the rewrite left it alone, and prints a
+  `cond` of one condition as the `if` it lowers to (`respell/2`, kept
+  apart from `reuse/2`, whose equations Lean struggles to state).
 - `Burnish.Formatter` — the `mix format` plugin. Descends only into
   arguments known to be evaluated: a macro's arguments are data. Parses
   back what it prints, as Elixir's printer can change code.
