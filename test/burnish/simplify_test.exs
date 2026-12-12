@@ -115,19 +115,26 @@ defmodule Burnish.SimplifyTest do
 
   describe "Core.eval/3" do
     test "gives what the code raises as its result" do
-      assert Core.eval({:op, :add, {:lit, :a}, {:lit, 0}}, %{}, {[], []}) ==
-               {{:raise, :error, :badarith}, {[], []}}
+      assert Core.eval({:op, :add, {:lit, :a}, {:lit, 0}}, %{}, {%{}, []}) ==
+               {{:raise, :error, :badarith}, {%{}, []}}
     end
 
-    test "answers each call from the world, in order, and logs it" do
+    test "answers each call by its code and the calls before it, and logs it" do
       sum = {:op, :add, {:call, :f}, {:call, :g}}
+      world = %{{:f, []} => {:ok, 1}, {:g, [:f]} => {:ok, 2}, {:g, []} => {:ok, 5}}
 
-      assert Core.eval(sum, %{}, {[{:ok, 1}, {:ok, 2}, {:ok, 3}], []}) ==
-               {{:ok, 3}, {[{:ok, 3}], [:g, :f]}}
+      assert Core.eval(sum, %{}, {world, []}) == {{:ok, 3}, {world, [:g, :f]}}
+
+      # `g` called first is another call, answered otherwise.
+      assert Core.eval({:call, :g}, %{}, {world, []}) == {{:ok, 5}, {world, [:g]}}
 
       # The first raise stops evaluation: `g` is never called.
-      assert Core.eval(sum, %{}, {[{:raise, :error, :boom}], []}) ==
-               {{:raise, :error, :boom}, {[], [:f]}}
+      raising = %{{:f, []} => {:raise, :error, :boom}}
+      assert Core.eval(sum, %{}, {raising, []}) == {{:raise, :error, :boom}, {raising, [:f]}}
+
+      # A call the world does not answer raises.
+      assert Core.eval({:call, :h}, %{}, {world, []}) ==
+               {{:raise, :error, :no_result}, {world, [:h]}}
     end
   end
 end

@@ -299,9 +299,20 @@ theorem attempt_nx (o x y : Term) : NX («attempt/3» o x y) := by
     have ne : e ≠ .exhausted := fun he => apply_op_nx o x y (by rw [h, he])
     simp [«attempt/3», h, NX, bind, Except.bind, Lynx.Except.tryWith_error _ _ _ ne]
 
+theorem map_get3_nx (m k d : Term) : NX (Elixir.Map.«get/3» m k d) := by
+  unfold Elixir.Map.«get/3»
+  simp only
+  split <;> (try split) <;> simp [NX, Erlang.erlang.«error/2»]
+
 theorem call_nx (c s : Term) : NX («call/2» c s) := by
   unfold «call/2»
-  split <;> simp [NX, pure, Except.pure]
+  split
+  · apply bind_nx (by unfold Erlang.erlang.«is_map/1»; split <;> simp [NX])
+    intro v
+    split <;> first
+      | exact bind_nx (map_get3_nx _ _ _) (fun _ => by simp [NX])
+      | simp [NX, pure, Except.pure]
+  · simp [NX, pure, Except.pure]
 
 theorem eval_nx (env x s : Term) : NX («eval/3» x env s) := by
   induction x, s using «eval/3».induct with

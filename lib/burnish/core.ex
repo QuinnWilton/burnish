@@ -10,10 +10,13 @@ defmodule Burnish.Core do
 
   `{:call, code}` stands for code the core does not model, a call above
   all. Such code may raise, may have effects, and may return something
-  else each time, so evaluation does not look inside it: each call
-  returns the next result the world holds, and is logged. Two
-  expressions that evaluate alike in every world make the same calls in
-  the same order, and so behave alike whatever the calls do.
+  else each time, so evaluation does not look inside it: the world
+  answers each call, by its code and the calls made before it, and the
+  call is logged. A world is any such answering, so it may react to
+  everything the program has done. Two expressions that evaluate alike
+  in every world make the same calls in the same order, and so behave
+  alike wherever a call's result depends only on what it is and what
+  came before it.
 
   `{:op, op, a, b}` is a strict operator: `a` is evaluated, then `b`,
   each once, as Elixir does. `{:and, a, b}` and `{:or, a, b}` are `&&`
@@ -45,10 +48,11 @@ defmodule Burnish.Core do
   @type result() :: {:ok, term()} | {:raise, atom(), term()}
 
   @typedoc """
-  The world evaluation runs in: the results its calls are yet to return,
-  in order, and the calls made so far, the latest first.
+  The world evaluation runs in: its answer to each call, by the call's
+  code and the calls made before it (the latest first), and the calls
+  made so far.
   """
-  @type state() :: {[result()], [term()]}
+  @type state() :: {%{optional({term(), [term()]}) => result()}, [term()]}
 
   @doc """
   What `expr` gives with its variables given by `env`, its calls answered
@@ -103,10 +107,20 @@ defmodule Burnish.Core do
     end
   end
 
-  # A call returns the world's next result. A world out of results, or a
-  # state that is not one, makes it raise; either way it is logged.
-  defp call(code, {[result | world], log}), do: {result, {world, [code | log]}}
-  defp call(code, state), do: {{:raise, :error, :no_result}, {[], [code, state]}}
+  # The world answers a call by its code and the calls before it. A call
+  # it does not answer, or a state that is no world, makes it raise;
+  # either way it is logged.
+  defp call(code, {answers, log}) do
+    case is_map(answers) do
+      true ->
+        {Map.get(answers, {code, log}, {:raise, :error, :no_result}), {answers, [code | log]}}
+
+      false ->
+        {{:raise, :error, :no_result}, {answers, [code | log]}}
+    end
+  end
+
+  defp call(code, state), do: {{:raise, :error, :no_result}, {%{}, [code, state]}}
 
   # What `op` gives for `x` and `y`, or what it raises, caught.
   defp attempt(op, x, y) do

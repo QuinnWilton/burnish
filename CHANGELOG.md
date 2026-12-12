@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The world a call runs in now answers it by its code and the calls
+  made before it, not with the next result of a fixed list, so the
+  proofs hold for a world that reacts to what the program does.
+
 - An `if` or `unless` with its `else` before its `do`, which Elixir
   rejects, is left alone: there is no meaning to keep.
 

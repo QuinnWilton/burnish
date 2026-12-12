@@ -32,17 +32,40 @@ defmodule Burnish.Test.CoreGen do
     end)
   end
 
-  # A world whose calls return small integers and booleans, or raise.
+  # A world that answers the calls `expr/0` makes (`f()` and `g()`) after
+  # any history of up to three calls, with small integers and booleans,
+  # or a raise, and leaves some unanswered.
   @spec state() :: StreamData.t(Burnish.Core.state())
   def state do
-    result =
-      one_of([
-        map(one_of([integer(-2..2), boolean()]), &{:ok, &1}),
-        constant({:raise, :error, :boom})
+    codes = [{:f, [], []}, {:g, [], []}]
+
+    keys =
+      for history <- Enum.flat_map(0..3, &histories(codes, &1)),
+          code <- codes,
+          do: {code, history}
+
+    answer =
+      frequency([
+        {6, map(one_of([integer(-2..2), boolean()]), &{:ok, &1})},
+        {1, constant({:raise, :error, :boom})},
+        {1, constant(:unanswered)}
       ])
 
-    map(list_of(result, max_length: 4), &{&1, []})
+    map(list_of(answer, length: length(keys)), fn answers ->
+      world =
+        for {key, answer} <- Enum.zip(keys, answers),
+            answer != :unanswered,
+            into: %{},
+            do: {key, answer}
+
+      {world, []}
+    end)
   end
+
+  defp histories(_codes, 0), do: [[]]
+
+  defp histories(codes, n),
+    do: for(history <- histories(codes, n - 1), code <- codes, do: [code | history])
 
   @spec env() :: StreamData.t(map())
   def env do

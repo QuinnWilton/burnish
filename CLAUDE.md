@@ -9,8 +9,9 @@ engine is proved correct as far as Lynx allows. Research stage.
 
 - `Burnish.Core` — the expressions burnish rewrites and `eval/3`, their
   meaning; every rule is proved against `eval/3`. A call is an opaque
-  leaf: it takes its result from the state's world and logs its code, so
-  equivalence keeps every call and its order. One clause per form, with
+  leaf: the world answers it by its code and the calls made before it,
+  and it is logged, so equivalence keeps every call and its order, in
+  any world that reacts to what the program does. One clause per form, with
   literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a

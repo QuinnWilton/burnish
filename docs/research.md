@@ -315,10 +315,13 @@ syntax.
 The engine's side is half done. The core has a call form, `{:call,
 code}`, an opaque leaf for any code the core does not model, so rules
 now apply around calls: `if !valid?(x)` swaps its branches. Evaluation
-threads a state, a world of results the calls take in turn and a log of
-the calls made, and two expressions are equivalent when they give the
-same result and the same state in every world: the same calls, in the
-same order, and the same value or exception. A call's result is unknown,
+threads a state, a world that answers each call by its code and the
+calls made before it, and a log of the calls made, and two expressions
+are equivalent when they give the same result and the same state in
+every world: the same calls, in the same order, and the same value or
+exception. A world may so react to everything the program has done; what
+the model assumes of a real call is only that its result depends on what
+it is and on what came before it. A call's result is unknown,
 so no rule may assume its type, and `total?` now means "never raises and
 makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
 Code that binds a variable (`=`) is not lowered at all, as the binding

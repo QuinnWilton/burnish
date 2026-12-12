@@ -10,7 +10,7 @@ defmodule Burnish.Test.Outcome do
   # Evaluation raises only on a term that is no expression, which the
   # laws, quantifying over every term, meet too.
   @spec outcome(Core.t(), Core.env(), Core.state()) :: {Core.result(), Core.state()} | tuple()
-  def outcome(expr, env, state \\ {[], []}) do
+  def outcome(expr, env, state \\ {%{}, []}) do
     Core.eval(expr, env, state)
   catch
     kind, reason -> {:not_an_expression, kind, reason}
