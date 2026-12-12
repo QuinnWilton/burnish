@@ -183,8 +183,9 @@ defmodule Burnish.Lower do
   # A `case` with a clause for `true` and one for `false`, on a subject
   # whose every value is a boolean, is an `if`: no other value reaches
   # it, so it never raises `CaseClauseError`. On any other subject the
-  # two differ. A `case` with a clause for an atom and then one for any
-  # value (`_` or `_name`) is an `if` on `==`, which is `===` where one
+  # two differ, and so for a `true` or `false` clause and then one for
+  # any value (`_` or `_name`). On any subject, a clause for an atom and
+  # then one for any value is an `if` on `==`, which is `===` where one
   # side is an atom. Any other `case` stays a call: an integer pattern
   # matches only integers and `==` takes `1.0` for `1`, and a clause
   # that binds would need its variable substituted.
@@ -198,6 +199,18 @@ defmodule Burnish.Lower do
 
         {:do, false, true, true} ->
           {:ok, {:if, s, b2, b1}}
+
+        {:do, true, _p2, true} ->
+          case wildcard?(p2) do
+            true -> {:ok, {:if, s, b1, b2}}
+            _false -> opaque(code)
+          end
+
+        {:do, false, _p2, true} ->
+          case wildcard?(p2) do
+            true -> {:ok, {:if, s, b2, b1}}
+            _false -> opaque(code)
+          end
 
         {:do, a, _p2, _bool} when is_atom(a) ->
           case wildcard?(p2) do
@@ -481,7 +494,7 @@ defmodule Burnish.Lower do
         clauses = [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]
         {:case, meta, [reuse(s, os), [{k, clauses}]]}
 
-      {_c, _p1, p} when is_atom(p) ->
+      {_c, p1, _p2} when is_boolean(p1) ->
         clauses =
           case key(p1) do
             true -> [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]

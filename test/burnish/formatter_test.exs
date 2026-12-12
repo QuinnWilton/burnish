@@ -527,6 +527,32 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "keeps a case on a boolean with a wildcard clause a case" do
+    source = """
+    def f(x, a, b) do
+      case is_atom(x) do
+        true -> a
+        _false -> b
+      end
+    end
+    """
+
+    assert format(source) == source
+
+    assert format("""
+           def f(x) do
+             case is_atom(x) do
+               false -> false
+               _ -> true
+             end
+           end
+           """) == """
+           def f(x) do
+             is_atom(x)
+           end
+           """
+  end
+
   test "leaves alone a case on an integer or with a clause that binds" do
     # `case x do 1 -> ...` does not match `1.0`, which `x == 1` takes.
     for source <- [

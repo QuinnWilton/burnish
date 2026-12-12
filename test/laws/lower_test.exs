@@ -108,8 +108,27 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
+  # A `case` with a `true` or a `false` clause and then a wildcard, on a
+  # subject that lowers to a boolean, lowers to the `if`.
+  @doc false
+  # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
+  def case_wild_lowers?(s, t, e, meta, m1, m2, kd, pt, pf, w) do
+    case {Lower.lower(s), Lower.lower(t), Lower.lower(e)} do
+      {{:ok, s1}, {:ok, t1}, {:ok, e1}} ->
+        true_first = [{:->, m1, [[pt], t]}, {:->, m2, [[w], e]}]
+        false_first = [{:->, m1, [[pf], e]}, {:->, m2, [[w], t]}]
+
+        not Core.boolean?(s1) or
+          (Lower.lower({:case, meta, [s, [{kd, true_first}]]}) === {:ok, {:if, s1, t1, e1}} and
+             Lower.lower({:case, meta, [s, [{kd, false_first}]]}) === {:ok, {:if, s1, t1, e1}})
+
+      _parts ->
+        true
+    end
+  end
+
   # A `case` with a clause for an atom and then a wildcard lowers to the
-  # `if` on `==` with that atom, whatever the subject.
+  # `if` on `==` with that atom, but for `true` or `false` on a boolean.
   @doc false
   # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
   def case_atom_lowers?(s, t, e, meta, m1, m2, kd, pa, a, w) do
@@ -117,8 +136,9 @@ defmodule Burnish.LowerLawsTest do
       {{:ok, s1}, {:ok, t1}, {:ok, e1}} ->
         clauses = [{:->, m1, [[pa], t]}, {:->, m2, [[w], e]}]
 
-        Lower.lower({:case, meta, [s, [{kd, clauses}]]}) ===
-          {:ok, {:if, {:op, :eq, s1, {:lit, a}}, t1, e1}}
+        (Core.boolean?(s1) and is_boolean(a)) or
+          Lower.lower({:case, meta, [s, [{kd, clauses}]]}) ===
+            {:ok, {:if, {:op, :eq, s1, {:lit, a}}, t1, e1}}
 
       _parts ->
         true
@@ -225,6 +245,11 @@ defmodule Burnish.LowerLawsTest do
       requires: key?(kd, :do) and key?(pt, true) and key?(pf, false),
       ensures: case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf),
       proof: ~LEAN"exact LowerLaws.case_shape _ _ _ _ _ _ _ _ _ requires"
+
+    law case_wild_shape(s, t, e, meta, m1, m2, kd, pt, pf, w),
+      requires: key?(kd, :do) and key?(pt, true) and key?(pf, false) and Lower.wildcard?(w),
+      ensures: case_wild_lowers?(s, t, e, meta, m1, m2, kd, pt, pf, w),
+      proof: ~LEAN"exact LowerLaws.case_wild_shape _ _ _ _ _ _ _ _ _ _ requires"
 
     law case_atom_shape(s, t, e, meta, m1, m2, kd, pa, a, w),
       requires: key?(kd, :do) and is_atom(a) and key?(pa, a) and Lower.wildcard?(w),

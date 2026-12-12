@@ -108,6 +108,37 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `case c do true -> t; _ -> e end` and `case c do false -> e; _ -> t
+  # end`, which `Lower` lowers to the `if` on a subject whose values are
+  # booleans, as it does the `case` with a `true` and a `false` clause.
+  @doc false
+  def case_true_wild(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case x do
+          true -> outcome(t, env, s1)
+          _ -> outcome(e, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  @doc false
+  def case_false_wild(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case x do
+          false -> outcome(e, env, s1)
+          _ -> outcome(t, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
   # `case c do a -> t; _ -> e end`, for an atom `a`: the clause for `a`
   # matches only `a` itself, which is what `==` with an atom decides, and
   # the wildcard takes every other value, so it never raises
@@ -234,6 +265,16 @@ defmodule Burnish.MeaningLawsTest do
       requires: boolean_outcome?(c, env, s),
       ensures: case_false_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
       proof: ~LEAN"exact MeaningLaws.case_false_true_lowers _ _ _ _ _ requires"
+
+    law case_true_wild_lowers(c, t, e, env, s),
+      requires: boolean_outcome?(c, env, s),
+      ensures: case_true_wild(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.case_true_wild_lowers _ _ _ _ _ requires"
+
+    law case_false_wild_lowers(c, t, e, env, s),
+      requires: boolean_outcome?(c, env, s),
+      ensures: case_false_wild(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.case_false_wild_lowers _ _ _ _ _ requires"
 
     law case_atom_lowers(c, a, t, e, env, s),
       requires: is_atom(a),
