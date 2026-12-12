@@ -330,3 +330,26 @@ Lynx's `Term.properList?` exists in Lean but has no Elixir name.
 
 - Would help: a translatable "proper list" test, or a lemma linking
   `is_list/1` plus a successful `length/1` to `properList?`.
+
+## One match over many two-argument clauses outgrows Lean's budget
+
+`Burnish.Check.rewrite/2` had one clause per rule, each matching the
+rule's name and its pattern. With twenty-two rules, `unfold; split` on
+the translation ran out of heartbeats elaborating the match: the
+patterns overlap in the second argument, and Lean compiles them into
+one decision tree.
+
+- Instead: `rewrite/2` dispatches on the rule's name to one function
+  per rule (`add_zero/1`, …), each a pattern and a catch-all, and each
+  rule's proof is a theorem of its own (`add_zero_spec`). Adding a rule
+  now costs its own proof, not a longer elaboration of all of them.
+
+## A shared postlude can only name what every group translates
+
+Lynx translates the functions a group's laws reach, so a postlude
+shared by two groups cannot mention a function only one of them uses:
+`boolean_spec` in `test/laws/semantics` failed in the core group,
+whose laws never call `boolean?/1`, with "unknown identifier".
+
+- Instead: a lemma lives with the one group that uses it.
+- Would help: a way to ask a group to translate a module whole.

@@ -28,7 +28,10 @@ engine is proved correct as far as Lynx allows. Research stage.
   back what it prints, as Elixir's printer can change code.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
-  refuses whatever it cannot replay rather than raising.
+  refuses whatever it cannot replay rather than raising. `rewrite/2`
+  dispatches to one function per rule, and each rule's proof is its own
+  theorem (`NAME_spec` in `test/laws/check`); adding a rule means a
+  function, a dispatch clause, a theorem and a `Simplify` matcher.
 
 ## Laws
 
@@ -45,7 +48,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   what the called function returns, whatever its arguments; and
   `length(xs) == 0 → xs == []` for proper lists only.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
-  `total?/1` analyses sound, and rules over the core.
+  `total?/1` analyses sound, and rules over the core. (`boolean?/1` is
+  proved with the checker, the only group that reaches it.)
 - `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
   any steps at all, what it accepts evaluates as the original does.
 - `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`

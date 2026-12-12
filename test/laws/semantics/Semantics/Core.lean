@@ -247,6 +247,11 @@ theorem integer_spec (x : Term) (h : «integer?/1» x = .ok Term.true) :
     unfold «integer?/1» at h
     split at h <;> simp_all
 
+theorem bool_of (t : Term) (h : Erlang.erlang.«is_boolean/1» t = .ok Term.true) :
+    t = .atom "true" ∨ t = .atom "false" := by
+  unfold Erlang.erlang.«is_boolean/1» at h
+  split at h <;> simp_all [Term.true, Term.false]
+
 /-- A computation that returns a value. -/
 abbrev Ret (r : Except Exception Term) : Prop := ∃ v, r = .ok v
 

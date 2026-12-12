@@ -77,6 +77,16 @@ defmodule Burnish.Core do
   def integer?({:if, _c, t, e}), do: integer?(t) and integer?(e)
   def integer?(_expr), do: false
 
+  @doc "Whether every value of `expr` is `true` or `false` (it may still raise)."
+  @spec boolean?(t()) :: boolean()
+  def boolean?({:lit, value}), do: is_boolean(value)
+  def boolean?({:op, :eq, _a, _b}), do: true
+  def boolean?({:not, _a}), do: true
+  def boolean?({:and, a, b}), do: boolean?(a) and boolean?(b)
+  def boolean?({:or, a, b}), do: boolean?(a) and boolean?(b)
+  def boolean?({:if, _c, t, e}), do: boolean?(t) and boolean?(e)
+  def boolean?(_expr), do: false
+
   # Integer arithmetic never raises, so an operator on two total
   # integer operands is total. The clauses name each operator: one over
   # any operator would call `{:op, :foo, a, b}` total, which raises.

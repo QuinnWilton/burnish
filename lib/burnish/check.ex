@@ -32,6 +32,12 @@ defmodule Burnish.Check do
           | :or_lit
           | :and_same
           | :or_same
+          | :not_not
+          | :eq_true
+          | :eq_false
+          | :if_bool
+          | :and_true
+          | :or_false
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -129,90 +135,208 @@ defmodule Burnish.Check do
   #   * `a && a → a` and `a || a → a` always hold: the second `a` is
   #     evaluated only when the first returned, and returns the same.
   #   * `if c, do: false, else: true → !c` always holds.
+  #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
+  #     else: false → x`, `x && true → x` and `x || false → x` hold
+  #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
+  # One function per rule, so the proof of each rule is a theorem of its
+  # own: one match over every rule's pattern at once is more than Lean
+  # elaborates in its budget.
   @doc "What `rule` rewrites `expr` to, or `:error` if it does not apply."
   @spec rewrite(rule(), Core.t()) :: {:ok, Core.t()} | :error
-  def rewrite(:add_zero, {:op, :add, x, {:lit, 0}}) do
+  def rewrite(:add_zero, expr), do: add_zero(expr)
+  def rewrite(:mul_zero, expr), do: mul_zero(expr)
+  def rewrite(:add_comm, expr), do: add_comm(expr)
+  def rewrite(:if_same, expr), do: if_same(expr)
+  def rewrite(:fold_add, expr), do: fold_add(expr)
+  def rewrite(:mul_one, expr), do: mul_one(expr)
+  def rewrite(:sub_zero, expr), do: sub_zero(expr)
+  def rewrite(:sub_same, expr), do: sub_same(expr)
+  def rewrite(:eq_same, expr), do: eq_same(expr)
+  def rewrite(:if_not, expr), do: if_not(expr)
+  def rewrite(:if_lit, expr), do: if_lit(expr)
+  def rewrite(:if_negate, expr), do: if_negate(expr)
+  def rewrite(:and_lit, expr), do: and_lit(expr)
+  def rewrite(:or_lit, expr), do: or_lit(expr)
+  def rewrite(:and_same, expr), do: and_same(expr)
+  def rewrite(:or_same, expr), do: or_same(expr)
+  def rewrite(:not_not, expr), do: not_not(expr)
+  def rewrite(:eq_true, expr), do: eq_true(expr)
+  def rewrite(:eq_false, expr), do: eq_false(expr)
+  def rewrite(:if_bool, expr), do: if_bool(expr)
+  def rewrite(:and_true, expr), do: and_true(expr)
+  def rewrite(:or_false, expr), do: or_false(expr)
+  def rewrite(_rule, _expr), do: :error
+
+  defp add_zero({:op, :add, x, {:lit, 0}}) do
     case Core.integer?(x) do
       true -> {:ok, x}
       false -> :error
     end
   end
 
-  def rewrite(:mul_zero, {:op, :mul, x, {:lit, 0}}) do
+  defp add_zero(_expr), do: :error
+
+  defp mul_zero({:op, :mul, x, {:lit, 0}}) do
     case Core.integer?(x) and Core.total?(x) do
       true -> {:ok, {:lit, 0}}
       false -> :error
     end
   end
 
-  def rewrite(:add_comm, {:op, :add, a, b}) do
+  defp mul_zero(_expr), do: :error
+
+  defp add_comm({:op, :add, a, b}) do
     case Core.integer?(a) and Core.integer?(b) and Core.total?(a) and Core.total?(b) do
       true -> {:ok, {:op, :add, b, a}}
       false -> :error
     end
   end
 
-  def rewrite(:if_same, {:if, c, t, e}) do
+  defp add_comm(_expr), do: :error
+
+  defp if_same({:if, c, t, e}) do
     case t === e and Core.total?(c) do
       true -> {:ok, t}
       false -> :error
     end
   end
 
-  def rewrite(:fold_add, {:op, :add, {:lit, m}, {:lit, n}}) do
+  defp if_same(_expr), do: :error
+
+  defp fold_add({:op, :add, {:lit, m}, {:lit, n}}) do
     case is_integer(m) and is_integer(n) do
       true -> {:ok, {:lit, m + n}}
       false -> :error
     end
   end
 
-  def rewrite(:mul_one, {:op, :mul, x, {:lit, 1}}) do
+  defp fold_add(_expr), do: :error
+
+  defp mul_one({:op, :mul, x, {:lit, 1}}) do
     case Core.integer?(x) do
       true -> {:ok, x}
       false -> :error
     end
   end
 
-  def rewrite(:sub_zero, {:op, :sub, x, {:lit, 0}}) do
+  defp mul_one(_expr), do: :error
+
+  defp sub_zero({:op, :sub, x, {:lit, 0}}) do
     case Core.integer?(x) do
       true -> {:ok, x}
       false -> :error
     end
   end
 
-  def rewrite(:sub_same, {:op, :sub, x, y}) do
+  defp sub_zero(_expr), do: :error
+
+  defp sub_same({:op, :sub, x, y}) do
     case x === y and Core.integer?(x) and Core.total?(x) do
       true -> {:ok, {:lit, 0}}
       false -> :error
     end
   end
 
-  def rewrite(:eq_same, {:op, :eq, x, y}) do
+  defp sub_same(_expr), do: :error
+
+  defp eq_same({:op, :eq, x, y}) do
     case x === y and Core.total?(x) do
       true -> {:ok, {:lit, true}}
       false -> :error
     end
   end
 
-  def rewrite(:if_not, {:if, {:not, c}, t, e}), do: {:ok, {:if, c, e, t}}
-  def rewrite(:if_lit, {:if, {:lit, v}, t, e}), do: {:ok, if(v, do: t, else: e)}
-  def rewrite(:if_negate, {:if, c, {:lit, false}, {:lit, true}}), do: {:ok, {:not, c}}
-  def rewrite(:and_lit, {:and, {:lit, v}, b}), do: {:ok, if(v, do: b, else: {:lit, v})}
-  def rewrite(:or_lit, {:or, {:lit, v}, b}), do: {:ok, if(v, do: {:lit, v}, else: b)}
+  defp eq_same(_expr), do: :error
 
-  def rewrite(:and_same, {:and, a, b}) do
+  defp if_not({:if, {:not, c}, t, e}), do: {:ok, {:if, c, e, t}}
+
+  defp if_not(_expr), do: :error
+
+  defp if_lit({:if, {:lit, v}, t, e}), do: {:ok, if(v, do: t, else: e)}
+
+  defp if_lit(_expr), do: :error
+
+  defp if_negate({:if, c, {:lit, false}, {:lit, true}}), do: {:ok, {:not, c}}
+
+  defp if_negate(_expr), do: :error
+
+  defp and_lit({:and, {:lit, v}, b}), do: {:ok, if(v, do: b, else: {:lit, v})}
+
+  defp and_lit(_expr), do: :error
+
+  defp or_lit({:or, {:lit, v}, b}), do: {:ok, if(v, do: {:lit, v}, else: b)}
+
+  defp or_lit(_expr), do: :error
+
+  defp and_same({:and, a, b}) do
     case a === b do
       true -> {:ok, a}
       false -> :error
     end
   end
 
-  def rewrite(:or_same, {:or, a, b}) do
+  defp and_same(_expr), do: :error
+
+  defp or_same({:or, a, b}) do
     case a === b do
       true -> {:ok, a}
       false -> :error
     end
   end
 
-  def rewrite(_rule, _expr), do: :error
+  defp or_same(_expr), do: :error
+
+  defp not_not({:not, {:not, x}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp not_not(_expr), do: :error
+
+  defp eq_true({:op, :eq, x, {:lit, true}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp eq_true(_expr), do: :error
+
+  defp eq_false({:op, :eq, x, {:lit, false}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, {:not, x}}
+      false -> :error
+    end
+  end
+
+  defp eq_false(_expr), do: :error
+
+  defp if_bool({:if, x, {:lit, true}, {:lit, false}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp if_bool(_expr), do: :error
+
+  defp and_true({:and, x, {:lit, true}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp and_true(_expr), do: :error
+
+  defp or_false({:or, x, {:lit, false}}) do
+    case Core.boolean?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  defp or_false(_expr), do: :error
 end

@@ -89,6 +89,102 @@ theorem total_bool (x : Term) : IsBool («total?/1» x) := by
       | exact (n10 _ _ _ rfl).elim
       | simp [IsBool, pure, Except.pure, Term.false]
 
+theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) := by
+  unfold Erlang.erlang.«is_boolean/1»
+  split <;> simp [IsBool]
+
+theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
+  induction x using «boolean?/1».induct with
+  | case1 value => simpa [«boolean?/1»] using is_boolean_bool value
+  | case2 a b | case3 a => simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
+  | case4 a b iha ihb | case5 a b iha ihb =>
+    simpa [«boolean?/1»] using andAlso_bool (bb := true) iha ihb
+  | case6 c t e iht ihe => simpa [«boolean?/1»] using andAlso_bool (bb := true) iht ihe
+  | case7 x n1 n2 n3 n4 n5 n6 =>
+    unfold «boolean?/1»
+    split
+    all_goals first
+      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ rfl).elim
+      | exact (n4 _ _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ _ rfl).elim
+      | simp [IsBool, pure, Except.pure, Term.false]
+
+/-- What `boolean?` claims: every value of the expression is a boolean. -/
+theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
+    ∀ env v, «eval/2» x env = .ok v → v = .atom "true" ∨ v = .atom "false" := by
+  induction x using «boolean?/1».induct with
+  | case1 value =>
+    intro env v hv
+    simp only [«boolean?/1»] at h
+    simp only [eval_lit, Except.ok.injEq] at hv
+    subst hv
+    exact bool_of _ h
+  | case2 a b =>
+    intro env v hv
+    simp only [«eval/2», bind, Except.bind] at hv
+    cases ea : «eval/2» a env with
+    | error _ => simp [ea] at hv
+    | ok x =>
+      cases eb : «eval/2» b env with
+      | error _ => simp [ea, eb] at hv
+      | ok y =>
+        simp only [ea, eb, «apply_op/3», Erlang.erlang.«==/2», Except.ok.injEq] at hv
+        subst hv
+        split <;> simp
+  | case3 a =>
+    intro env v hv
+    rw [eval_not] at hv
+    cases ea : «eval/2» a env with
+    | error _ => simp [ea, bind, Except.bind] at hv
+    | ok x =>
+      simp only [ea, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at hv
+      subst hv
+      split <;> simp
+  | case4 a b iha ihb =>
+    intro env v hv
+    simp only [«boolean?/1»] at h
+    obtain ⟨ha, hb⟩ := andAlso_true h
+    rw [eval_and] at hv
+    cases ea : «eval/2» a env with
+    | error _ => simp [ea, bind, Except.bind] at hv
+    | ok x =>
+      simp only [ea, bind, Except.bind] at hv
+      split at hv
+      · exact ihb hb env v hv
+      · simp only [pure, Except.pure, Except.ok.injEq] at hv
+        subst hv
+        exact iha ha env x ea
+  | case5 a b iha ihb =>
+    intro env v hv
+    simp only [«boolean?/1»] at h
+    obtain ⟨ha, hb⟩ := andAlso_true h
+    rw [eval_or] at hv
+    cases ea : «eval/2» a env with
+    | error _ => simp [ea, bind, Except.bind] at hv
+    | ok x =>
+      simp only [ea, bind, Except.bind] at hv
+      split at hv
+      · simp only [pure, Except.pure, Except.ok.injEq] at hv
+        subst hv
+        exact iha ha env x ea
+      · exact ihb hb env v hv
+  | case6 c t e iht ihe =>
+    intro env v hv
+    simp only [«boolean?/1»] at h
+    obtain ⟨ht, he⟩ := andAlso_true h
+    rw [eval_if] at hv
+    simp only [bind, Except.bind] at hv
+    cases ec : «eval/2» c env with
+    | error _ => simp [ec] at hv
+    | ok cv =>
+      simp only [ec] at hv
+      split at hv
+      · exact iht ht env v hv
+      · exact ihe he env v hv
+  | case7 x n1 n2 n3 n4 n5 n6 =>
+    exfalso
+    unfold «boolean?/1» at h
+    split at h <;> simp_all
+
 /-! Canonical terms. -/
 
 @[simp] theorem canonical_tuple_iff (es : Array Term) :
@@ -169,20 +265,29 @@ abbrev MapEnv (env : Term) : Prop := Erlang.erlang.«is_map/1» env = .ok Term.t
 
 abbrev Kept (s s2 : Term) : Prop := ∀ env, MapEnv env → «eval/2» s env = «eval/2» s2 env
 
-theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
-    «rewrite/2» r s = .ok (.atom "error") ∨
-    ∃ s2, «rewrite/2» r s = .ok (.tuple #[.atom "ok", s2]) ∧ Term.Canonical s2 ∧ Kept s s2 := by
-  unfold «rewrite/2»
+/-- What a rule gives for `s`: nothing, or a canonical term that
+evaluates as `s` does. -/
+abbrev Spec (s : Term) (r : Except Exception Term) : Prop :=
+  r = .ok (.atom "error") ∨
+    ∃ s2, r = .ok (.tuple #[.atom "ok", s2]) ∧ Term.Canonical s2 ∧ Kept s s2
+
+/-- x + 0 → x -/
+theorem add_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («add_zero/1» s) := by
+  unfold «add_zero/1»
   split
-  · -- x + 0 → x
-    rename_i x
+  · rename_i x
     rcases integer_bool x with hi | hi
     · right
       exact ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all,
         fun env _ => eval_add_zero x env hi⟩
     · left; simp [hi, pure, Except.pure, Term.false]
-  · -- x * 0 → 0
-    rename_i x
+  · left; rfl
+
+/-- x * 0 → 0 -/
+theorem mul_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («mul_zero/1» s) := by
+  unfold «mul_zero/1»
+  split
+  · rename_i x
     rcases andAlso_bool (bb := true) (integer_bool x) (total_bool x) with h | h
     · right
       obtain ⟨hi, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
@@ -192,8 +297,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       obtain ⟨n, rfl⟩ := integer_spec x hi env _ hv
       simp [«eval/2», hv, «apply_op/3», pure, Except.pure]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- a + b → b + a
-    rename_i a b
+  · left; rfl
+
+/-- a + b → b + a -/
+theorem add_comm_spec (s : Term) (hc : Term.Canonical s) : Spec s («add_comm/1» s) := by
+  unfold «add_comm/1»
+  split
+  · rename_i a b
     rcases andAlso_bool (bb := true) (andAlso_bool (bb := true)
         (andAlso_bool (bb := true) (integer_bool a) (integer_bool b)) (total_bool a))
         (total_bool b) with h | h
@@ -207,8 +317,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       obtain ⟨n, rfl⟩ := integer_spec b hib env _ eb
       simp [«eval/2», ea, eb, «apply_op/3», Int.add_comm]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- if c, do: t, else: t → t
-    rename_i c t e
+  · left; rfl
+
+/-- if c, do: t, else: t → t -/
+theorem if_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_same/1» s) := by
+  unfold «if_same/1»
+  split
+  · rename_i c t e
     rcases andAlso_bool (bb := false) (exact_bool t e) (total_bool c) with h | h
     · right
       obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
@@ -226,8 +341,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       rw [eval_if]
       simp [hv]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- m + n → their sum, for integer literals
-    rename_i m n
+  · left; rfl
+
+/-- m + n → their sum, for integer literals -/
+theorem fold_add_spec (s : Term) (hc : Term.Canonical s) : Spec s («fold_add/1» s) := by
+  unfold «fold_add/1»
+  split
+  · rename_i m n
     rcases andAlso_bool (bb := false) (is_integer_bool m) (is_integer_bool n) with h | h
     · right
       obtain ⟨hm, hn⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
@@ -237,8 +357,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
         by simp [pure, Except.pure, Term.true], by simp, fun env _ => ?_⟩
       simp [«eval/2», «apply_op/3», pure, Except.pure]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- x * 1 → x
-    rename_i x
+  · left; rfl
+
+/-- x * 1 → x -/
+theorem mul_one_spec (s : Term) (hc : Term.Canonical s) : Spec s («mul_one/1» s) := by
+  unfold «mul_one/1»
+  split
+  · rename_i x
     rcases integer_bool x with hi | hi
     · right
       refine ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
@@ -248,8 +373,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
         simp [«eval/2», he, «apply_op/3»]
       | error ex => simp [«eval/2», he, bind, Except.bind]
     · left; simp [hi, pure, Except.pure, Term.false]
-  · -- x - 0 → x
-    rename_i x
+  · left; rfl
+
+/-- x - 0 → x -/
+theorem sub_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («sub_zero/1» s) := by
+  unfold «sub_zero/1»
+  split
+  · rename_i x
     rcases integer_bool x with hi | hi
     · right
       refine ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
@@ -259,8 +389,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
         simp [«eval/2», he, «apply_op/3»]
       | error ex => simp [«eval/2», he, bind, Except.bind]
     · left; simp [hi, pure, Except.pure, Term.false]
-  · -- x - x → 0
-    rename_i x y
+  · left; rfl
+
+/-- x - x → 0 -/
+theorem sub_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («sub_same/1» s) := by
+  unfold «sub_same/1»
+  split
+  · rename_i x y
     rcases andAlso_bool (bb := true) (andAlso_bool (bb := false) (exact_bool x y) (integer_bool x))
         (total_bool x) with h | h
     · right
@@ -278,8 +413,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       obtain ⟨n, rfl⟩ := integer_spec x hi env _ hv
       simp [«eval/2», hv, «apply_op/3»]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- x == x → true
-    rename_i x y
+  · left; rfl
+
+/-- x == x → true -/
+theorem eq_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_same/1» s) := by
+  unfold «eq_same/1»
+  split
+  · rename_i x y
     rcases andAlso_bool (bb := false) (exact_bool x y) (total_bool x) with h | h
     · right
       obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
@@ -294,45 +434,75 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       obtain ⟨v, hv⟩ := total_spec x ht env hm
       simp [«eval/2», hv, «apply_op/3», Erlang.erlang.«==/2»]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- if !c, do: t, else: e → if c, do: e, else: t
-    rename_i c t e
+  · left; rfl
+
+/-- if !c, do: t, else: e → if c, do: e, else: t -/
+theorem if_not_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not/1» s) := by
+  unfold «if_not/1»
+  split
+  · rename_i c t e
     refine .inr ⟨_, rfl, by simp_all, fun env _ => ?_⟩
     rw [eval_if, eval_if, eval_not]
     cases «eval/2» c env with
     | error _ => rfl
     | ok v => cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
-  · -- if with a literal condition
-    rename_i v t e
+  · left; rfl
+
+/-- if with a literal condition -/
+theorem if_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_lit/1» s) := by
+  unfold «if_lit/1»
+  split
+  · rename_i v t e
     right
     refine ⟨if truthy v then t else e, ?_, by split <;> simp_all, fun env _ => ?_⟩
     · pick_truthy
     · rw [eval_if]
       cases hv : truthy v <;> simp [bind, Except.bind, hv]
-  · -- if c, do: false, else: true → !c
-    rename_i c
+  · left; rfl
+
+/-- if c, do: false, else: true → !c -/
+theorem if_negate_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_negate/1» s) := by
+  unfold «if_negate/1»
+  split
+  · rename_i c
     refine .inr ⟨_, rfl, by simp_all, fun env _ => ?_⟩
     rw [eval_if, eval_not]
     cases «eval/2» c env with
     | error _ => rfl
     | ok v => cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
-  · -- && with a literal first operand
-    rename_i v b
+  · left; rfl
+
+/-- && with a literal first operand -/
+theorem and_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_lit/1» s) := by
+  unfold «and_lit/1»
+  split
+  · rename_i v b
     right
     refine ⟨if truthy v then b else .tuple ⟨[.atom "lit", v]⟩, ?_, by split <;> simp_all,
       fun env _ => ?_⟩
     · pick_truthy
     · rw [eval_and]
       cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
-  · -- || with a literal first operand
-    rename_i v b
+  · left; rfl
+
+/-- || with a literal first operand -/
+theorem or_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_lit/1» s) := by
+  unfold «or_lit/1»
+  split
+  · rename_i v b
     right
     refine ⟨if truthy v then .tuple ⟨[.atom "lit", v]⟩ else b, ?_, by split <;> simp_all,
       fun env _ => ?_⟩
     · pick_truthy
     · rw [eval_or]
       cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
-  · -- a && a → a
-    rename_i a b
+  · left; rfl
+
+/-- a && a → a -/
+theorem and_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_same/1» s) := by
+  unfold «and_same/1»
+  split
+  · rename_i a b
     rcases exact_bool a b with h | h
     · right
       have same : a = b := by
@@ -347,8 +517,13 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       | error _ => rfl
       | ok v => cases truthy v <;> simp [bind, Except.bind, pure, Except.pure, ha]
     · left; simp [h, pure, Except.pure, Term.false]
-  · -- a || a → a
-    rename_i a b
+  · left; rfl
+
+/-- a || a → a -/
+theorem or_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_same/1» s) := by
+  unfold «or_same/1»
+  split
+  · rename_i a b
     rcases exact_bool a b with h | h
     · right
       have same : a = b := by
@@ -364,6 +539,142 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       | ok v => cases truthy v <;> simp [bind, Except.bind, pure, Except.pure, ha]
     · left; simp [h, pure, Except.pure, Term.false]
   · left; rfl
+
+/-- !!x → x -/
+theorem not_not_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_not/1» s) := by
+  unfold «not_not/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨x, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_not, eval_not]
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- x == true → x -/
+theorem eq_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_true/1» s) := by
+  unfold «eq_true/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨x, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      skip
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- x == false → !x -/
+theorem eq_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_false/1» s) := by
+  unfold «eq_false/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨.tuple #[.atom "not", x], by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_not]
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- if x, do: true, else: false → x -/
+theorem if_bool_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_bool/1» s) := by
+  unfold «if_bool/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨x, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_if]
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- x && true → x -/
+theorem and_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_true/1» s) := by
+  unfold «and_true/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨x, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_and]
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- x || false → x -/
+theorem or_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_false/1» s) := by
+  unfold «or_false/1»
+  split
+  · rename_i x
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨x, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_or]
+      cases he : «eval/2» x env with
+      | error _ => simp [he, «eval/2», bind, Except.bind]
+      | ok v =>
+        rcases boolean_spec x hb env v he with rfl | rfl <;>
+          simp [he, «eval/2», bind, Except.bind, pure, Except.pure, «apply_op/3»,
+            Erlang.erlang.«==/2»]
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl
+
+theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
+  unfold «rewrite/2»
+  split
+  all_goals first
+    | (left; rfl)
+    | exact add_zero_spec _ hc
+    | exact mul_zero_spec _ hc
+    | exact add_comm_spec _ hc
+    | exact if_same_spec _ hc
+    | exact fold_add_spec _ hc
+    | exact mul_one_spec _ hc
+    | exact sub_zero_spec _ hc
+    | exact sub_same_spec _ hc
+    | exact eq_same_spec _ hc
+    | exact if_not_spec _ hc
+    | exact if_lit_spec _ hc
+    | exact if_negate_spec _ hc
+    | exact and_lit_spec _ hc
+    | exact or_lit_spec _ hc
+    | exact and_same_spec _ hc
+    | exact or_same_spec _ hc
+    | exact not_not_spec _ hc
+    | exact eq_true_spec _ hc
+    | exact eq_false_spec _ hc
+    | exact if_bool_spec _ hc
+    | exact and_true_spec _ hc
+    | exact or_false_spec _ hc
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 
