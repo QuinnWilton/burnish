@@ -253,6 +253,8 @@ defmodule Burnish.Formatter do
 
   # The nodes of `ast` as written, without the formatter's literal wrappers.
   defp weight({:__block__, _meta, [single]}), do: weight(single)
+  # `unless` is an `if` over a negation, and weighs as one.
+  defp weight({:unless, meta, args}), do: 1 + weight({:if, meta, args})
   defp weight({_name, _meta, context}) when is_atom(context), do: 1
   defp weight({form, _meta, args}) when is_list(args), do: weight(form) + weight(args)
   defp weight({a, b}), do: weight(a) + weight(b)

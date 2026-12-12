@@ -288,6 +288,7 @@ macro "reuse_clause" : tactic => `(tactic| repeat' (first
   | exact returns_ok _
   | exact kept_returns _ _ _
   | (apply ret_bind (key_returns _))
+  | (apply ret_bind (line_returns _))
   | (apply ret_bind; apply_assumption; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
   | (apply ret_bind)
   | intro _
@@ -297,8 +298,18 @@ theorem reuse_returns (e o : Term) :
     «printable?/1» e = .ok Term.true → Returns («reuse/2» e o) := by
   induction e, o using «reuse/2».induct
   all_goals intro h
-  case case10 =>
-    rw [«reuse/2».eq_10]
+  -- The clauses whose condition is not a negation carry that as a premise.
+  case case12 =>
+    rw [«reuse/2».eq_12]
+    · reuse_clause
+    all_goals assumption
+  case case13 _ _ _ _ _ _ _ _ _ hne _ _ _ _ _ =>
+    rw [«reuse/2».eq_13]
+    · clear hne
+      reuse_clause
+    · exact hne
+  case case14 =>
+    rw [«reuse/2».eq_14]
     · exact ret_bind (line_returns _) fun l =>
         ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
     all_goals assumption
@@ -307,6 +318,7 @@ theorem reuse_returns (e o : Term) :
       | rw [«reuse/2».eq_1] | rw [«reuse/2».eq_2] | rw [«reuse/2».eq_3]
       | rw [«reuse/2».eq_4] | rw [«reuse/2».eq_5] | rw [«reuse/2».eq_6]
       | rw [«reuse/2».eq_7] | rw [«reuse/2».eq_8] | rw [«reuse/2».eq_9]
+      | rw [«reuse/2».eq_10] | rw [«reuse/2».eq_11]
     reuse_clause
 
 /-! The law. -/

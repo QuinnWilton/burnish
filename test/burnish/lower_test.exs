@@ -10,6 +10,19 @@ defmodule Burnish.LowerTest do
              {:ok, {:if, {:var, :x}, {:op, :add, {:lit, 1}, {:var, :y}}, {:not, {:var, :z}}}}
   end
 
+  # The deprecated form is the subject here.
+  # credo:disable-for-lines:12 Credo.Check.Refactor.UnlessWithElse
+  test "lowers unless as an if over a negation, as Kernel defines it" do
+    assert Lower.lower(quote(do: unless(x, do: 1, else: 2))) ==
+             {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, 2}}}
+
+    assert Lower.lower(quote(do: unless(x, else: 2, do: 1))) ==
+             {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, 2}}}
+
+    assert Lower.lower(quote(do: unless(x, do: 1))) ==
+             {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, nil}}}
+  end
+
   test "lowers other code as a call, and refuses code that binds" do
     call = quote(do: f(x))
 

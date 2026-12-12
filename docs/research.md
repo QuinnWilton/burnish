@@ -180,6 +180,13 @@ proving next need result-type facts about calls, which is where Lynx
 can prove a library function's result type (that `Map.has_key?/2`
 returns a boolean for a map, say) and the formatter can use it.
 
+Counting shapes rather than guessing pointed somewhere else: the most
+common rewritable shape in library code is `unless ... else`, which
+Elixir 1.20 deprecates. It needs no new rule. `unless c` lowers to
+`if !c`, as `Kernel` defines it, and the proved `if_not` swaps the
+branches; twice, it turns `unless !c` into `if c`. An `unless` without
+an `else` stays, as an `if` would need the negation back.
+
 **Is a formatter's output stable?** Checking that burnish's output is
 stable under a second run found that Elixir's own formatter is not, on
 one shape of call: since 1.19, a call without parentheses whose first

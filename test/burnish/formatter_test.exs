@@ -33,6 +33,29 @@ defmodule Burnish.FormatterTest do
              "def f(c), do: !(c == 1)\n"
   end
 
+  test "turns a deprecated unless into an if when that drops a negation" do
+    source = """
+    unless valid?(x) do
+      accept(x)
+    else
+      reject(x)
+    end
+    """
+
+    assert format(source) == """
+           if valid?(x) do
+             reject(x)
+           else
+             accept(x)
+           end
+           """
+
+    assert format("unless !ok?(x), do: run(x)\n") == "if ok?(x), do: run(x)\n"
+
+    # As an if, it would need a negation: no smaller.
+    assert format("unless ok?(x), do: run(x)\n") == "unless ok?(x), do: run(x)\n"
+  end
+
   test "drops what a boolean already says" do
     assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
              "def f(x, y), do: x == y\n"

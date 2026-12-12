@@ -3,13 +3,14 @@ defmodule Burnish.Lower do
   Moves between Elixir's AST and `Burnish.Core`.
 
   The core models integer, boolean, `nil` and atom literals, variables,
-  `+`, `-`, `*`, `==`, `!`, `&&`, `||` and `if`/`else`. Any other code, a
-  call above all, is lowered as a `{:call, code}`: evaluated in place,
-  once, for whatever it returns, raises or does. Code that holds a match
-  is not lowered at all, as a variable it binds may be read after it,
-  and the core reads every variable from one environment.
+  `+`, `-`, `*`, `==`, `!`, `&&`, `||`, `if`/`else` and `unless`/`else`
+  (as `if` over `!`). Any other code, a call above all, is lowered as a
+  `{:call, code}`: evaluated in place, once, for whatever it returns,
+  raises or does. Code that holds a match is not lowered at all, as a
+  variable it binds may be read after it, and the core reads every
+  variable from one environment.
 
-  This assumes `Kernel`'s operators and `if`. A module that imports its
+  This assumes `Kernel`'s operators, `if` and `unless`. A module that imports its
   own (`import Kernel, except: [+: 2]`) means something else by them;
   `Burnish.Formatter` leaves such a file alone.
   """
@@ -66,6 +67,32 @@ defmodule Burnish.Lower do
       case {key(k1), key(k2)} do
         {:do, :else} -> {:ok, {:if, c, v1, v2}}
         {:else, :do} -> {:ok, {:if, c, v2, v1}}
+        _ -> :error
+      end
+    end
+  end
+
+  # `unless` is `if` over a negation: Kernel defines it as `if` with its
+  # branches swapped, and `!` swaps them back.
+  def lower({:unless, _meta, [c, [{k, t}]]}) do
+    case key(k) do
+      :do ->
+        with {:ok, c} <- lower(c),
+             {:ok, t} <- lower(t),
+             do: {:ok, {:if, {:not, c}, t, {:lit, nil}}}
+
+      _ ->
+        :error
+    end
+  end
+
+  def lower({:unless, _meta, [c, [{k1, v1}, {k2, v2}]]}) do
+    with {:ok, c} <- lower(c),
+         {:ok, v1} <- lower(v1),
+         {:ok, v2} <- lower(v2) do
+      case {key(k1), key(k2)} do
+        {:do, :else} -> {:ok, {:if, {:not, c}, v1, v2}}
+        {:else, :do} -> {:ok, {:if, {:not, c}, v2, v1}}
         _ -> :error
       end
     end
@@ -150,11 +177,44 @@ defmodule Burnish.Lower do
   defp reuse({:if, c, t, _e} = e, {:if, meta, [oc, [{k, ot}]]} = o),
     do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})
 
+  # Each two-branch clause builds its branches in place, in the
+  # original's key order: a helper would make the recursion mutual, which
+  # Lean cannot see is structural.
   defp reuse({:if, c, t, el} = e, {:if, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
     branches =
       case key(k1) do
         :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
         _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
+      end
+
+    kept(e, o, {:if, meta, [reuse(c, oc), branches]})
+  end
+
+  # `unless` is deprecated, so one the rewrite touched is printed as an
+  # `if`: over the negation if the rewrite kept it, and otherwise with
+  # the original branches swapped.
+  defp reuse({:if, {:not, c}, t, _el} = e, {:unless, meta, [oc, [{k, ot}]]} = o),
+    do: kept(e, o, {:if, meta, [{:!, line(o), [reuse(c, oc)]}, [{k, reuse(t, ot)}]]})
+
+  defp reuse({:if, {:not, c}, t, el} = e, {:unless, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
+    branches =
+      case key(k1) do
+        :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
+        _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
+      end
+
+    kept(e, o, {:if, meta, [{:!, line(o), [reuse(c, oc)]}, branches]})
+  end
+
+  defp reuse({:if, c, t, _el} = e, {:unless, meta, [oc, [{k, ot}]]} = o),
+    do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})
+
+  defp reuse({:if, c, t, el} = e, {:unless, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
+    # The do branch was the else branch, and the other way round.
+    branches =
+      case key(k1) do
+        :do -> [{k1, reuse(t, v2)}, {k2, reuse(el, v1)}]
+        _ -> [{k1, reuse(el, v2)}, {k2, reuse(t, v1)}]
       end
 
     kept(e, o, {:if, meta, [reuse(c, oc), branches]})

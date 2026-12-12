@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `unless c do a else b end`, deprecated since Elixir 1.20, becomes
+  `if c do b else a end`, and `unless !c` becomes `if c`, by the proved
+  rule for `if !c`. An `unless` without an `else` stays as written.
+
 - Rules apply around calls: code the core does not model becomes an
   opaque call, which may raise and whose result is unknown, so
   `if !valid?(x) do a else b end` now swaps its branches. Every rewrite
