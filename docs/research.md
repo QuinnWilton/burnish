@@ -555,9 +555,13 @@ arguments, and Lynx proves that from the called function's own code:
 `Map.has_key?(m, k) == true → Map.has_key?(m, k)` and its `Keyword` twin
 hold because `is_map_key/2` and `:lists.keymember/3` return a boolean or
 raise, and the rewrite raises exactly when the original does
-(`test/laws/calls_test.exs`). Two limits showed. `String` does not
-translate at all, so rules about its predicates cannot be checked. And
-some rules from the corpus are wrong in general: `length(xs) == 0 →
+(`test/laws/calls_test.exs`). Two limits showed. The predicates the
+code writes most (`String.starts_with?/2`, `Enum.member?/2`,
+`Enum.empty?/1`) reach the `Enumerable` protocol, a cycle between
+modules Lynx cannot translate, and `String.contains?/2`, which does
+translate, reaches a model of `:binary.match/2` that exhausts on a
+compiled pattern (`docs/lynx-limitations.md`); so rules about them
+cannot be checked. And some rules from the corpus are wrong in general: `length(xs) == 0 →
 xs == []` changes the outcome on an improper list, and no guard tells
 the two apart, so it needs a fact the formatter cannot see in the
 syntax.
