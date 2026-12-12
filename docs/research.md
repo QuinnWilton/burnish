@@ -645,4 +645,7 @@ The corpus has few sites for it, as counted before: nineteen, eight of
 them in tests, where they sit in `assert`'s arguments. In library code
 the boolean shapes hold mostly fields (`user.is_disabled == true`, 140
 of 643), `Access.get/2` (116) and variables (82), whose types only
-inference could give.
+inference could give. The cheapest inference, a variable a guard holds
+to `is_boolean/1`, reaches at most four files of the workspace, taking
+every such variable of a file for a boolean throughout it; the guards
+are mostly on validators, whose bodies do not test the variable.
