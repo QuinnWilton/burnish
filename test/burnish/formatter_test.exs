@@ -496,6 +496,20 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "leaves out a default that is an empty list, a number or an atom" do
+    assert format("""
+           def f(e, xs, s, x) do
+             {Exception.format(:error, e, []), Enum.chunk_every(xs, 2, 1, []),
+              Enum.sort_by(xs, & &1.n, :asc), Integer.parse(s, 10), Float.round(x, 0)}
+           end
+           """) == """
+           def f(e, xs, s, x) do
+             {Exception.format(:error, e), Enum.chunk_every(xs, 2, 1), Enum.sort_by(xs, & &1.n),
+              Integer.parse(s), Float.round(x)}
+           end
+           """
+  end
+
   test "keeps an argument that is not the default, or not written as it" do
     source = """
     defmodule M do

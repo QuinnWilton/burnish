@@ -389,6 +389,19 @@ is the counter-example that shows the table must be checked: Elixir
 inlines `last/2` into it, so it repeats `last/2`'s first step rather
 than calling it, and it was left out.
 
+The table was widened from data: every standard function's literal
+defaults, read from its docs, against the calls the workspace writes.
+Only the last default a function declares can be left out (the shorter
+arity fills that one), and the equation needs the longer function's
+code not at all, so the group cuts each longer function off and the
+equations stay `rfl`. Three kinds stayed out. A default that says
+something, a unit (`:second`, in `DateTime.diff/3` and its kin) or a
+timeout (`GenServer.call/3`'s `5000`), is noise to the machine but not
+to the reader. `Integer.to_string/2` the compiler rewrites to
+`:erlang.integer_to_binary/2` before Lynx sees it, so there is no call
+to relate. And `GenServer.start_link/3`, which Lynx models rather than
+translates (`docs/lynx-limitations.md`).
+
 The rules that come to mind next, in pipelines, mostly fail under this
 relation. `Enum.map(xs, f) |> Enum.into(%{})` → `Map.new(xs, f)` calls
 `f` on the same elements in the same order on a list, but `Map.new/2`

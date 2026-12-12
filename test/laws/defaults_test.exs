@@ -42,6 +42,22 @@ defmodule Burnish.DefaultsLawsTest do
      Enum.map_join(a, "", f), Enum.with_index(a), Enum.with_index(a, 0)}
   end
 
+  @doc false
+  def reached_more(a, b, c, f) do
+    {Enum.chunk_every(a, b, c), Enum.chunk_every(a, b, c, []), Enum.sort_by(a, f),
+     Enum.sort_by(a, f, :asc), Stream.chunk_every(a, b, c), Stream.chunk_every(a, b, c, [])}
+  end
+
+  # A variable per type the calls ask of it.
+  @doc false
+  def reached_typed(kind, payload, x, string, argv) do
+    {Exception.format(kind, payload), Exception.format(kind, payload, []),
+     Exception.normalize(kind, payload), Exception.normalize(kind, payload, []), Float.ceil(x),
+     Float.ceil(x, 0), Float.floor(x), Float.floor(x, 0), Float.round(x), Float.round(x, 0),
+     Integer.parse(string), Integer.parse(string, 10), OptionParser.next(argv),
+     OptionParser.next(argv, []), OptionParser.parse(argv), OptionParser.parse(argv, [])}
+  end
+
   reached =
     __ENV__.file
     |> File.read!()
@@ -75,8 +91,29 @@ defmodule Burnish.DefaultsLawsTest do
     cutoff Protocol.UndefinedError
     cutoff &Enum.take_every_list/3
 
+    # The longer functions' bodies, which the equations do not reach.
+    cutoff &Enum.chunk_every/4
+    cutoff &Enum.sort_by/3
+    cutoff &Exception.format/3
+    cutoff &Exception.normalize/3
+    cutoff &Float.ceil/2
+    cutoff &Float.floor/2
+    cutoff &Float.round/2
+    cutoff &Integer.parse/2
+    cutoff &OptionParser.next/2
+    cutoff &OptionParser.parse/2
+    cutoff &Stream.chunk_every/4
+
     law reached(a, b, f),
       ensures: is_function(fn -> reached(a, b, f) end, 0),
       proof: ~LEAN"simp [«reached:ensures/3», Erlang.erlang.«is_function/2»]"
+
+    law reached_more(a, b, c, f),
+      ensures: is_function(fn -> reached_more(a, b, c, f) end, 0),
+      proof: ~LEAN"simp [«reached_more:ensures/4», Erlang.erlang.«is_function/2»]"
+
+    law reached_typed(kind, payload, x, string, argv),
+      ensures: is_function(fn -> reached_typed(kind, payload, x, string, argv) end, 0),
+      proof: ~LEAN"simp [«reached_typed:ensures/5», Erlang.erlang.«is_function/2»]"
   end
 end

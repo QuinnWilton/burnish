@@ -25,18 +25,31 @@ defmodule Burnish.Defaults do
   @type entry() :: {atom(), atom(), pos_integer(), non_neg_integer(), term()}
 
   # The default is never the first argument, so a pipe never supplies it.
+  # Defaults that say something the reader would otherwise look up, a
+  # unit (`:second`) or a timeout (`5000`), are left as written.
   @defaults [
     {:Enum, :at, 3, 2, nil},
+    {:Enum, :chunk_every, 4, 3, []},
     {:Enum, :find, 3, 1, nil},
     {:Enum, :join, 2, 1, ""},
     {:Enum, :map_join, 3, 1, ""},
+    {:Enum, :sort_by, 3, 2, :asc},
     {:Enum, :with_index, 2, 1, 0},
+    {:Exception, :format, 3, 2, []},
+    {:Exception, :normalize, 3, 2, []},
+    {:Float, :ceil, 2, 1, 0},
+    {:Float, :floor, 2, 1, 0},
+    {:Float, :round, 2, 1, 0},
+    {:Integer, :parse, 2, 1, 10},
     {:Keyword, :get, 3, 2, nil},
     {:Keyword, :pop, 3, 2, nil},
     {:List, :first, 2, 1, nil},
     {:Map, :get, 3, 2, nil},
     {:Map, :pop, 3, 2, nil},
-    {:Process, :get, 2, 1, nil}
+    {:OptionParser, :next, 2, 1, []},
+    {:OptionParser, :parse, 2, 1, []},
+    {:Process, :get, 2, 1, nil},
+    {:Stream, :chunk_every, 4, 3, []}
   ]
 
   @doc "The functions whose default `drop/1` leaves out."

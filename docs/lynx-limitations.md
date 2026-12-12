@@ -543,3 +543,17 @@ reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
 - Would help: a declaration that translates a function without a law,
   and a way to state an equation between functions in the law
   language.
+
+## A modelled module has no functions to relate
+
+Lynx models `GenServer` rather than translating it: a call to
+`GenServer.start_link/2` must name a module known at compile time,
+and translates to the model's own step, not to a Lean function
+`«start_link/2»`. So the equation `GenServer.start_link/2` is
+`GenServer.start_link/3` with `[]` cannot be stated, though the
+standard library declares the default as any other.
+
+- Hit in: `test/laws/defaults_test.exs`; `GenServer.start/3` and
+  `GenServer.start_link/3` are left out of `Burnish.Defaults`.
+- Would help: the model's entry points translated as functions too,
+  each the call of the next with its default, as the source has them.

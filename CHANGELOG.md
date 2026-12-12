@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- More defaults passed explicitly are left out: `Enum.sort_by(xs, f,
+  :asc)` → `Enum.sort_by(xs, f)`, and so for `Enum.chunk_every/4` and
+  `Stream.chunk_every/4` with `[]`, `Exception.format/3` and
+  `Exception.normalize/3` with `[]`, `OptionParser.parse/2` and
+  `OptionParser.next/2` with `[]`, `Integer.parse/2` with `10`, and
+  `Float.round/2`, `Float.floor/2` and `Float.ceil/2` with `0`. A unit
+  (`DateTime.diff(a, b, :second)`) or a timeout (`GenServer.call(s, m,
+  5000)`) is left as written: it tells the reader what the default
+  would hide.
 - A part of the code that a rewrite moves into a form it builds is
   printed as it was written, wherever it sat: `if a != [] or b != [],
   do: x, else: false` becomes `(a != [] or b != []) && x`, keeping its
