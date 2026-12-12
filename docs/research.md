@@ -537,7 +537,16 @@ A closure's body could join the core as a binder, `{:fn, x, body}`,
 and Lynx could prove the meaning of `{:map, xs, {:fn, x, body}}` as it
 proves the others: the meaning law would run `Enum.map(xs, fn v ->
 outcome(body, bind(env, x, v)) end)`, a concrete closure Lynx
-translates, for any `body` at all, on a list `xs`. What it costs is the
+translates, for any `body` at all, on a list `xs`. It holds
+(`test/laws/closures_test.exs`): over a proper list, the body's outcome
+for each element in turn, the state threaded through and the first
+raise ending the map, is what `Enum.map_reduce/3` gives with a closure
+computing that outcome. Lynx translates the closure to a pure Lean
+function, and the dispatcher's call of it to that function by a lemma
+Lynx generates, so the proof is an induction on the list with no
+dispatcher depth to bound; the one Lean subtlety is an outcome that is
+no result, which the closure throws out and the enumeration catches as
+itself. The proof costs little. What it costs is the
 engine's: binders are what the e-graph was built to leave out (a rule
 under a binder must respect what the binder captures, and two members
 of a class may differ in their free variables), so each would need its

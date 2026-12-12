@@ -129,6 +129,13 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   values are booleans) means that term: Elixir's own form, run over its operands' outcomes in Elixir's
   order, gives the term's outcome, for any operands at all. Forms whose
   `eval/3` clause is written with the form itself hold by construction.
+- `test/laws/closures_test.exs` proves what a closure's body as a core
+  binder would mean, which the engine does not have yet: the body's
+  outcome for each element of a proper list in turn, the state threaded
+  and the first raise ending it, is what Elixir's `Enum.map_reduce/3`
+  gives with a closure computing it, for any body at all. Lynx
+  translates the closure to a pure function the dispatcher calls, so
+  the proof is an induction on the list.
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
   raises, each form lowers to the core term the meaning laws start from
   (its keys plain or wrapped), literals and source variables lower to

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A law proves what a closure in the core would mean, before the
+  engine has one: `{:map, xs, {:fn, x, body}}`, evaluated as the body's
+  outcome for each element of a proper list in turn, is what
+  `Enum.map_reduce/3` gives with a closure computing that outcome, for
+  any body at all (`test/laws/closures_test.exs`).
 - `String.starts_with?/2`, `String.ends_with?/2` and
   `String.contains?/2` with a literal string as their pattern are known
   to return a boolean, so `if String.starts_with?(s, "a"), do: x, else:
