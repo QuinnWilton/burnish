@@ -438,9 +438,13 @@ agree. So `Lower` lowers them to the core's `and`, `or` and `not` only
 when `Core.boolean?/1` holds of the left operand, and each meaning law
 assumes the same. Only the left operand matters: `a and b` returns `b`
 itself, whatever it is, once `a` is `true`, as `&&` does. Each is
-printed with the operator it was written with, and a strict operator
-the rewrite builds anew is printed as `&&`, `||` or `!`, which the
-original's left operand being a boolean makes no different.
+printed with the operator it was written with. One the rewrite builds
+anew, or moves under a form it builds anew, is printed as `&&`, `||`
+or `!`, which the left operand being a boolean makes no different in
+meaning, though not in style: `if a != [] or b != [], do: x, else:
+false` becomes `(a != [] || b != []) && x`. Keeping `or` there needs
+`raise_like/2` to find, for a term it prints, an original subtree that
+lowers to it, wherever that subtree sat.
 
 ## Questions open
 
