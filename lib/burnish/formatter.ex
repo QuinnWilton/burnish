@@ -378,7 +378,8 @@ defmodule Burnish.Formatter do
 
   # The nodes of `ast` as written, without the formatter's literal wrappers.
   # An empty list written as a literal weighs as any literal does, not as
-  # the empty list of arguments it would otherwise be counted as.
+  # the empty list of arguments it would otherwise be counted as, wrapped
+  # or not (`element_weight/1`).
   defp weight({:__block__, _meta, [[]]}), do: 1
   defp weight({:__block__, _meta, [single]}), do: weight(single)
   # `unless` is an `if` over a negation, and weighs as one.
@@ -395,8 +396,14 @@ defmodule Burnish.Formatter do
   defp weight({_name, _meta, context}) when is_atom(context), do: 1
   defp weight({form, _meta, args}) when is_list(args), do: weight(form) + weight(args)
   defp weight({a, b}), do: weight(a) + weight(b)
-  defp weight(list) when is_list(list), do: list |> Enum.map(&weight/1) |> Enum.sum()
+  defp weight(list) when is_list(list), do: list |> Enum.map(&element_weight/1) |> Enum.sum()
   defp weight(_leaf), do: 1
+
+  # An empty list among a list's elements, or a call's arguments, is the
+  # literal `[]`, which a rewrite may build unwrapped, and weighs as one;
+  # only a list of arguments is empty for no arguments.
+  defp element_weight([]), do: 1
+  defp element_weight(ast), do: weight(ast)
 
   defp nested_if?({:__block__, _meta, [single]}), do: nested_if?(single)
   defp nested_if?({form, _meta, [_c, [_ | _]]}) when form in [:if, :unless], do: true

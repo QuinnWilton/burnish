@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A `[]` a rewrite builds weighs as the `[]` it replaces, so turning
+  `x == [] -> nil; true -> g(x)` around is no longer taken for a
+  simplification.
 - A `cond` of several conditions ending in `true` lowers to a chain of
   `if`s and is printed back as a `cond` of as many clauses: `!c -> x;
   true -> y` at its end becomes `c -> y; true -> x`. A law proves a

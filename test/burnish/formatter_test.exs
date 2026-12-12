@@ -247,8 +247,19 @@ defmodule Burnish.FormatterTest do
            """
 
     # Two clauses with one body stay two, as the author laid them out:
-    # neither `y || z -> 2` nor an `if` with one condition.
+    # neither `y || z -> 2` nor an `if` with one condition. And `x == []
+    # -> nil; true -> g(x)` turned around is no simpler, though the `[]`
+    # a rewrite builds is bare, not wrapped as a parsed literal is.
     for source <- [
+          """
+          def f(x, y) do
+            cond do
+              ready?(y) -> 1
+              x == [] -> nil
+              true -> g(x)
+            end
+          end
+          """,
           """
           def f(x, y, z) do
             cond do
