@@ -39,6 +39,11 @@ defmodule Burnish.Positions do
                 [if: 2, unless: 2, case: 2, cond: 1, try: 1, receive: 1, defmodule: 2] ++
                 [|>: 2, &&: 2, ||: 2, !: 1, and: 2, or: 2]
 
+  # Every special form's name: no local function shadows one, at any
+  # arity (`Kernel.SpecialForms` declares `import/2`, and `import(x)` is
+  # the special form too).
+  @special_forms for {name, _arity} <- Kernel.SpecialForms.__info__(:macros), uniq: true, do: name
+
   # Special forms that take any number of arguments. Nothing can shadow a
   # special form.
   @variadic [:with, :for, :fn, :__block__, :{}, :%{}]
@@ -219,16 +224,20 @@ defmodule Burnish.Positions do
   arity would not compile. None when `ast` defines no module or more
   than one (a call in one may name the other's function and be an
   import), or a protocol or implementation; and none of the names it
-  also declares a macro, or that a `quote` declares for another module.
-  Outside the laws, like `aliased/1`: it decides only which local calls
-  `positions/2` trusts.
+  also declares a macro, or that a `quote` declares for another module,
+  or that names a special form: `def import(x)` compiles, but a call
+  `import(x)` is still the special form. Outside the laws, like
+  `aliased/1`: it decides only which local calls `positions/2` trusts.
   """
   @spec locals(Macro.t()) :: [{atom(), arity()}]
   def locals(ast) do
     case modules(ast, 0) do
       1 ->
         {functions, macros} = declared(ast, {[], []})
-        functions |> Enum.uniq() |> Enum.reject(&(&1 in macros))
+
+        functions
+        |> Enum.uniq()
+        |> Enum.reject(fn {name, _arity} = f -> f in macros or name in @special_forms end)
 
       _none_or_several ->
         []

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `Positions.locals/1` leaves out a function named after a special
+  form: a module may define `import/1`, but a call `import(x)` is still
+  the special form, whose arguments are not evaluated code.
 - Code a rewrite leaves alone prints as `mix format` prints it. A file
   with a rewrite was printed through `Code.quoted_to_algebra/2`, whose
   normalizer brackets a keyword argument before a do-block when a

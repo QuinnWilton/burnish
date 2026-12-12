@@ -79,9 +79,11 @@ defmodule Burnish.PositionsTest do
         def g, do: 1
         defp h(x)
         defp h(x), do: x
+        def import(x), do: x
       end
       """)
 
+    # A call `import(x)` is the special form, whatever the module defines.
     assert Enum.sort(Positions.locals(ast)) == [f: 1, f: 2, f: 3, g: 0, h: 1]
   end
 
