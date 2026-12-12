@@ -314,7 +314,7 @@ theorem reuse_returns (e o : Term) :
     rw [«reuse/2».eq_15]
     · reuse_clause
     all_goals assumption
-  case case14 _ _ _ _ _ _ _ _ _ hne _ _ _ _ _ =>
+  case case14 _ _ _ _ _ _ _ _ _ hne _ _ _ =>
     rw [«reuse/2».eq_16]
     · clear hne
       reuse_clause
@@ -335,7 +335,7 @@ theorem reuse_returns (e o : Term) :
   case case9 => rw [«reuse/2».eq_9]; reuse_clause
   -- One clause, three equations: Lean splits the clause's own `case` on
   -- the condition and the `else`.
-  case case10 c t el md oc k1 v1 k2 v2 _ _ inner_ih _ _ _ =>
+  case case10 c t el md oc k1 v1 k2 v2 inner_ih _ _ _ _ =>
     by_cases hel : el = .tuple ⟨[.atom "lit", .atom "nil"]⟩
     · subst hel
       by_cases hc : ∃ inner, c = .tuple ⟨[.atom "not", inner]⟩

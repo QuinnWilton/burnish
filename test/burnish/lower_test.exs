@@ -18,8 +18,9 @@ defmodule Burnish.LowerTest do
     assert Lower.lower(quote(do: unless(x, do: 1, else: 2))) ==
              {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, 2}}}
 
-    assert Lower.lower(quote(do: unless(x, else: 2, do: 1))) ==
-             {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, 2}}}
+    # Elixir rejects `else` before `do`, so there is no meaning to keep.
+    assert Lower.lower(quote(do: unless(x, else: 2, do: 1))) == :error
+    assert Lower.lower(quote(do: if(x, else: 2, do: 1))) == :error
 
     assert Lower.lower(quote(do: unless(x, do: 1))) ==
              {:ok, {:if, {:not, {:var, :x}}, {:lit, 1}, {:lit, nil}}}

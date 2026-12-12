@@ -69,7 +69,6 @@ defmodule Burnish.Lower do
          {:ok, v2} <- lower(v2) do
       case {key(k1), key(k2)} do
         {:do, :else} -> {:ok, {:if, c, v1, v2}}
-        {:else, :do} -> {:ok, {:if, c, v2, v1}}
         _ -> :error
       end
     end
@@ -95,7 +94,6 @@ defmodule Burnish.Lower do
          {:ok, v2} <- lower(v2) do
       case {key(k1), key(k2)} do
         {:do, :else} -> {:ok, {:if, {:not, c}, v1, v2}}
-        {:else, :do} -> {:ok, {:if, {:not, c}, v2, v1}}
         _ -> :error
       end
     end
@@ -212,36 +210,21 @@ defmodule Burnish.Lower do
     built =
       case {c, el} do
         {{:not, inner}, {:lit, nil}} ->
-          branch =
-            case key(k1) do
-              :do -> [{k1, reuse(t, v2)}]
-              _ -> [{k2, reuse(t, v1)}]
-            end
-
-          {:if, meta, [{:!, line(o), [reuse(inner, oc)]}, branch]}
+          {:if, meta, [{:!, line(o), [reuse(inner, oc)]}, [{k1, reuse(t, v2)}]]}
 
         {_c, {:lit, nil}} ->
-          branch =
-            case key(k1) do
-              :do -> [{k1, reuse(t, v1)}]
-              _ -> [{k2, reuse(t, v2)}]
-            end
-
-          {:if, meta, [reuse(c, oc), branch]}
+          {:if, meta, [reuse(c, oc), [{k1, reuse(t, v1)}]]}
 
         _other ->
-          branches =
-            case key(k1) do
-              :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
-              _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
-            end
-
-          {:if, meta, [reuse(c, oc), branches]}
+          {:if, meta, [reuse(c, oc), [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]]}
       end
 
     kept(e, o, built)
   end
 
+  # An original with two branches has its `do` first, as Elixir requires
+  # and `lower/1` checks; each clause keeps the original's keys.
+  #
   # `unless` is deprecated, so one the rewrite touched is printed as an
   # `if`: over the negation if the rewrite kept it, and otherwise with
   # the original branches swapped.
@@ -249,13 +232,11 @@ defmodule Burnish.Lower do
     do: kept(e, o, {:if, meta, [{:!, line(o), [reuse(c, oc)]}, [{k, reuse(t, ot)}]]})
 
   defp reuse({:if, {:not, c}, t, el} = e, {:unless, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
-    branches =
-      case key(k1) do
-        :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
-        _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
-      end
-
-    kept(e, o, {:if, meta, [{:!, line(o), [reuse(c, oc)]}, branches]})
+    kept(
+      e,
+      o,
+      {:if, meta, [{:!, line(o), [reuse(c, oc)]}, [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]]}
+    )
   end
 
   defp reuse({:if, c, t, _el} = e, {:unless, meta, [oc, [{k, ot}]]} = o),
@@ -263,13 +244,7 @@ defmodule Burnish.Lower do
 
   defp reuse({:if, c, t, el} = e, {:unless, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
     # The do branch was the else branch, and the other way round.
-    branches =
-      case key(k1) do
-        :do -> [{k1, reuse(t, v2)}, {k2, reuse(el, v1)}]
-        _ -> [{k1, reuse(el, v2)}, {k2, reuse(t, v1)}]
-      end
-
-    kept(e, o, {:if, meta, [reuse(c, oc), branches]})
+    kept(e, o, {:if, meta, [reuse(c, oc), [{k1, reuse(t, v2)}, {k2, reuse(el, v1)}]]})
   end
 
   defp reuse(e, o), do: kept(e, o, raise_ast(e, line(o)))

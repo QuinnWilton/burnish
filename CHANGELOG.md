@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An `if` or `unless` with its `else` before its `do`, which Elixir
+  rejects, is left alone: there is no meaning to keep.
+
 - Laws prove that each Elixir form lowered to something other than
   itself (`unless`, an `if` or `unless` without `else`, a `cond` of one
   condition, `&&`, `||`) means the core term it lowers to.
