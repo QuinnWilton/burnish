@@ -86,6 +86,9 @@ defmodule Burnish.Simplify do
     end
   end
 
+  # The operators the core leaves as calls that give a boolean.
+  @comparisons [:not, :in, :<, :>, :<=, :>=, :===, :!==, :=~]
+
   @doc """
   The size of `term` as code: its nodes, and one for each of an `if`'s
   keys, but an `else` of `nil` costs nothing, as the code leaves it out;
@@ -389,17 +392,67 @@ defmodule Burnish.Simplify do
            fn -> {:if_true, {:if, wc[:bool], {:lit, true}, e_any}, {:or, wc[:bool], e_any}} end},
           {false in le and wc[:bool],
            fn -> {:if_false, {:if, wc[:bool], t_any, {:lit, false}}, {:and, wc[:bool], t_any}} end},
-          {false in lt,
+          {false in lt and plain?(g, m, c) and bare?(g, m, e, :and),
            fn ->
              {:if_not_and, {:if, wc[:any], {:lit, false}, e_any}, {:and, {:not, wc[:any]}, e_any}}
            end},
-          {true in le,
+          {true in le and plain?(g, m, c) and bare?(g, m, t, :or),
            fn ->
              {:if_not_or, {:if, wc[:any], t_any, {:lit, true}}, {:or, {:not, wc[:any]}, t_any}}
            end}
         ],
         applies?,
         do: instance.()
+  end
+
+  # Whether `!c` prints without parentheses: `c` is a variable or a call
+  # that is not an operator. Negating a compound condition is sound, but
+  # reads worse than the `if` it replaces.
+  defp plain?(g, m, id) do
+    Enum.any?(Map.get(m, EGraph.find(g, id), []), fn
+      {:var, _name} ->
+        true
+
+      {:call, {op, _meta, args}} when is_atom(op) and is_list(args) ->
+        not Macro.operator?(op, length(args))
+
+      {:call, _code} ->
+        true
+
+      _other ->
+        false
+    end)
+  end
+
+  # Whether the class reads as a boolean operand of `tag` (`&&` or
+  # `||`), needing no parentheses: `!c || :x`, `!c && {:error, e}`,
+  # `!c && if ...` or `!c || expr(...)` is sound but obscure.
+  defp bare?(g, m, id, tag) do
+    Enum.all?(Map.get(m, EGraph.find(g, id), []), fn
+      {:lit, value} -> is_boolean(value)
+      {:var, _name} -> true
+      {:op, op, _a, _b} -> op in [:eq, :ne]
+      {:not, _a} -> true
+      {junction, _a, _b} when junction in [:and, :or] -> junction == tag
+      {:call, code} -> predicate?(code)
+      {:if, _c, _t, _e} -> false
+    end)
+  end
+
+  # A call whose name says it gives a boolean: a predicate (`ok?`, a
+  # field `valid?`), a guard (`is_nil`), or a comparison.
+  defp predicate?({{:., _meta, [_target, name]}, _call_meta, args})
+       when is_atom(name) and is_list(args),
+       do: boolean_name?(name)
+
+  defp predicate?({name, _meta, args}) when is_atom(name) and is_list(args),
+    do: name in @comparisons or boolean_name?(name)
+
+  defp predicate?(_code), do: false
+
+  defp boolean_name?(name) do
+    text = Atom.to_string(name)
+    String.ends_with?(text, "?") or String.starts_with?(text, "is_")
   end
 
   # `if c, do: nil, else: e` is `if !c, do: e` by `if_not` backwards: the

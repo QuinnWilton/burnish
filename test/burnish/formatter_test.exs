@@ -110,14 +110,18 @@ defmodule Burnish.FormatterTest do
     assert format("def f(a, b), do: if(a == 1, do: true, else: b)\n") ==
              "def f(a, b), do: a == 1 || b\n"
 
-    # Negating the condition is proved but off by default: on a compound
-    # condition it reads worse than the `if`.
     assert format("def f(a, b), do: if(ok?(a), do: false, else: b)\n") ==
-             "def f(a, b), do: if(ok?(a), do: false, else: b)\n"
+             "def f(a, b), do: !ok?(a) && b\n"
 
-    assert Formatter.format("def f(a, b), do: if(ok?(a), do: false, else: b)\n",
-             burnish: [rules: [:if_not_and]]
-           ) == "def f(a, b), do: !ok?(a) && b\n"
+    # Negating a compound condition reads worse than the `if`, and so
+    # does a branch that is not a boolean.
+    for source <- [
+          "def f(a, b), do: if(a == 1 && ok?(b), do: false, else: b)\n",
+          "def f(a, b), do: if(ok?(a), do: b, else: true)\n"
+          |> String.replace("b, else", ":b, else")
+        ] do
+      assert format(source) == source
+    end
 
     # Statements stay statements, not an operand of `||`.
     source = """

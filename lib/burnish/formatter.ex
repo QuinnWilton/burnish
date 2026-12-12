@@ -59,6 +59,8 @@ defmodule Burnish.Formatter do
     :ne_false,
     :if_true,
     :if_false,
+    :if_not_and,
+    :if_not_or,
     :nested_and,
     :nested_or,
     :and_assoc,

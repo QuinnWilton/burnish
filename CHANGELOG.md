@@ -14,10 +14,10 @@
 
 - `if c, do: true, else: x` becomes `c || x`, and `if c, do: x, else:
   false` becomes `c && x`, when `c` is a boolean. `if c, do: false,
-  else: x` to `!c && x` and `if c, do: x, else: true` to `!c || x` are
-  proved but off by default (`:if_not_and`, `:if_not_or`): on a
-  compound condition they read worse than the `if`. No rewrite makes a
-  block of statements an operand.
+  else: x` becomes `!c && x`, and `if c, do: x, else: true` becomes
+  `!c || x`, when `c` is a variable or a call, not an operator, and `x`
+  needs no parentheses and is not a literal other than a boolean. No
+  rewrite makes a block of statements an operand.
 
 - `if c do nil else x end` becomes `if !c do x end` (or `if a != b do
   x end` when `c` is `a == b`): the rule for `if !c` applied backwards,
