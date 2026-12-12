@@ -1,14 +1,15 @@
 module
 
 public import Elixir.Burnish.RulesLawsTest
+public import Sides
 
 @[expose] public section
 
 /-
 A rule `lhs → rhs` is sound for the values its guard admits when its two
 sides are equal as `Except` values: the same value, or the same
-exception. `same` is what each rule's `name?/1` computes from its sides,
-and `same_of_eq` turns that equality into the law. The counterexamples
+exception. `Sides.same` is what each rule's `name?/1` computes from its
+sides, and `Sides.same_of_eq` turns that equality into the law. The counterexamples
 at the end are values on which the unguarded rules change the outcome.
 -/
 
@@ -16,34 +17,7 @@ namespace RulesLaws
 
 open Lynx
 open Elixir.Burnish.RulesLawsTest
-
-/-- A side's outcome, as the rule's comparison catches it. -/
-def outcome (side : Except Exception Term) : Except Exception Term :=
-  Lynx.Except.tryWith
-    (do
-      let v ← side
-      pure (Term.tuple #[Term.atom "ok", v]))
-    (fun r => pure r)
-    (fun e =>
-      have c := Exception.classTerm e
-      have r := Exception.reason e
-      pure (Term.tuple #[c, r]))
-
-/-- What a rule's `name?/1` computes from its two sides. -/
-def same (l r : Except Exception Term) : Except Exception Term := do
-  let a ← outcome l
-  let b ← outcome r
-  Erlang.erlang.«=:=/2» a b
-
-/-- Equal sides that never exhaust give the same outcome. -/
-theorem same_of_eq {l r : Except Exception Term} (h : l = r) (nx : l ≠ .error .exhausted) :
-    same l r = .ok Term.true := by
-  subst h
-  cases l with
-  | ok v => simp [same, outcome]
-  | error e =>
-    have ne : e ≠ .exhausted := fun h => nx (by rw [h])
-    simp [same, outcome, Lynx.Except.tryWith_error _ _ _ ne]
+open Sides
 
 theorem int_of (t : Term) (h : Erlang.erlang.«is_integer/1» t = .ok Term.true) :
     ∃ i, t = .integer i := by

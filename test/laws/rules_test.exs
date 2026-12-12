@@ -26,7 +26,7 @@ defmodule Burnish.RulesLawsTest do
   rule cons({x, xs}), [x] ++ xs, [x | xs]
 
   laws "rewrite rules" do
-    postlude "rules"
+    postlude ["sides", "rules"]
 
     law add_zero_integer(x),
       requires: is_integer(x),

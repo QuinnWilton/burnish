@@ -299,3 +299,34 @@ the input was already destructured.
 
 - Would help: a named combinator (`Lynx.Except.fallthrough body next`)
   with `@[simp]` equations, so lemmas can be stated about it.
+
+## `String` does not translate, so no rule about a string call is checked
+
+A rule over `String.starts_with?/2` fails before Lean starts: "cyclic
+module call to Enum.reduce/3 (… -> String -> Enum -> Enumerable ->
+Enumerable.File.Stream -> Enum)". The same cycle as `Enum` and `Access`,
+reached through a module that every Elixir program calls. `Map` and
+`Keyword` translate (`is_map_key/2`, `:lists.keymember/3`), so rules
+about their predicates are proved (`test/laws/calls_test.exs`).
+
+- Would help: Lean models for `String`'s predicates, as for `:maps`.
+
+## `rw` with a function picks an equation whose premise is unprovable
+
+Rewriting `:lists.keyfind/3` on a cons cell with `rw [«keyfind/3»]`
+chose the equation for a head that is not a tuple, leaving the goal
+`∀ elements, h = .tuple elements → False` for an arbitrary `h`. Rewriting
+with `«keyfind/3».eq_def` and splitting on the matches works.
+
+- Instead: `rw [f.eq_def]`, then `repeat' split`.
+
+## No guard says "proper list", so a law needs its own predicate
+
+`length(xs) == 0 → xs == []` holds only for proper lists: `length/1`
+raises on `[1 | 2]`, where `xs == []` is false. `is_list/1` admits both,
+so the law states its premise with a recursive `proper_list?/1` written
+in the test, and proves it with that function's induction principle.
+Lynx's `Term.properList?` exists in Lean but has no Elixir name.
+
+- Would help: a translatable "proper list" test, or a lemma linking
+  `is_list/1` plus a successful `length/1` to `properList?`.

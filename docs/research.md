@@ -239,10 +239,18 @@ strictly smaller.
 
 ## Questions open
 
-**How are calls modelled?** The core covers integer arithmetic,
-booleans and `if`; a subtree holding a call is not lowered at all. The
-rules real code would use need a call as an opaque leaf that may raise
-or have effects, with what is known of its result (boolean, list) as an
-analysis fact proved per function. Each new form needs `eval/2` clauses,
-`replace/3` and `at/2` clauses, and an arm in every induction: the
-proofs grow with the forms, not with the rules.
+**How are calls modelled?** Partly answered. A rule about a call is
+sound when the call's result has the type the rule needs whatever its
+arguments, and Lynx proves that from the called function's own code:
+`Map.has_key?(m, k) == true → Map.has_key?(m, k)` and its `Keyword` twin
+hold because `is_map_key/2` and `:lists.keymember/3` return a boolean or
+raise, and the rewrite raises exactly when the original does
+(`test/laws/calls_test.exs`). Two limits showed. `String` does not
+translate at all, so rules about its predicates cannot be checked. And
+some rules from the corpus are wrong in general: `length(xs) == 0 →
+xs == []` changes the outcome on an improper list, and no guard tells
+the two apart, so it needs a fact the formatter cannot see in the
+syntax. What remains is the engine's side: the core has no call form,
+so these rules are proved but not yet applied. Adding one means an
+opaque leaf that may raise, a result type per proved function, and an
+arm for it in every induction over the core.
