@@ -18,7 +18,7 @@ defmodule Burnish.CheckLawsTest do
   end
 
   laws "the checker" do
-    postlude ["semantics", "check"]
+    postlude ["semantics", "analyses", "check"]
 
     # Whatever steps the engine hands back, an expression the checker
     # accepts evaluates as the original does, in every world: the same

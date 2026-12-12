@@ -4,6 +4,7 @@ public import Elixir.Burnish.Core
 public import Elixir.Burnish.CoreLawsTest
 public import Elixir.Burnish.Test.Outcome
 public import Semantics.Core
+public import Analyses
 
 @[expose] public section
 

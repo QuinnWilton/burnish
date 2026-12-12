@@ -3,6 +3,7 @@ module
 public import Elixir.Burnish.Check
 public import Elixir.Burnish.CheckLawsTest
 public import Semantics.Core
+public import Analyses
 
 @[expose] public section
 
@@ -873,6 +874,49 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact nested_or_spec _ hc
     | exact and_assoc_spec _ hc
     | exact or_assoc_spec _ hc
+
+/-! Congruence. -/
+
+theorem bind_pure_ok {r : Except Exception Term} {f : Term → Term} {t : Term}
+    (h : (r >>= fun x => pure (f x)) = .ok t) : ∃ x, r = .ok x ∧ t = f x := by
+  cases r with
+  | error _ => simp [bind, Except.bind] at h
+  | ok x => exact ⟨x, rfl, by simpa [bind, Except.bind, pure, Except.pure] using h.symm⟩
+
+/-- Rewriting a subexpression to one that evaluates alike, in every
+environment and state, leaves the whole expression evaluating alike.
+This is what lets a rule proved at the root apply anywhere. -/
+theorem replace_congr (P : Term → Prop) (t p a b : Term)
+    (same : ∀ env, P env → ∀ s, «eval/3» a env s = «eval/3» b env s) :
+    ∀ ta tb, «replace/3» t p a = .ok ta → «replace/3» t p b = .ok tb →
+      ∀ env, P env → ∀ s, «eval/3» ta env s = «eval/3» tb env s := by
+  induction t, p using «replace/3».induct with
+  | case1 x =>
+    intro ta tb ha hb env hp
+    simp only [«replace/3», pure, Except.pure, Except.ok.injEq] at ha hb
+    subst ha hb
+    exact same env hp
+  | case2 _ _ _ _ ih | case3 _ _ _ _ ih | case4 _ _ ih | case5 _ _ _ ih | case6 _ _ _ ih
+  | case7 _ _ _ ih | case8 _ _ _ ih | case9 _ _ _ _ ih | case10 _ _ _ _ ih
+  | case11 _ _ _ _ ih =>
+    intro ta tb ha hb env hp
+    simp only [«replace/3»] at ha hb
+    obtain ⟨x1, h1, rfl⟩ := bind_pure_ok ha
+    obtain ⟨x2, h2, rfl⟩ := bind_pure_ok hb
+    have e := ih x1 x2 h1 h2 env hp
+    intro s
+    simp only [eval_op, eval_not, eval_and, eval_or, eval_if, e]
+  | case12 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+    intro ta tb ha
+    exfalso
+    unfold «replace/3» at ha
+    split at ha
+    all_goals first
+      | exact n0 rfl | exact n1 _ _ _ _ rfl rfl | exact n2 _ _ _ _ rfl rfl
+      | exact n3 _ _ rfl rfl | exact n4 _ _ _ rfl rfl | exact n5 _ _ _ rfl rfl
+      | exact n6 _ _ _ rfl rfl | exact n7 _ _ _ rfl rfl | exact n8 _ _ _ _ rfl rfl
+      | exact n9 _ _ _ _ rfl rfl | exact n10 _ _ _ _ rfl rfl
+      | simp at ha
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 
