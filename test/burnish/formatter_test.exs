@@ -432,6 +432,18 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "keeps a part of the original that a rewrite moves as it was written" do
+    assert format("""
+           def f(a, b, db) do
+             if a != [] or b != [], do: extend(db, a, b), else: false
+           end
+           """) == """
+           def f(a, b, db) do
+             (a != [] or b != []) && extend(db, a, b)
+           end
+           """
+  end
+
   test "leaves alone and, or and not on what may not be a boolean" do
     # Each raises on an `x` that is not a boolean, where its simplified
     # form would not.

@@ -40,6 +40,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   and each strict operator as itself (`respell/2`, kept apart from
   `reuse/2`, whose equations Lean struggles to state, and `reuse/2`'s
   operator clauses, which match any operator and decide in their body).
+  A term the rewrite moved or built is looked up in the original
+  (`moved/2`): a part that lowers to it is printed as written.
 - `Burnish.Rewrite` — the one trusted path from an AST and the engine's
   steps to the AST printed: lowers, has `Burnish.Check` replay the
   steps, raises, and returns only what `valid?/3` accepts (the printed

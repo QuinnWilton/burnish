@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A part of the code that a rewrite moves into a form it builds is
+  printed as it was written, wherever it sat: `if a != [] or b != [],
+  do: x, else: false` becomes `(a != [] or b != []) && x`, keeping its
+  `or`, its literals' spelling and its calls as they were.
 - `and`, `or` and `not`, on a left operand known to be a boolean, are
   simplified as `&&`, `||` and `!` are, and printed with the operator
   they were written with: `not (a == b)` → `a != b`, `is_atom(a) and

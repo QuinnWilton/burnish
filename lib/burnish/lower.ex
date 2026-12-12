@@ -290,21 +290,21 @@ defmodule Burnish.Lower do
   defp reuse({:not, a} = e, {op, meta, [oa]} = o) do
     case op === :! or op === :not do
       true -> kept(e, o, {op, meta, [reuse(a, oa)]})
-      _false -> kept(e, o, raise_ast(e, line(o)))
+      _false -> moved(e, o)
     end
   end
 
   defp reuse({:and, a, b} = e, {op, meta, [oa, ob]} = o) do
     case op === :&& or op === :and do
       true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
-      _false -> kept(e, o, raise_ast(e, line(o)))
+      _false -> moved(e, o)
     end
   end
 
   defp reuse({:or, a, b} = e, {op, meta, [oa, ob]} = o) do
     case op === :|| or op === :or do
       true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
-      _false -> kept(e, o, raise_ast(e, line(o)))
+      _false -> moved(e, o)
     end
   end
 
@@ -361,7 +361,60 @@ defmodule Burnish.Lower do
     kept(e, o, {:if, meta, [reuse(c, oc), [{k1, reuse(t, v2)}, {k2, reuse(el, v1)}]]})
   end
 
-  defp reuse(e, o), do: kept(e, o, raise_ast(e, line(o)))
+  defp reuse(e, o), do: moved(e, o)
+
+  # A term the rewrite built anew, or moved: a part of the original that
+  # lowers to it, printed as written, wherever it sat (an `or` moved
+  # under a new `&&` stays an `or`); else its form built afresh, around
+  # operands looked up the same way.
+  defp moved({:op, op, a, b} = e, o),
+    do: found(e, o, {symbol(op), line(o), [moved(a, o), moved(b, o)]})
+
+  defp moved({:not, a} = e, o), do: found(e, o, {:!, line(o), [moved(a, o)]})
+
+  defp moved({:and, a, b} = e, o),
+    do: found(e, o, {:&&, line(o), [moved(a, o), moved(b, o)]})
+
+  defp moved({:or, a, b} = e, o),
+    do: found(e, o, {:||, line(o), [moved(a, o), moved(b, o)]})
+
+  defp moved({:if, c, t, {:lit, nil}} = e, o),
+    do: found(e, o, {:if, line(o), [moved(c, o), [do: moved(t, o)]]})
+
+  defp moved({:if, c, t, el} = e, o),
+    do: found(e, o, {:if, line(o), [moved(c, o), [do: moved(t, o), else: moved(el, o)]]})
+
+  defp moved(e, o), do: found(e, o, raise_ast(e, line(o)))
+
+  # The first part of `ast`, outermost first, that lowers to `e`, as
+  # `kept/3` prints it; `built` if none does.
+  defp found(e, {_form, _meta, args} = ast, built) do
+    case lower(ast) === {:ok, e} do
+      true -> respelled(e, ast)
+      false -> found(e, args, built)
+    end
+  end
+
+  defp found(e, [ast | rest], built) do
+    case found(e, ast, nil) do
+      nil -> found(e, rest, built)
+      ast -> ast
+    end
+  end
+
+  defp found(e, {a, b}, built) do
+    case found(e, a, nil) do
+      nil -> found(e, b, built)
+      ast -> ast
+    end
+  end
+
+  defp found(e, ast, built) do
+    case lower(ast) === {:ok, e} do
+      true -> respelled(e, ast)
+      false -> built
+    end
+  end
 
   # A `cond` of one condition is printed as the `if` it is, rewritten or
   # not: credo asks for the `if` (`Credo.Check.Refactor.CondStatements`).

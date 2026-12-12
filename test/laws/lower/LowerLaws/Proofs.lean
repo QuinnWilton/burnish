@@ -177,14 +177,94 @@ theorem raise_ast_returns {e : Term} (h : «printable?/1» e = .ok Term.true) (m
   obtain ⟨r, hr, -⟩ := raise_ast_lowers e h m
   exact ⟨r, hr⟩
 
+/-! A term the rewrite moved is looked up in the original. -/
+
+/-- Whether a part lowers to the term: `=:=/2` gives a boolean. -/
+theorem found_test {l e : Term} {kt kf : Except Exception Term}
+    (ht : Returns kt) (hf : Returns kf) :
+    Returns (Erlang.erlang.«=:=/2» l e >>= fun x =>
+      match x with
+      | .atom "true" => kt
+      | .atom "false" => kf
+      | other => Except.error (Exception.error (.tuple #[.atom "case_clause", other]))) := by
+  simp only [Erlang.erlang.«=:=/2»]
+  split <;> simpa
+
+theorem found_returns (e a b : Term) : Returns («found/3» e a b) := by
+  induction a, b using «found/3».induct with
+  | case1 b f m args ih =>
+    rw [«found/3».eq_1]
+    exact ret_bind (lower_returns _) fun _ => found_test (respelled_returns _ _) ih
+  | case2 b x rest ih1 ih2 =>
+    rw [«found/3».eq_2]
+    exact ret_bind ih1 fun r => by split <;> first | exact ih2 | exact returns_ok _
+  | case3 b x y ih1 ih2 =>
+    rw [«found/3».eq_3]
+    exact ret_bind ih1 fun r => by split <;> first | exact ih2 | exact returns_ok _
+  | case4 b x n1 n2 n3 =>
+    rw [«found/3».eq_4 _ _ _ n1 n2 n3]
+    exact ret_bind (lower_returns _) fun _ => found_test (respelled_returns _ _) (returns_ok _)
+
+
+/-- A printable term's parts are printable. -/
+macro "printable_parts" : tactic => `(tactic|
+  simp [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true] at *)
+
+/-- A term the rewrite moved or built anew: each case looks for it in
+the original, around operands printed the same way. -/
+theorem moved_returns (e o : Term) :
+    «printable?/1» e = .ok Term.true → Returns («moved/2» e o) := by
+  induction e using «moved/2».induct with
+  | case1 op a b iha ihb =>
+    intro h
+    printable_parts
+    obtain ⟨⟨ho, ha⟩, hb⟩ := h
+    rw [«moved/2».eq_1]
+    have hs : Returns («symbol/1» op) := by
+      unfold «symbol/1»
+      split <;> simp_all
+    exact ret_bind hs fun _ => ret_bind (line_returns _) fun _ =>
+      ret_bind (iha ha) fun _ => ret_bind (ihb hb) fun _ => found_returns _ _ _
+  | case2 a iha =>
+    intro h
+    printable_parts
+    rw [«moved/2».eq_2]
+    exact ret_bind (line_returns _) fun _ => ret_bind (iha h) fun _ => found_returns _ _ _
+  | case3 a b iha ihb | case4 a b iha ihb =>
+    intro h
+    printable_parts
+    obtain ⟨ha, hb⟩ := h
+    first | rw [«moved/2».eq_3] | rw [«moved/2».eq_4]
+    exact ret_bind (line_returns _) fun _ =>
+      ret_bind (iha ha) fun _ => ret_bind (ihb hb) fun _ => found_returns _ _ _
+  | case5 c t ihc iht =>
+    intro h
+    printable_parts
+    obtain ⟨hc, ht⟩ := h
+    rw [«moved/2».eq_5]
+    exact ret_bind (line_returns _) fun _ =>
+      ret_bind (ihc hc) fun _ => ret_bind (iht ht) fun _ => found_returns _ _ _
+  | case6 c t el hel ihc iht ihe =>
+    intro h
+    printable_parts
+    obtain ⟨⟨hc, ht⟩, he⟩ := h
+    rw [«moved/2».eq_6 _ _ _ _ hel]
+    exact ret_bind (line_returns _) fun _ => ret_bind (ihc hc) fun _ =>
+      ret_bind (iht ht) fun _ => ret_bind (ihe he) fun _ => found_returns _ _ _
+  | case7 x n1 n2 n3 n4 n5 n6 =>
+    intro h
+    rw [«moved/2».eq_7 _ _ n1 n2 n3 n4 n5 n6]
+    exact ret_bind (line_returns _) fun _ => ret_bind (raise_ast_returns h _) fun _ =>
+      found_returns _ _ _
+
 /-- A clause of `reuse/2` returns: each recursive call does, by an
 induction hypothesis whose premise `printable?/1` gives. -/
 macro "reuse_clause" : tactic => `(tactic| repeat' (first
   | exact returns_ok _
   | exact kept_returns _ _ _
+  | exact moved_returns _ _ (by assumption)
   | (apply ret_bind (key_returns _))
   | (apply ret_bind (line_returns _))
-  | (apply ret_bind; focus (apply raise_ast_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true]; done))
   | (apply ret_bind; apply_assumption; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
   | (apply ret_bind)
   | intro _
@@ -207,8 +287,7 @@ theorem reuse_returns (e o : Term) :
     · exact hne
   case case19 =>
     rw [«reuse/2».eq_21]
-    · exact ret_bind (line_returns _) fun l =>
-        ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
+    · exact moved_returns _ _ h
     all_goals assumption
   case case1 => rw [«reuse/2».eq_1]; reuse_clause
   case case2 => rw [«reuse/2».eq_2]; reuse_clause
