@@ -161,6 +161,17 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  # A call's code without its metadata: the log names the call, and a
+  # call printed on another line is the same call.
+  defp unlined({:call, code}),
+    do: {:call, Macro.prewalk(code, &Macro.update_meta(&1, fn _ -> [] end))}
+
+  defp unlined({:op, op, a, b}), do: {:op, op, unlined(a), unlined(b)}
+  defp unlined({:not, a}), do: {:not, unlined(a)}
+  defp unlined({:if, c, t, e}), do: {:if, unlined(c), unlined(t), unlined(e)}
+  defp unlined({tag, a, b}) when tag in [:and, :or], do: {tag, unlined(a), unlined(b)}
+  defp unlined(leaf), do: leaf
+
   # End to end: whatever burnish prints evaluates as the code it was
   # given, through lowering, the e-graph, the checker, raising, Elixir's
   # printer and its parser. The law in test/laws/lower_test.exs proves
@@ -168,7 +179,12 @@ defmodule Burnish.FormatterTest do
   property "formatting keeps what the code evaluates to" do
     opts = [literal_encoder: &{:ok, {:__block__, &2, [&1]}}, token_metadata: true]
 
-    check all(expr <- CoreGen.expr(), env <- CoreGen.env(), max_runs: 500) do
+    check all(
+            expr <- CoreGen.expr(),
+            env <- CoreGen.env(),
+            state <- CoreGen.state(),
+            max_runs: 500
+          ) do
       vars = [{:x, [], nil}, {:y, [], nil}]
       source = Macro.to_string({:def, [], [{:f, [], vars}, [do: Lower.raise_ast(expr, [])]]})
       {:def, _, [_, [{_, given}]]} = Code.string_to_quoted!(source, opts)
@@ -176,7 +192,7 @@ defmodule Burnish.FormatterTest do
       {:def, _, [_, [{_, printed}]]} = Code.string_to_quoted!(formatted, opts)
       {:ok, given} = Lower.lower(given)
       {:ok, printed} = Lower.lower(printed)
-      assert outcome(printed, env) == outcome(given, env)
+      assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
       assert EGraph.size(printed) <= EGraph.size(given)
     end
   end

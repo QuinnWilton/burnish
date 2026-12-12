@@ -32,9 +32,49 @@ theorem ret_bind {α β} {a : Except Exception α} {k : α → Except Exception 
   obtain ⟨r, rfl⟩ := ha
   exact hk r
 
+/-- A computation that returns a boolean. -/
+abbrev IsBool (r : Except Exception Term) : Prop :=
+  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
+
+theorem orElse_bool {a b : Except Exception Term} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.orElse a b true) := by
+  rcases ha with rfl | rfl
+  · simp [IsBool]
+  · simpa using hb
+
+/-- Whether code binds is a boolean on every term: an `or` over its parts. -/
+theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
+  induction x using «binds?/1».induct with
+  | case1 => simp [«binds?/1», IsBool]
+  | case2 form md args _ _ _ =>
+    have h1 : IsBool («binds?/1» form) := by assumption
+    have h2 : IsBool («binds?/1» args) := by assumption
+    have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
+        Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
+      rw [«binds?/1».eq_def]
+      split <;> simp_all
+    rw [e]
+    exact orElse_bool h1 h2
+  | case3 a b _ _ =>
+    have h1 : IsBool («binds?/1» a) := by assumption
+    have h2 : IsBool («binds?/1» b) := by assumption
+    simpa [«binds?/1»] using orElse_bool h1 h2
+  | case4 a b _ _ =>
+    have h1 : IsBool («binds?/1» a) := by assumption
+    have h2 : IsBool («binds?/1» b) := by assumption
+    simpa [«binds?/1»] using orElse_bool h1 h2
+  | case5 =>
+    rw [«binds?/1».eq_def]
+    split <;> simp_all [IsBool]
+
+theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
+  unfold «opaque/1»
+  rcases binds_bool x with h | h <;> simp [h]
+
 theorem literal_returns (v : Term) : Returns («literal/1» v) := by
   unfold «literal/1»
-  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»]
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] <;>
+    exact opaque_returns _
 
 theorem key_returns (k : Term) : Returns («key/1» k) := by
   unfold «key/1»

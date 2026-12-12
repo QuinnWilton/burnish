@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Rules apply around calls: code the core does not model becomes an
+  opaque call, which may raise and whose result is unknown, so
+  `if !valid?(x) do a else b end` now swaps its branches. Every rewrite
+  is proved to make the same calls in the same order; `a && a` and
+  `a || a` apply only when `a` makes no calls. Code that binds a
+  variable is left alone.
+
 - Rules for booleans, by a proved `Burnish.Core.boolean?/1`: `!!x`,
   `x == true`, `x == false`, `if x, do: true, else: false`, `x && true`
   and `x || false`, for `x` known to be a boolean. On by default.

@@ -10,44 +10,49 @@ defmodule Burnish.CoreLawsTest do
 
   # Whether `expr` gives an integer, or raises.
   @doc false
-  def integer_or_raises?(expr, env) do
-    case outcome(expr, env) do
-      {:ok, value} -> is_integer(value)
+  def integer_or_raises?(expr, env, state) do
+    case outcome(expr, env, state) do
+      {{:ok, value}, _after} -> is_integer(value)
       _raised -> true
     end
   end
 
-  # Whether `expr` gives a value.
+  # Whether `expr` gives a value, and leaves the world as it was.
   @doc false
-  def returns?(expr, env), do: match?({:ok, _}, outcome(expr, env))
+  def returns?(expr, env, state) do
+    case outcome(expr, env, state) do
+      {{:ok, _value}, after_it} -> after_it === state
+      _raised -> false
+    end
+  end
 
   laws "the core semantics" do
     postlude ["semantics", "core"]
 
     # The analyses: what they claim of an expression holds in every
     # environment.
-    law integer_sound(expr, env),
+    law integer_sound(expr, env, state),
       requires: is_map(env) and Core.integer?(expr),
-      ensures: integer_or_raises?(expr, env),
-      proof: ~LEAN"exact CoreLaws.integer_sound _ _ requires"
+      ensures: integer_or_raises?(expr, env, state),
+      proof: ~LEAN"exact CoreLaws.integer_sound _ _ _ requires"
 
-    law total_sound(expr, env),
+    law total_sound(expr, env, state),
       requires: is_map(env) and Core.total?(expr),
-      ensures: returns?(expr, env),
-      proof: ~LEAN"exact CoreLaws.total_sound _ _ requires"
+      ensures: returns?(expr, env, state),
+      proof: ~LEAN"exact CoreLaws.total_sound _ _ _ requires"
 
     # Rules over expressions, each with the analyses its guard needs:
     # `x + 0 → x` keeps the outcome when `x` gives only integers, and
     # `x * 0 → 0` also needs `x` never to raise, as it drops `x`.
-    law add_zero(expr, env),
+    law add_zero(expr, env, state),
       requires: is_map(env) and Core.integer?(expr),
-      ensures: outcome({:op, :add, expr, {:lit, 0}}, env) === outcome(expr, env),
-      proof: ~LEAN"exact CoreLaws.add_zero _ _ requires"
+      ensures: outcome({:op, :add, expr, {:lit, 0}}, env, state) === outcome(expr, env, state),
+      proof: ~LEAN"exact CoreLaws.add_zero _ _ _ requires"
 
-    law mul_zero(expr, env),
+    law mul_zero(expr, env, state),
       requires: is_map(env) and Core.integer?(expr) and Core.total?(expr),
-      ensures: outcome({:op, :mul, expr, {:lit, 0}}, env) === {:ok, 0},
-      proof: ~LEAN"exact CoreLaws.mul_zero _ _ requires"
+      ensures: outcome({:op, :mul, expr, {:lit, 0}}, env, state) === {{:ok, 0}, state},
+      proof: ~LEAN"exact CoreLaws.mul_zero _ _ _ requires"
 
     # Anchors `Core.replace/3` for the congruence theorem in the proofs.
     law replace_root(expr, new),

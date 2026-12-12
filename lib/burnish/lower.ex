@@ -2,11 +2,12 @@ defmodule Burnish.Lower do
   @moduledoc """
   Moves between Elixir's AST and `Burnish.Core`.
 
-  Only a subtree made entirely of the forms the core models is lowered:
-  integer, boolean, `nil` and atom literals, variables, `+`, `-`, `*`,
-  `==`, `!`, `&&`, `||` and `if`/`else`. Anything else, a call above
-  all, may raise or have effects the core cannot see, so a subtree that
-  holds one is not lowered: its lowerable parts are, separately.
+  The core models integer, boolean, `nil` and atom literals, variables,
+  `+`, `-`, `*`, `==`, `!`, `&&`, `||` and `if`/`else`. Any other code, a
+  call above all, is lowered as a `{:call, code}`: evaluated in place,
+  once, for whatever it returns, raises or does. Code that holds a match
+  is not lowered at all, as a variable it binds may be read after it,
+  and the core reads every variable from one environment.
 
   This assumes `Kernel`'s operators and `if`. A module that imports its
   own (`import Kernel, except: [+: 2]`) means something else by them;
@@ -73,7 +74,22 @@ defmodule Burnish.Lower do
   def lower(value), do: literal(value)
 
   defp literal(value) when is_integer(value) or is_atom(value), do: {:ok, {:lit, value}}
-  defp literal(_value), do: :error
+  defp literal(value), do: opaque(value)
+
+  defp opaque(code) do
+    case binds?(code) do
+      true -> :error
+      false -> {:ok, {:call, code}}
+    end
+  end
+
+  # Whether `ast` holds a match, whose bindings could reach the code
+  # after it. Clause heads bind too, but only within their clause.
+  defp binds?({:=, _meta, _args}), do: true
+  defp binds?({form, _meta, args}), do: binds?(form) or binds?(args)
+  defp binds?({a, b}), do: binds?(a) or binds?(b)
+  defp binds?([head | tail]), do: binds?(head) or binds?(tail)
+  defp binds?(_leaf), do: false
 
   defp variable(name) do
     if readable?(name), do: {:ok, {:var, name}}, else: :error
@@ -171,6 +187,7 @@ defmodule Burnish.Lower do
 
   def raise_ast({:lit, value}, meta), do: {:__block__, meta, [value]}
   def raise_ast({:var, name}, meta), do: {name, meta, nil}
+  def raise_ast({:call, code}, _meta), do: code
 
   def raise_ast({:op, op, a, b}, meta),
     do: {symbol(op), meta, [raise_ast(a, meta), raise_ast(b, meta)]}

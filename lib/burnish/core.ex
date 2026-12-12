@@ -2,10 +2,18 @@ defmodule Burnish.Core do
   @moduledoc """
   The expressions burnish rewrites, and what they mean.
 
-  `eval/2` is the semantics every rule is proved against: it evaluates
+  `eval/3` is the semantics every rule is proved against: it evaluates
   an expression as the BEAM would the code it stands for, with Kernel's
-  own operators, so a rule proved equal under `eval/2` keeps the
-  outcome of the code it rewrites, its value or its exception.
+  own operators, so a rule proved equal under `eval/3` keeps the
+  outcome of the code it rewrites, its value or its exception, and the
+  calls it makes.
+
+  `{:call, code}` stands for code the core does not model, a call above
+  all. Such code may raise, may have effects, and may return something
+  else each time, so evaluation does not look inside it: each call
+  returns the next result the world holds, and is logged. Two
+  expressions that evaluate alike in every world make the same calls in
+  the same order, and so behave alike whatever the calls do.
 
   `{:op, op, a, b}` is a strict operator: `a` is evaluated, then `b`,
   each once, as Elixir does. `{:and, a, b}` and `{:or, a, b}` are `&&`
@@ -28,21 +36,84 @@ defmodule Burnish.Core do
           | {:and, t(), t()}
           | {:or, t(), t()}
           | {:if, t(), t(), t()}
+          | {:call, term()}
 
   @typedoc "The values of an expression's variables."
   @type env() :: %{optional(atom()) => term()}
 
-  @doc "The value of `expr` with its variables given by `env`, or what it raises."
-  @spec eval(t(), env()) :: term()
-  def eval({:lit, value}, _env), do: value
+  @typedoc "What evaluation gives: a value, or the kind and reason of what was raised."
+  @type result() :: {:ok, term()} | {:raise, atom(), term()}
+
+  @typedoc """
+  The world evaluation runs in: the results its calls are yet to return,
+  in order, and the calls made so far, the latest first.
+  """
+  @type state() :: {[result()], [term()]}
+
+  @doc """
+  What `expr` gives with its variables given by `env`, its calls answered
+  by `state`, and the state after it. Evaluation itself never raises:
+  what the code would raise is its result.
+  """
+  @spec eval(t(), env(), state()) :: {result(), state()}
+  def eval({:lit, value}, _env, state), do: {{:ok, value}, state}
   # A variable is always bound in the code an expression stands for, so
   # reading one never raises.
-  def eval({:var, name}, env), do: Map.get(env, name)
-  def eval({:op, op, a, b}, env), do: apply_op(op, eval(a, env), eval(b, env))
-  def eval({:not, a}, env), do: !eval(a, env)
-  def eval({:and, a, b}, env), do: eval(a, env) && eval(b, env)
-  def eval({:or, a, b}, env), do: eval(a, env) || eval(b, env)
-  def eval({:if, c, t, e}, env), do: if(eval(c, env), do: eval(t, env), else: eval(e, env))
+  def eval({:var, name}, env, state), do: {{:ok, Map.get(env, name)}, state}
+  def eval({:call, code}, _env, state), do: call(code, state)
+
+  def eval({:op, op, a, b}, env, state) do
+    case eval(a, env, state) do
+      {{:ok, x}, state} ->
+        case eval(b, env, state) do
+          {{:ok, y}, state} -> {attempt(op, x, y), state}
+          raised -> raised
+        end
+
+      raised ->
+        raised
+    end
+  end
+
+  def eval({:not, a}, env, state) do
+    case eval(a, env, state) do
+      {{:ok, x}, state} -> {{:ok, !x}, state}
+      raised -> raised
+    end
+  end
+
+  def eval({:and, a, b}, env, state) do
+    case eval(a, env, state) do
+      {{:ok, x}, state} -> if(x, do: eval(b, env, state), else: {{:ok, x}, state})
+      raised -> raised
+    end
+  end
+
+  def eval({:or, a, b}, env, state) do
+    case eval(a, env, state) do
+      {{:ok, x}, state} -> if(x, do: {{:ok, x}, state}, else: eval(b, env, state))
+      raised -> raised
+    end
+  end
+
+  def eval({:if, c, t, e}, env, state) do
+    case eval(c, env, state) do
+      {{:ok, x}, state} -> if(x, do: eval(t, env, state), else: eval(e, env, state))
+      raised -> raised
+    end
+  end
+
+  # A call returns the world's next result. A world out of results, or a
+  # state that is not one, makes it raise; either way it is logged.
+  defp call(code, {[result | world], log}), do: {result, {world, [code | log]}}
+  defp call(code, state), do: {{:raise, :error, :no_result}, {[], [code, state]}}
+
+  # What `op` gives for `x` and `y`, or what it raises, caught.
+  defp attempt(op, x, y) do
+    {:ok, apply_op(op, x, y)}
+  catch
+    kind, reason -> {:raise, kind, reason}
+  end
 
   @doc "What the strict operator `op` gives for `x` and `y`, or what it raises."
   @spec apply_op(op(), term(), term()) :: term()
@@ -90,7 +161,7 @@ defmodule Burnish.Core do
   # Integer arithmetic never raises, so an operator on two total
   # integer operands is total. The clauses name each operator: one over
   # any operator would call `{:op, :foo, a, b}` total, which raises.
-  @doc "Whether `expr` never raises."
+  @doc "Whether `expr` never raises and makes no calls."
   @spec total?(t()) :: boolean()
   def total?({:lit, _value}), do: true
   def total?({:var, _name}), do: true

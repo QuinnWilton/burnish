@@ -86,11 +86,11 @@ dedup laws for exclusion and a failed claimant run only on request.
 `exhausted` pseudo-exception through uncaught. So a law that compares
 outcomes, like `outcome(lhs) === outcome(rhs)`, holds only once each
 side is shown never to exhaust, which for a structurally recursive
-function such as `Burnish.Core.eval/2` is true but needs an induction
+function such as `Burnish.Core.eval/3` is true but needs an induction
 of its own, through every operator and library call it makes.
 
 - Hit in: `test/laws/rules/RulesLaws/Proofs.lean` (`same_of_eq`) and
-  `test/laws/core/CoreLaws/Proofs.lean` (`eval_never_exhausts`).
+  `test/laws/semantics/Semantics/Core.lean` (`eval_nx`).
 - Would help: Lynx proving, for each translated function that neither
   is cut off nor has a termination suffix, that it never returns
   `.error .exhausted`, and exporting the lemma.
@@ -353,3 +353,23 @@ whose laws never call `boolean?/1`, with "unknown identifier".
 
 - Instead: a lemma lives with the one group that uses it.
 - Would help: a way to ask a group to translate a module whole.
+
+## Threading a state shows its plumbing in every proof
+
+`Burnish.Core.eval/3` threads a state: each compound form evaluates an
+operand, matches `{{:ok, value}, state}` to go on and passes anything
+else (a raise) back untouched. Lynx translates each such `case` to its
+own `bind` and `match` on the whole tuple, so the translation has no
+notion that the forms share one shape, and a proof about any of them
+takes the nested matches apart again. Porting the checker's rule proofs
+from a stateless `eval/2` meant restating every form by hand through an
+`andThen` combinator (`eval_not`, `eval_and`, ... in
+`test/laws/semantics/Semantics/Core.lean`), with lemmas for it
+(`andThen_congr`, `andThen_self`, `andThen_assoc`, `andThen_ok_R`), and
+only then could the rule proofs read as the rules do.
+
+- Instead: one `eval_*` lemma per form, proved once, and every later
+  proof rewrites with those rather than unfolding `eval/3`.
+- Would help: Lynx recognising a `case` that passes every other value
+  through unchanged as a monadic bind, or a way to declare a result
+  shape as a monad so the translation uses it.

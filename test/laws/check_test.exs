@@ -10,9 +10,9 @@ defmodule Burnish.CheckLawsTest do
 
   # Whether what `Check.check/2` accepts evaluates as `expr` does.
   @doc false
-  def kept?(expr, steps, env) do
+  def kept?(expr, steps, env, state) do
     case Check.check(expr, steps) do
-      {:ok, final} -> outcome(final, env) === outcome(expr, env)
+      {:ok, final} -> outcome(final, env, state) === outcome(expr, env, state)
       :error -> true
     end
   end
@@ -21,10 +21,11 @@ defmodule Burnish.CheckLawsTest do
     postlude ["semantics", "check"]
 
     # Whatever steps the engine hands back, an expression the checker
-    # accepts evaluates as the original does, value or exception.
-    law check_sound(expr, steps, env),
+    # accepts evaluates as the original does, in every world: the same
+    # value or exception, after the same calls.
+    law check_sound(expr, steps, env, state),
       requires: is_map(env),
-      ensures: kept?(expr, steps, env),
-      proof: ~LEAN"exact CheckLaws.check_sound _ _ _ canonical_expr canonical_steps requires"
+      ensures: kept?(expr, steps, env, state),
+      proof: ~LEAN"exact CheckLaws.check_sound _ _ _ _ canonical_expr canonical_steps requires"
   end
 end

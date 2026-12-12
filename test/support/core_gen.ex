@@ -13,7 +13,8 @@ defmodule Burnish.Test.CoreGen do
         map(integer(0..3), &{:lit, &1}),
         constant({:lit, 0}),
         map(member_of([true, false, nil, :a]), &{:lit, &1}),
-        map(member_of([:x, :y]), &{:var, &1})
+        map(member_of([:x, :y]), &{:var, &1}),
+        map(member_of([:f, :g]), &{:call, {&1, [], []}})
       ])
 
     tree(leaf, fn child ->
@@ -29,6 +30,18 @@ defmodule Burnish.Test.CoreGen do
         map({member_of([:and, :or]), child}, fn {tag, a} -> {tag, a, a} end)
       ])
     end)
+  end
+
+  # A world whose calls return small integers and booleans, or raise.
+  @spec state() :: StreamData.t(Burnish.Core.state())
+  def state do
+    result =
+      one_of([
+        map(one_of([integer(-2..2), boolean()]), &{:ok, &1}),
+        constant({:raise, :error, :boom})
+      ])
+
+    map(list_of(result, max_length: 4), &{&1, []})
   end
 
   @spec env() :: StreamData.t(map())

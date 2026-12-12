@@ -201,7 +201,7 @@ checked by a small proved function. The first attempt to translate
 `Enum` or `with ... else`, so the module is written in the shape the
 proofs need (`lynx-limitations.md`).
 
-What no law reaches is Elixir itself: that `Core.eval/2` means what the
+What no law reaches is Elixir itself: that `Core.eval/3` means what the
 operators mean (it is a shallow embedding, evaluating each form with
 Elixir's own operator, so this holds by construction), and that the
 printer and parser keep the AST. The printer does not: Elixir prints
@@ -213,7 +213,7 @@ about one in fifty. So the formatter parses
 back what it prints and keeps the original code if the AST differs, and
 a property test runs the whole pipeline, from source text to source
 text, checking that the result evaluates as the input did. The trust
-base is Elixir's parser, used to check the printer, and `Core.eval/2`
+base is Elixir's parser, used to check the printer, and `Core.eval/3`
 matching the compiler on the forms lowered.
 
 **Does saturation stay within a formatter's budget?** With these rules
@@ -266,7 +266,18 @@ translate at all, so rules about its predicates cannot be checked. And
 some rules from the corpus are wrong in general: `length(xs) == 0 →
 xs == []` changes the outcome on an improper list, and no guard tells
 the two apart, so it needs a fact the formatter cannot see in the
-syntax. What remains is the engine's side: the core has no call form,
-so these rules are proved but not yet applied. Adding one means an
-opaque leaf that may raise, a result type per proved function, and an
-arm for it in every induction over the core.
+syntax.
+
+The engine's side is half done. The core has a call form, `{:call,
+code}`, an opaque leaf for any code the core does not model, so rules
+now apply around calls: `if !valid?(x)` swaps its branches. Evaluation
+threads a state, a world of results the calls take in turn and a log of
+the calls made, and two expressions are equivalent when they give the
+same result and the same state in every world: the same calls, in the
+same order, and the same value or exception. A call's result is unknown,
+so no rule may assume its type, and `total?` now means "never raises and
+makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
+Code that binds a variable (`=`) is not lowered at all, as the binding
+could reach code the rewrite moves. What remains is a result type per
+proved function, so that `Map.has_key?(m, k) == true` meets
+`boolean?/1`.

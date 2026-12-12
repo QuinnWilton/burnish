@@ -43,6 +43,7 @@ defmodule Burnish.EGraph do
   @spec add(t(), Core.t()) :: {t(), non_neg_integer()}
   def add(g, {:lit, _} = term), do: add_node(g, term)
   def add(g, {:var, _} = term), do: add_node(g, term)
+  def add(g, {:call, _} = term), do: add_node(g, term)
 
   def add(g, {:op, op, a, b}) do
     {g, a} = add(g, a)
@@ -184,6 +185,7 @@ defmodule Burnish.EGraph do
   # `prop`, if they exist.
   defp build({:lit, _} = node, _prop), do: node
   defp build({:var, _} = node, _prop), do: node
+  defp build({:call, _} = node, _prop), do: node
 
   defp build({:op, op, a, b}, prop) do
     need = op_need(op, prop)
@@ -293,12 +295,14 @@ defmodule Burnish.EGraph do
   @spec size(Core.t()) :: pos_integer()
   def size({:lit, _}), do: 1
   def size({:var, _}), do: 1
+  def size({:call, _}), do: 1
   def size(term), do: term |> children() |> Enum.map(&size/1) |> Enum.sum() |> Kernel.+(1)
 
   @doc "The children of a node or term, in order."
   @spec children(tuple()) :: list()
   def children({:lit, _}), do: []
   def children({:var, _}), do: []
+  def children({:call, _}), do: []
   def children({:op, _op, a, b}), do: [a, b]
   def children({:not, a}), do: [a]
   def children({tag, a, b}) when tag in [:and, :or], do: [a, b]
@@ -306,6 +310,7 @@ defmodule Burnish.EGraph do
 
   defp map_children({:lit, _} = node, _fun), do: node
   defp map_children({:var, _} = node, _fun), do: node
+  defp map_children({:call, _} = node, _fun), do: node
   defp map_children({:op, op, a, b}, fun), do: {:op, op, fun.(a), fun.(b)}
   defp map_children({:not, a}, fun), do: {:not, fun.(a)}
   defp map_children({tag, a, b}, fun) when tag in [:and, :or], do: {tag, fun.(a), fun.(b)}

@@ -7,9 +7,11 @@ engine is proved correct as far as Lynx allows. Research stage.
 
 ## Architecture
 
-- `Burnish.Core` — the expressions burnish rewrites and `eval/2`, their
-  meaning; every rule is proved against `eval/2`. One clause per form,
-  with literal patterns: Lynx translates those to match arms, and Lean's
+- `Burnish.Core` — the expressions burnish rewrites and `eval/3`, their
+  meaning; every rule is proved against `eval/3`. A call is an opaque
+  leaf: it takes its result from the state's world and logs its code, so
+  equivalence keeps every call and its order. One clause per form, with
+  literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a
   smaller non-negative parent, so the id is its termination measure.
@@ -20,8 +22,8 @@ engine is proved correct as far as Lynx allows. Research stage.
 - `Burnish.Simplify` — saturates with the checker's rules, instantiated
   with witnesses, extracts the smallest term and has `Burnish.Check`
   replay its explanation; a refused explanation keeps the original.
-- `Burnish.Lower` — Elixir AST to the core and back. Lowers only whole
-  subtrees of modelled forms (a call may raise); `raise_like/2` reuses
+- `Burnish.Lower` — Elixir AST to the core and back. Code it does not
+  model becomes a call, unless it binds a variable; `raise_like/2` reuses
   the original AST wherever the rewrite left it alone.
 - `Burnish.Formatter` — the `mix format` plugin. Descends only into
   arguments known to be evaluated: a macro's arguments are data. Parses
@@ -63,8 +65,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/sides` is a postlude shared by the groups that state rules
   with `rule/3`: what `name?/1` computes, and `same_of_eq`.
 - `test/laws/semantics` is a postlude shared by the groups that reason
-  about `Burnish.Core`: evaluation never exhausts, the analyses are
-  sound, and `replace_congr`.
+  about `Burnish.Core`: each form stated with `andThen` (go on from an
+  operand that returned, pass a raise on), evaluation never exhausts,
+  the analyses are sound, and `replace_congr`.
 
 Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:
 add to it whenever Lynx gets in the way of a proof. What the system

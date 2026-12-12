@@ -35,8 +35,9 @@ defmodule Burnish.SimplifyTest do
             {{:and, {:lit, nil}, n}, {:lit, nil}},
             {{:or, {:lit, false}, n}, n},
             {{:or, {:lit, 1}, n}, {:lit, 1}},
-            {{:and, n, n}, n},
-            {{:or, n, n}, n},
+            {{:and, {:op, :eq, x, {:lit, 1}}, {:op, :eq, x, {:lit, 1}}},
+             {:op, :eq, x, {:lit, 1}}},
+            {{:or, {:op, :eq, x, {:lit, 1}}, {:op, :eq, x, {:lit, 1}}}, {:op, :eq, x, {:lit, 1}}},
             {{:not, {:not, {:op, :eq, x, n}}}, {:op, :eq, x, n}},
             {{:op, :eq, {:op, :eq, x, n}, {:lit, true}}, {:op, :eq, x, n}},
             {{:op, :eq, {:not, x}, {:lit, false}}, {:not, {:not, x}}},
@@ -77,14 +78,32 @@ defmodule Burnish.SimplifyTest do
     end
 
     property "what comes back evaluates as the original does" do
-      check all(term <- CoreGen.expr(), env <- CoreGen.env(), max_runs: 300) do
-        assert outcome(Simplify.simplify(term).term, env) === outcome(term, env)
+      check all(
+              term <- CoreGen.expr(),
+              env <- CoreGen.env(),
+              state <- CoreGen.state(),
+              max_runs: 300
+            ) do
+        assert outcome(Simplify.simplify(term).term, env, state) === outcome(term, env, state)
       end
     end
   end
 
-  test "Core.eval/2 is what outcome/2 observes" do
-    assert outcome({:op, :add, {:lit, :a}, {:lit, 0}}, %{}) == {:error, :badarith}
-    assert outcome({:lit, 1}, %{}) == {:ok, Core.eval({:lit, 1}, %{})}
+  describe "Core.eval/3" do
+    test "gives what the code raises as its result" do
+      assert Core.eval({:op, :add, {:lit, :a}, {:lit, 0}}, %{}, {[], []}) ==
+               {{:raise, :error, :badarith}, {[], []}}
+    end
+
+    test "answers each call from the world, in order, and logs it" do
+      sum = {:op, :add, {:call, :f}, {:call, :g}}
+
+      assert Core.eval(sum, %{}, {[{:ok, 1}, {:ok, 2}, {:ok, 3}], []}) ==
+               {{:ok, 3}, {[{:ok, 3}], [:g, :f]}}
+
+      # The first raise stops evaluation: `g` is never called.
+      assert Core.eval(sum, %{}, {[{:raise, :error, :boom}], []}) ==
+               {{:raise, :error, :boom}, {[], [:f]}}
+    end
   end
 end

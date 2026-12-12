@@ -246,9 +246,11 @@ defmodule Burnish.Simplify do
       for v <- lits(g, m, a),
           do: {:"#{tag}_lit", {tag, {:lit, v}, b_any}, decided(tag, v, b_any)}
 
+    b_total = witness(g, w, b)[:total]
+
     same =
-      if EGraph.find(g, a) == EGraph.find(g, b),
-        do: [{:"#{tag}_same", {tag, b_any, b_any}, b_any}],
+      if EGraph.find(g, a) == EGraph.find(g, b) and b_total,
+        do: [{:"#{tag}_same", {tag, b_total, b_total}, b_total}],
         else: []
 
     # `x && true → x` and `x || false → x`, for boolean `x`.
@@ -306,6 +308,7 @@ defmodule Burnish.Simplify do
 
   defp rebuild_term({:lit, _} = node, []), do: node
   defp rebuild_term({:var, _} = node, []), do: node
+  defp rebuild_term({:call, _} = node, []), do: node
   defp rebuild_term({:op, op, _, _}, [a, b]), do: {:op, op, a, b}
   defp rebuild_term({:not, _}, [a]), do: {:not, a}
   defp rebuild_term({tag, _, _}, [a, b]), do: {tag, a, b}

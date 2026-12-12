@@ -2,6 +2,10 @@ defmodule Burnish.Check do
   @moduledoc """
   Replays a rewrite's certificate, the part of burnish that is trusted.
 
+  A total expression (`Core.total?/1`) never raises and makes no calls,
+  so a rule may drop it, repeat it or reorder it. Every other operand a
+  rule keeps is evaluated exactly once, in its place.
+
   The e-graph engine that finds a simpler expression is not trusted: it
   hands back the steps of its rewrite, each a rule and the path of the
   subexpression the rule rewrites, and `check/2` replays them on the
@@ -124,16 +128,15 @@ defmodule Burnish.Check do
   #     first evaluated is the one whose exception escapes.
   #   * `if c, do: t, else: t → t` needs `c` total, or it drops `c`'s raise.
   #   * `x * 1 → x` and `x - 0 → x` hold only for integers, as `x + 0`.
-  #   * `x - x → 0` needs `x` total: evaluation has no effects, so both
-  #     sides of `x - x` have one value, but a raise is dropped.
+  #   * `x - x → 0` needs `x` total, or it drops a raise or a call.
   #   * `x == x → true` likewise needs `x` total, and nothing else: every
   #     term equals itself.
   #   * `if !c, do: t, else: e → if c, do: e, else: t` always holds: `!`
   #     never raises, and negates truthiness.
   #   * An `if`, `&&` or `||` whose first operand is a literal is decided
   #     by its truthiness, as Elixir decides it.
-  #   * `a && a → a` and `a || a → a` always hold: the second `a` is
-  #     evaluated only when the first returned, and returns the same.
+  #   * `a && a → a` and `a || a → a` need `a` total: evaluated twice, a
+  #     call in `a` would be made twice.
   #   * `if c, do: false, else: true → !c` always holds.
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
@@ -269,7 +272,7 @@ defmodule Burnish.Check do
   defp or_lit(_expr), do: :error
 
   defp and_same({:and, a, b}) do
-    case a === b do
+    case a === b and Core.total?(a) do
       true -> {:ok, a}
       false -> :error
     end
@@ -278,7 +281,7 @@ defmodule Burnish.Check do
   defp and_same(_expr), do: :error
 
   defp or_same({:or, a, b}) do
-    case a === b do
+    case a === b and Core.total?(a) do
       true -> {:ok, a}
       false -> :error
     end

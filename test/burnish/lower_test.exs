@@ -10,9 +10,15 @@ defmodule Burnish.LowerTest do
              {:ok, {:if, {:var, :x}, {:op, :add, {:lit, 1}, {:var, :y}}, {:not, {:var, :z}}}}
   end
 
-  test "refuses a subtree holding a call, which may raise" do
-    assert Lower.lower(quote(do: f(x) + 0)) == :error
-    assert Lower.lower(quote(do: not x)) == :error
+  test "lowers other code as a call, and refuses code that binds" do
+    call = quote(do: f(x))
+
+    assert Lower.lower(quote(do: unquote(call) + 0)) ==
+             {:ok, {:op, :add, {:call, call}, {:lit, 0}}}
+
+    assert Lower.lower(quote(do: not x)) == {:ok, {:call, quote(do: not x)}}
+    # `y` would be bound for the code after the match.
+    assert Lower.lower(quote(do: f(y = 1) + y)) == :error
   end
 
   property "lowering what raise_ast/2 builds gives back the expression" do
