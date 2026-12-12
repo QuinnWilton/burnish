@@ -210,6 +210,12 @@ no `termination_by`/`decreasing_by` suffix can use it.
 - `rescue` translates through `Exception.normalize/3`, which reaches
   `Inspect` and the `Enumerable` cycle, so a law that only asks whether
   something raised writes `catch :error, _` instead.
+- `function_exported/3` and `module_loaded/1` answer only for modules a
+  law declares, and `:code.ensure_loaded/1` has no model, so no law can
+  say that `function_exported?/3` or `Code.ensure_loaded?/1` returns a
+  boolean whatever the module. A model that answered some boolean for
+  any other module (an unknown, not a fixed one) would let a law say
+  exactly that and no more.
 - Lynx reports a warning's column counting from 1, where Lean counts
   from 0, which matters to a script that edits by column.
 - A law whose proof passes deletes its `tmp/` translation, so reading

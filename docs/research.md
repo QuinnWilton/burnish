@@ -666,6 +666,17 @@ function it names is a claim about the file: Kernel's imports cannot be
 shadowed without a compile error, and the formatter leaves alone an
 expression calling a module by a name the file aliases elsewhere.
 
+Counted by the call in a boolean shape a rule simplifies (`== true`,
+`!!`, the condition of an `if` with a `true` or `false` branch), the
+calls left untyped are mostly not predicates (`Access.get/2`, far
+ahead, then `Keyword.get/2`). Two that are, `Code.ensure_loaded?/1` and
+`function_exported?/3`, are about a dozen sites each, and neither has a
+law: whether a module is loaded is a fact about the running system,
+which Lynx answers only for modules a law declares (its
+`function_exported/3` does not return for any other), and
+`:code.ensure_loaded/1` it does not model at all, so "returns a boolean
+whatever the module" cannot be stated, though it is what both do.
+
 A module's own predicates are the next source of types. Taking every
 call whose name ends in `?` for one that returns a boolean, as an upper
 bound, simplifies some twenty more files of the workspace, about half
