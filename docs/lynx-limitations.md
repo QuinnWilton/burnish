@@ -494,6 +494,33 @@ arguments, quantifies over those too, so it cannot be proved, and
   on a term that is no set, as the real `is_element/2` does on a term
   of neither kind.
 
+`String.contains?/2` meets the same: it translates, but on a pattern
+`:binary.compile_pattern/1` made (`{:bm, ref}` or `{:ac, ref}`) the
+model of `:binary.match/2` exhausts, where the real one answers. So
+the law that it returns a boolean holds only of the patterns that are
+not compiled, and the function stays out.
+
+## A call through a protocol is a cycle between modules
+
+`String.starts_with?/2` and `String.ends_with?/2` take a list of
+prefixes, which they test with `Enum.any?/2`; `Enum.member?/2` and
+`Enum.empty?/1` dispatch on `Enumerable`. Translating any of them
+fails before Lean: `cyclic module call to Enum.reduce/3 (String ->
+Enum -> Enumerable -> Enumerable.File.Stream -> Enum)`, as every
+implementation of the protocol is reached and one of them calls back
+into `Enum`, and a Lean module cannot import itself. So no law reaches
+the commonest predicates the code writes, and
+`Burnish.Core.returns_boolean?/1` leaves them out, though they would
+let a dozen more files of the workspace lower their `and`, `or` and
+`not` (`if not Enum.empty?(xs)` swaps its branches; `if
+String.contains?(s, p), do: x, else: false` is `String.contains?(s,
+p) && x`).
+
+- Hit in: `test/laws/calls_test.exs`, the boolean laws.
+- Would help: translating a module cycle as one Lean module (or one
+  `mutual` block), or a law that names the protocol implementations
+  it may reach, the others left as unknown calls.
+
 ## A group's options do not reach what Lean realizes on demand
 
 Lean builds some declarations of an imported module only when first
