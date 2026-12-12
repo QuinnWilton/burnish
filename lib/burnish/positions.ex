@@ -7,11 +7,12 @@ defmodule Burnish.Positions do
   what the macro sees: `expr(1 + 1)` would see `2`, and `assert x == 4 +
   45` quotes its expression in its failure message. Without compiling,
   any call may be a macro, so a call's arguments count as evaluated only
-  if it is one of `Kernel`'s functions, one of the forms that run the
-  code in their blocks and clauses (`if`, `case`, `fn` and the like), or
-  a call to an Erlang module or a standard module that defines no
-  macros (`evaluates_arguments?/1`). Patterns, function heads and quoted
-  code are never evaluated as expressions.
+  if it is one of `Kernel`'s functions, by name and arity, one of the
+  forms that run the code in their blocks and clauses (`if`, `case`,
+  `fn` and the like), or a call to an Erlang module or to a standard
+  module that defines no macros and whose name the file does not alias
+  to another module (`evaluates_arguments?/3`, `aliased/1`). Patterns,
+  function heads and quoted code are never evaluated as expressions.
 
   A position is a path from the root: each step the index of an element
   of a tuple, a list cell counting as a pair of its head (0) and its
@@ -27,60 +28,82 @@ defmodule Burnish.Positions do
 
   @defs [:def, :defp, :defmacro, :defmacrop]
 
-  # Kernel's functions evaluate their arguments; so do the forms that run
-  # the code in their blocks and clauses.
-  @evaluating Enum.uniq(
-                Keyword.keys(Kernel.__info__(:functions)) ++
-                  [:if, :unless, :case, :cond, :with, :for, :fn, :try, :receive, :__block__] ++
-                  [:|>, :&&, :||, :!, :and, :or, :not, :{}, :%{}, :defmodule]
-              )
+  # Kernel's functions evaluate their arguments, and so do the Kernel
+  # macros and special forms below, which run the code in their
+  # arguments, blocks and clauses. Each is known by name and arity: a
+  # name may be a macro at another arity (`put_in/3` is a function, but
+  # `put_in/2` reads its first argument as a path), and an import may
+  # bring in a macro with a function's name at another arity.
+  @evaluating Kernel.__info__(:functions) ++
+                [if: 2, unless: 2, case: 2, cond: 1, try: 1, receive: 1, defmodule: 2] ++
+                [|>: 2, &&: 2, ||: 2, !: 1, and: 2, or: 2]
 
-  # Standard modules that define no macros: a call to one is a function call.
-  @plain_modules ~w(Enum Map List String Keyword MapSet Tuple Float Access Path File IO
-                    Process Atom Function Base URI Stream Range Date Time DateTime
-                    NaiveDateTime System Registry Node Port)a
+  # Special forms that take any number of arguments. Nothing can shadow a
+  # special form.
+  @variadic [:with, :for, :fn, :__block__, :{}, :%{}]
+
+  # Standard modules that define no macros, so that a call to one is a
+  # function call, unless the file aliases its name to another module.
+  @plain_modules (for name <- ~w(Enum Map List String Keyword MapSet Tuple Float Access Path
+                                 File IO Process Atom Function Base URI Stream Range Date Time
+                                 DateTime NaiveDateTime System Registry Node Port)a,
+                      module = Module.concat([name]),
+                      Code.ensure_loaded?(module),
+                      module.__info__(:macros) == [] do
+                    name
+                  end)
 
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
   @type position() :: [non_neg_integer()]
 
   @doc """
   The positions in `ast`, itself evaluated as code, of the expressions the
-  formatter may rewrite, each before those within it.
+  formatter may rewrite, each before those within it. `aliased` lists the
+  standard modules' names that the file aliases to other modules
+  (`aliased/1`), whose calls may then be macros.
   """
-  @spec positions(Macro.t()) :: [position()]
-  def positions({form, _meta, args}) when is_list(args), do: call(class(form), form, args)
-  def positions({a, b}), do: concat(under(0, positions(a)), under(1, positions(b)))
-  def positions([head | tail]), do: concat(under(0, positions(head)), under(1, positions(tail)))
-  def positions(_leaf), do: []
+  @spec positions(Macro.t(), [atom()]) :: [position()]
+  def positions({form, _meta, args}, aliased) when is_list(args),
+    do: call(class(form), form, args, aliased)
+
+  def positions({a, b}, aliased),
+    do: concat(under(0, positions(a, aliased)), under(1, positions(b, aliased)))
+
+  def positions([head | tail], aliased),
+    do: concat(under(0, positions(head, aliased)), under(1, positions(tail, aliased)))
+
+  def positions(_leaf, _aliased), do: []
 
   # A function's body, not its head; the right of a clause, a match or a
   # generator, not its pattern.
-  defp call(:binder, _form, [_left, right]), do: under(2, under(1, under(0, positions(right))))
+  defp call(:binder, _form, [_left, right], aliased),
+    do: under(2, under(1, under(0, positions(right, aliased))))
 
-  defp call(:quote, _form, _args), do: []
+  defp call(:quote, _form, _args, _aliased), do: []
 
   # A pipe's right is not an expression of its own, as the pipe adds an
   # argument to it: only its arguments are, if it evaluates them.
-  defp call(:pipe, _form, [left, {form, _meta, args}]) when is_list(args) do
+  defp call(:pipe, _form, [left, {form, _meta, args}], aliased) when is_list(args) do
     call =
-      case evaluates_arguments?(form) do
-        true -> under(2, positions(args))
+      case evaluates_arguments?(form, [left | args], aliased) do
+        true -> under(2, positions(args, aliased))
         false -> []
       end
 
-    [[] | under(2, concat(under(0, positions(left)), under(1, under(0, call))))]
+    [[] | under(2, concat(under(0, positions(left, aliased)), under(1, under(0, call))))]
   end
 
-  defp call(:pipe, _form, [left, _right]), do: [[] | under(2, under(0, positions(left)))]
+  defp call(:pipe, _form, [left, _right], aliased),
+    do: [[] | under(2, under(0, positions(left, aliased)))]
 
-  defp call(:call, form, args) do
-    case evaluates_arguments?(form) do
-      true -> [[] | under(2, positions(args))]
+  defp call(:call, form, args, aliased) do
+    case evaluates_arguments?(form, args, aliased) do
+      true -> [[] | under(2, positions(args, aliased))]
       false -> [[]]
     end
   end
 
-  defp call(_class, _form, _args), do: [[]]
+  defp call(_class, _form, _args, _aliased), do: [[]]
 
   @doc """
   What kind of form a call to `form` is: one that binds the patterns on
@@ -95,15 +118,89 @@ defmodule Burnish.Positions do
   def class(:|>), do: :pipe
   def class(_form), do: :call
 
-  @doc "Whether a call to `form` evaluates its arguments as code."
-  @spec evaluates_arguments?(Macro.t()) :: boolean()
-  def evaluates_arguments?(form) when is_atom(form), do: form in @evaluating
-  def evaluates_arguments?({:., _meta, [module, _fun]}) when is_atom(module), do: true
+  @doc """
+  Whether a call to `form` with `args` evaluates its arguments as code,
+  where the file aliases the standard modules' names in `aliased` to
+  other modules.
+  """
+  @spec evaluates_arguments?(Macro.t(), [Macro.t()], [atom()]) :: boolean()
+  def evaluates_arguments?(form, args, _aliased) when is_atom(form),
+    do: form in @variadic or {form, arity(args)} in @evaluating
 
-  def evaluates_arguments?({:., _meta, [{:__aliases__, _alias_meta, [module]}, _fun]}),
-    do: module in @plain_modules
+  # Elixir writes `Kernel.to_string/1`, a macro, with an atom receiver
+  # for interpolation; any other atom is an Erlang module, or `Access`,
+  # which `x[key]` calls, unless the file writes an Elixir module as an
+  # atom (`Burnish.Formatter` leaves such a file alone).
+  def evaluates_arguments?({:., _meta, [Kernel, _fun]}, _args, _aliased), do: false
 
-  def evaluates_arguments?(_form), do: false
+  def evaluates_arguments?({:., _meta, [module, _fun]}, _args, _aliased) when is_atom(module),
+    do: true
+
+  def evaluates_arguments?(
+        {:., _meta, [{:__aliases__, _alias_meta, [module]}, _fun]},
+        _args,
+        aliased
+      ),
+      do: module in @plain_modules and not aliased?(module, aliased)
+
+  def evaluates_arguments?(_form, _args, _aliased), do: false
+
+  defp arity([_arg | args]), do: arity(args) + 1
+  defp arity(_args), do: 0
+
+  defp aliased?(module, [name | names]), do: module === name or aliased?(module, names)
+  defp aliased?(_module, _names), do: false
+
+  @doc """
+  The standard modules' names (`Enum`, `Map`, ...) that `ast` makes local
+  aliases for, which then name other modules: by `alias`, `alias ..., as:`,
+  `require ..., as:`, or a `defmodule` nested in another, which aliases its
+  first segment. Aliases a macro brings in, as `use` may, are not seen.
+  Outside the laws: it decides only which names `positions/2` distrusts.
+  """
+  @spec aliased(Macro.t()) :: [atom()]
+  def aliased(ast) do
+    {_ast, names} = Macro.prewalk(ast, [], &alias_names/2)
+    names |> Enum.filter(&(&1 in @plain_modules)) |> Enum.uniq()
+  end
+
+  defp alias_names({:defmodule, _meta, [_name, body]} = ast, names) do
+    {_body, nested} =
+      Macro.prewalk(body, [], fn
+        {:defmodule, _meta, [{:__aliases__, _alias_meta, [first | _rest]}, _body]} = inner, acc ->
+          {inner, [first | acc]}
+
+        inner, acc ->
+          {inner, acc}
+      end)
+
+    {ast, nested ++ names}
+  end
+
+  defp alias_names({:alias, _meta, [target | opts]} = ast, names),
+    do: {ast, (as_name(opts) || last_segments(target)) ++ names}
+
+  defp alias_names({:require, _meta, [_target | opts]} = ast, names),
+    do: {ast, (as_name(opts) || []) ++ names}
+
+  defp alias_names(ast, names), do: {ast, names}
+
+  # The name `as:` gives, in a list, or nil if there is none.
+  defp as_name([opts]) when is_list(opts) do
+    case Keyword.get(opts, :as) do
+      {:__aliases__, _meta, [name]} -> [name]
+      _none -> nil
+    end
+  end
+
+  defp as_name(_opts), do: nil
+
+  defp last_segments({:__aliases__, _meta, segments}), do: [List.last(segments)]
+
+  defp last_segments({{:., _meta, [_base, :{}]}, _call_meta, inner}),
+    do: Enum.flat_map(inner, &last_segments/1)
+
+  defp last_segments(_target), do: []
 
   @doc "What is at `position` in `ast`, or `:error` if nothing is."
   @spec at(Macro.t(), position()) :: {:ok, Macro.t()} | :error

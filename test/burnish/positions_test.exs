@@ -6,7 +6,7 @@ defmodule Burnish.PositionsTest do
   defp tried(source) do
     ast = Code.string_to_quoted!(source)
 
-    for position <- Positions.positions(ast) do
+    for position <- Positions.positions(ast, Positions.aliased(ast)) do
       {:ok, expr} = Positions.at(ast, position)
       Macro.to_string(expr)
     end
@@ -34,9 +34,29 @@ defmodule Burnish.PositionsTest do
            ]
   end
 
+  test "a name is a function only at a function's arity" do
+    # `put_in/2` is a macro reading a path; `put_in/3` is a function.
+    assert tried("put_in(m[1 + 0], v)") == ["put_in(m[1 + 0], v)"]
+    assert tried("put_in(m, [:a], 1 + 0)") == ["put_in(m, [:a], 1 + 0)", "1 + 0"]
+    # `elem/2` is Kernel's, but an imported `elem/1` may be a macro.
+    assert tried("elem(1 + 0)") == ["elem(1 + 0)"]
+  end
+
+  test "a standard module's name aliased to another module may name macros" do
+    assert tried("Map.get(m, 1 + 0)") == ["Map.get(m, 1 + 0)", "1 + 0"]
+
+    for alias <- ["alias My.Map", "alias My.{Map}", "alias X, as: Map", "require X, as: Map"] do
+      assert "Map.get(m, 1 + 0)" in tried("#{alias}\nMap.get(m, 1 + 0)")
+      refute "1 + 0" in tried("#{alias}\nMap.get(m, 1 + 0)")
+    end
+
+    nested = "defmodule A do\n  defmodule Map do\n  end\n\n  def f(m), do: Map.get(m, 1 + 0)\nend"
+    refute "1 + 0" in tried(nested)
+  end
+
   test "put/3 replaces the code at a position" do
     ast = Code.string_to_quoted!("Map.get(1 + 0, y)")
-    [_root, position | _rest] = Positions.positions(ast)
+    [_root, position | _rest] = Positions.positions(ast, [])
     assert {:ok, new} = Positions.put(ast, position, 1)
     assert Macro.to_string(new) == "Map.get(1, y)"
   end

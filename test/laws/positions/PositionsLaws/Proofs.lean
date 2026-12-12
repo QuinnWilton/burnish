@@ -11,8 +11,9 @@ open Lynx
 open Elixir.Burnish.Positions
 open Elixir.Burnish.PositionsLawsTest
 
-/-- The table `evaluated?/2` states holds of position `p` in `t`. -/
-abbrev Ev (t p : Term) : Prop := «evaluated?/2» t p = .ok (.atom "true")
+/-- The table `evaluated?/3` states holds of position `p` in `t`, where
+the file aliases the names `al`. -/
+abbrev Ev (al t p : Term) : Prop := «evaluated?/3» t p al = .ok (.atom "true")
 
 /-- Every position in a list of them satisfies `P`. -/
 def Every (P : Term → Prop) : Term → Prop
@@ -62,15 +63,15 @@ theorem concat_every {P : Term → Prop} (a b : Term) (ea : Every P a) (eb : Eve
     · exact (nc _ _ rfl).elim
     · rfl
 
-theorem all_of_every (t l : Term) (e : Every (Ev t) l) :
-    «all_evaluated?/2» t l = .ok (.atom "true") := by
-  induction l using «all_evaluated?/2».induct with
+theorem all_of_every (al t l : Term) (e : Every (Ev al t) l) :
+    «all_evaluated?/3» t l al = .ok (.atom "true") := by
+  induction l using «all_evaluated?/3».induct with
   | case1 p ps ih =>
     obtain ⟨hp, hps⟩ := e
-    rw [«all_evaluated?/2».eq_def]
+    rw [«all_evaluated?/3».eq_def]
     simp [hp, ih hps]
   | case2 l nc =>
-    rw [«all_evaluated?/2».eq_def]
+    rw [«all_evaluated?/3».eq_def]
     split
     · exact (nc _ _ rfl).elim
     · rfl
@@ -98,15 +99,67 @@ theorem member_bool (v : Term) (l : List Term) :
   rw [Erlang.lists.«member/2_list»]
   split <;> simp [Term.true, Term.false]
 
-theorem evaluates_bool (f : Term) :
-    «evaluates_arguments?/1» f = .ok (.atom "true") ∨
-      «evaluates_arguments?/1» f = .ok (.atom "false") := by
-  unfold «evaluates_arguments?/1»
-  split
-  · exact member_bool _ _
-  · simp
-  · exact isMember_ok_bool _ _
-  · simp
+/-- A computation that returns a boolean. -/
+abbrev IsBool (r : Except Exception Term) : Prop :=
+  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
+
+theorem orElse_bool {a b : Except Exception Term} {bad : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.orElse a b bad) := by
+  rcases ha with rfl | rfl
+  · simp [IsBool]
+  · simpa using hb
+
+theorem andAlso_bool {a b : Except Exception Term} {bad : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.andAlso a b bad) := by
+  rcases ha with rfl | rfl
+  · simpa using hb
+  · simp [IsBool]
+
+theorem bind_bool {a : Except Exception Term} {k : Term → Except Exception Term}
+    (ha : ∃ v, a = .ok v) (hk : ∀ v, IsBool (k v)) : IsBool (a >>= k) := by
+  obtain ⟨v, rfl⟩ := ha
+  exact hk v
+
+theorem arity_returns (l : Term) : ∃ i : Int, «arity/1» l = .ok (.integer i) := by
+  induction l using «arity/1».induct with
+  | case1 a args ih =>
+    obtain ⟨i, hi⟩ := ih
+    refine ⟨i + 1, ?_⟩
+    rw [«arity/1».eq_def]
+    simp [hi]
+  | case2 l nc =>
+    refine ⟨0, ?_⟩
+    rw [«arity/1».eq_def]
+    split
+    · exact (nc _ _ rfl).elim
+    · rfl
+
+theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
+  unfold Erlang.erlang.«=:=/2»
+  split <;> simp [IsBool, Term.true, Term.false]
+
+theorem aliased_bool (m l : Term) : IsBool («aliased?/2» m l) := by
+  induction l using «aliased?/2».induct with
+  | case1 name names ih =>
+    rw [«aliased?/2».eq_def]
+    exact orElse_bool (exact_bool _ _) ih
+  | case2 l nc =>
+    rw [«aliased?/2».eq_def]
+    split
+    · exact (nc _ _ rfl).elim
+    · simp [IsBool]
+
+theorem not_bool {r : Except Exception Term} (h : IsBool r) :
+    IsBool (r >>= Erlang.erlang.«not/1») := by
+  rcases h with rfl | rfl <;> simp [IsBool, Erlang.erlang.«not/1»]
+
+theorem evaluates_bool (f args al : Term) : IsBool («evaluates_arguments?/3» f args al) := by
+  obtain ⟨i, hi⟩ := arity_returns args
+  unfold «evaluates_arguments?/3»
+  split <;> first
+    | (simp [IsBool]; done)
+    | exact orElse_bool (isMember_ok_bool _ _) (bind_bool ⟨_, hi⟩ fun _ => member_bool _ _)
+    | exact andAlso_bool (isMember_ok_bool _ _) (not_bool (aliased_bool _ _))
 
 theorem is_list_bool (x : Term) :
     Erlang.erlang.«is_list/1» x = .ok (.atom "true") ∨
@@ -136,56 +189,57 @@ theorem size_tail (h t : Term) : sizeOf t < sizeOf (Term.cons h t) := by
 
 /-! The spec, a clause at a time. -/
 
-theorem ev_nil (t : Term) : Ev t .nil := by
+theorem ev_nil (al t : Term) : Ev al t .nil := by
   unfold Ev
-  rw [«evaluated?/2».eq_def]
+  rw [«evaluated?/3».eq_def]
   rfl
 
-theorem ev_call {f m args q c : Term} (hl : Erlang.erlang.«is_list/1» args = .ok (.atom "true"))
+theorem ev_call {al f m args q c : Term} (hl : Erlang.erlang.«is_list/1» args = .ok (.atom "true"))
     (hc : «class/1» f = .ok c) :
-    «evaluated?/2» (.tuple ⟨[f, m, args]⟩) (.cons (.integer 2) q) = «argument?/4» c f args q := by
-  rw [«evaluated?/2».eq_def]
+    «evaluated?/3» (.tuple ⟨[f, m, args]⟩) (.cons (.integer 2) q) al =
+      «argument?/5» c f args q al := by
+  rw [«evaluated?/3».eq_def]
   simp [hl, hc, Lynx.Except.guard_ok]
 
 theorem ev_first {a b q : Term} :
-    «evaluated?/2» (.tuple ⟨[a, b]⟩) (.cons (.integer 0) q) = «evaluated?/2» a q := by
-  rw [«evaluated?/2».eq_def]
+    «evaluated?/3» (.tuple ⟨[a, b]⟩) (.cons (.integer 0) q) al = «evaluated?/3» a q al := by
+  rw [«evaluated?/3».eq_def]
   simp
 
 theorem ev_second {a b q : Term} :
-    «evaluated?/2» (.tuple ⟨[a, b]⟩) (.cons (.integer 1) q) = «evaluated?/2» b q := by
-  rw [«evaluated?/2».eq_def]
+    «evaluated?/3» (.tuple ⟨[a, b]⟩) (.cons (.integer 1) q) al = «evaluated?/3» b q al := by
+  rw [«evaluated?/3».eq_def]
   simp
 
 theorem ev_head {h t q : Term} :
-    «evaluated?/2» (.cons h t) (.cons (.integer 0) q) = «evaluated?/2» h q := by
-  rw [«evaluated?/2».eq_def]
+    «evaluated?/3» (.cons h t) (.cons (.integer 0) q) al = «evaluated?/3» h q al := by
+  rw [«evaluated?/3».eq_def]
   simp
 
 theorem ev_tail {h t q : Term} :
-    «evaluated?/2» (.cons h t) (.cons (.integer 1) q) = «evaluated?/2» t q := by
-  rw [«evaluated?/2».eq_def]
+    «evaluated?/3» (.cons h t) (.cons (.integer 1) q) al = «evaluated?/3» t q al := by
+  rw [«evaluated?/3».eq_def]
   simp
 
-/-! The positions `positions/1` gives are evaluated. -/
+/-! The positions `positions/2` gives are evaluated. -/
 
 theorem every_nil {P : Term → Prop} : Every P .nil := by simp [Every]
 
 theorem every_one {P : Term → Prop} (h : P .nil) : Every P (Term.list [.nil]) := by
   simp [Term.list, Every, h]
 
-/-- A position `call/3` gives within a call: the call itself, or one of its
+/-- A position `call/4` gives within a call: the call itself, or one of its
 arguments' positions that the spec says is evaluated. -/
-abbrev CallPos (c f args p : Term) : Prop :=
-  p = .nil ∨ ∃ q, p = .cons (.integer 2) q ∧ «argument?/4» c f args q = .ok (.atom "true")
+abbrev CallPos (al c f args p : Term) : Prop :=
+  p = .nil ∨ ∃ q, p = .cons (.integer 2) q ∧ «argument?/5» c f args q al = .ok (.atom "true")
 
 /-- What the positions of `t` satisfy, for every `t` no larger than `args`. -/
-abbrev Below (args : Term) : Prop :=
-  ∀ u, sizeOf u ≤ sizeOf args → ∃ r, «positions/1» u = .ok r ∧ Every (Ev u) r
+abbrev Below (al args : Term) : Prop :=
+  ∀ u, sizeOf u ≤ sizeOf args → ∃ r, «positions/2» u al = .ok r ∧ Every (Ev al u) r
 
-theorem call_every (c f args : Term) (ih : Below args) :
-    ∃ r, «call/3» c f args = .ok r ∧ Every (CallPos c f args) r := by
-  rw [«call/3».eq_def]
+theorem call_every (al c f args : Term) (ih : Below al args) :
+    ∃ r, «call/4» c f args al = .ok r ∧ Every (CallPos al c f args) r := by
+  rw [«call/4».eq_def]
   split
   · rename_i form l right
     obtain ⟨r0, h0, e0⟩ := ih right (by
@@ -196,7 +250,7 @@ theorem call_every (c f args : Term) (ih : Below args) :
     refine ⟨r3, by simp [h0, h1, h2, h3], every_mono ?_ r3 e3⟩
     rintro p ⟨q2, rfl, q1, rfl, q0, rfl, hq⟩
     refine Or.inr ⟨_, rfl, ?_⟩
-    rw [«argument?/4».eq_def]
+    rw [«argument?/5».eq_def]
     exact hq
   · exact ⟨.nil, rfl, every_nil⟩
   · dsimp only
@@ -209,18 +263,18 @@ theorem call_every (c f args : Term) (ih : Below args) :
       obtain ⟨rL, hL, eL⟩ := ih left (by omega)
       obtain ⟨r13, h13, e13⟩ := under_every (.integer 0) rL eL
       rcases is_list_bool a' with hl | hl
-      · rcases evaluates_bool f' with he | he
+      · rcases evaluates_bool f' (.cons left a') al with he | he
         · obtain ⟨rA, hA, eA⟩ := ih a' (by omega)
           obtain ⟨r8, h8, e8⟩ := under_every (.integer 2) rA eA
           obtain ⟨r10, h10, e10⟩ := under_every (.integer 0) r8 e8
           obtain ⟨r11, h11, e11⟩ := under_every (.integer 1) r10 e10
           obtain ⟨r14, h14, e14⟩ := concat_every (P := fun q =>
-              «argument?/4» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q =
+              «argument?/5» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q al =
                 .ok (.atom "true")) r13 r11
-            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/4».eq_def]; exact hq) r13 e13)
+            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/5».eq_def]; exact hq) r13 e13)
             (every_mono (by
               rintro p ⟨q1, rfl, q0, rfl, q2, rfl, hq⟩
-              rw [«argument?/4».eq_def]
+              rw [«argument?/5».eq_def]
               simp [hl, he, hq, Lynx.Except.guard_ok]) r11 e11)
           obtain ⟨r15, h15, e15⟩ := under_every (.integer 2) r14 e14
           refine ⟨.cons .nil r15, ?_, Or.inl rfl,
@@ -229,9 +283,9 @@ theorem call_every (c f args : Term) (ih : Below args) :
         · obtain ⟨r10, h10, e10⟩ := under_every (P := fun _ => False) (.integer 0) .nil every_nil
           obtain ⟨r11, h11, e11⟩ := under_every (.integer 1) r10 e10
           obtain ⟨r14, h14, e14⟩ := concat_every (P := fun q =>
-              «argument?/4» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q =
+              «argument?/5» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q al =
                 .ok (.atom "true")) r13 r11
-            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/4».eq_def]; exact hq) r13 e13)
+            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/5».eq_def]; exact hq) r13 e13)
             (every_mono (by rintro p ⟨q1, rfl, q0, rfl, ⟨⟩⟩) r11 e11)
           obtain ⟨r15, h15, e15⟩ := under_every (.integer 2) r14 e14
           refine ⟨.cons .nil r15, ?_, Or.inl rfl,
@@ -242,7 +296,7 @@ theorem call_every (c f args : Term) (ih : Below args) :
         · simp [hl, hL, h13, h15, Lynx.Except.guard_ok]
         · rintro p ⟨q, rfl, q0, rfl, hq⟩
           refine Or.inr ⟨_, rfl, ?_⟩
-          rw [«argument?/4».eq_def]
+          rw [«argument?/5».eq_def]
           exact hq
     · split
       · rename_i form left right _ _ _
@@ -254,37 +308,37 @@ theorem call_every (c f args : Term) (ih : Below args) :
         · simp [hL, h13, h15]
         · rintro p ⟨q, rfl, q0, rfl, hq⟩
           refine Or.inr ⟨_, rfl, ?_⟩
-          rw [«argument?/4».eq_def]
+          rw [«argument?/5».eq_def]
           exact hq
-      · rcases evaluates_bool f with he | he
+      · rcases evaluates_bool f args al with he | he
         · obtain ⟨rA, hA, eA⟩ := ih args (Nat.le_refl _)
           obtain ⟨r2, h2, e2⟩ := under_every (.integer 2) rA eA
           refine ⟨.cons .nil r2, ?_, Or.inl rfl, every_mono ?_ r2 e2⟩
           · simp [he, hA, h2]
           · rintro p ⟨q, rfl, hq⟩
             refine Or.inr ⟨_, rfl, ?_⟩
-            rw [«argument?/4».eq_def]
+            rw [«argument?/5».eq_def]
             simp [he, hq]
         · exact ⟨_, by simp [he], every_one (Or.inl rfl)⟩
       · exact ⟨_, rfl, every_one (Or.inl rfl)⟩
 
-theorem positions_every (n : Nat) :
-    ∀ t : Term, sizeOf t < n → ∃ r, «positions/1» t = .ok r ∧ Every (Ev t) r := by
+theorem positions_every (al : Term) (n : Nat) :
+    ∀ t : Term, sizeOf t < n → ∃ r, «positions/2» t al = .ok r ∧ Every (Ev al t) r := by
   induction n with
   | zero => intro t h; omega
   | succ n ih =>
     intro t ht
-    rw [«positions/1».eq_def]
+    rw [«positions/2».eq_def]
     dsimp only
     split
     · rename_i f m args
       have hs := size_third f m args
       rcases is_list_bool args with hl | hl
       · obtain ⟨c, hc⟩ := class_returns f
-        obtain ⟨r, hr, er⟩ := call_every c f args (fun u hu => ih u (by omega))
+        obtain ⟨r, hr, er⟩ := call_every al c f args (fun u hu => ih u (by omega))
         refine ⟨r, by simp [hl, hc, hr, Lynx.Except.guard_ok], every_mono ?_ r er⟩
         rintro p (rfl | ⟨q, rfl, hq⟩)
-        · exact ev_nil _
+        · exact ev_nil _ _
         · unfold Ev
           rw [ev_call hl hc]
           exact hq
@@ -295,7 +349,7 @@ theorem positions_every (n : Nat) :
         obtain ⟨rb, hb, eb⟩ := ih b (by have := size_second a b; omega)
         obtain ⟨r0, h0, e0⟩ := under_every (.integer 0) ra ea
         obtain ⟨r1, h1, e1⟩ := under_every (.integer 1) rb eb
-        obtain ⟨r, hr, er⟩ := concat_every (P := Ev (.tuple ⟨[a, b]⟩)) r0 r1
+        obtain ⟨r, hr, er⟩ := concat_every (P := Ev al (.tuple ⟨[a, b]⟩)) r0 r1
           (every_mono (fun p ⟨q, hp, hq⟩ => by subst hp; unfold Ev; rw [ev_first]; exact hq) r0 e0)
           (every_mono (fun p ⟨q, hp, hq⟩ => by subst hp; unfold Ev; rw [ev_second]; exact hq) r1 e1)
         exact ⟨r, by simp [ha, hb, h0, h1, hr], er⟩
@@ -304,16 +358,16 @@ theorem positions_every (n : Nat) :
         obtain ⟨rb, hb, eb⟩ := ih tl (by have := size_tail h tl; omega)
         obtain ⟨r0, h0, e0⟩ := under_every (.integer 0) ra ea
         obtain ⟨r1, h1, e1⟩ := under_every (.integer 1) rb eb
-        obtain ⟨r, hr, er⟩ := concat_every (P := Ev (.cons h tl)) r0 r1
+        obtain ⟨r, hr, er⟩ := concat_every (P := Ev al (.cons h tl)) r0 r1
           (every_mono (fun p ⟨q, hp, hq⟩ => by subst hp; unfold Ev; rw [ev_head]; exact hq) r0 e0)
           (every_mono (fun p ⟨q, hp, hq⟩ => by subst hp; unfold Ev; rw [ev_tail]; exact hq) r1 e1)
         exact ⟨r, by simp [ha, hb, h0, h1, hr], er⟩
       · exact ⟨.nil, rfl, every_nil⟩
 
-theorem positions_evaluated (t : Term) :
-    «positions_evaluated:ensures/1» t = .ok (.atom "true") := by
-  obtain ⟨r, hr, er⟩ := positions_every (sizeOf t + 1) t (by omega)
-  simp [«positions_evaluated:ensures/1», hr, all_of_every t r er]
+theorem positions_evaluated (t al : Term) :
+    «positions_evaluated:ensures/2» t al = .ok (.atom "true") := by
+  obtain ⟨r, hr, er⟩ := positions_every al (sizeOf t + 1) t (by omega)
+  simp [«positions_evaluated:ensures/2», hr, all_of_every al t r er]
 
 /-! `at/2` and `put/3` a step at a time. -/
 

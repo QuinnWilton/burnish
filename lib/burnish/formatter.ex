@@ -17,9 +17,11 @@ defmodule Burnish.Formatter do
   a rewrite would change: a macro sees `2` where it saw `1 + 1`, and
   `assert`'s failure message quotes the expression. Without compiling,
   any call may be a macro, so the formatter descends only into
-  arguments it knows are evaluated: those of `Kernel`'s functions and of
-  the forms that run their bodies (`if`, `case`, `fn` and the like), and
-  calls to Erlang modules and to standard modules that define no macros.
+  arguments it knows are evaluated: those of `Kernel`'s functions, by
+  name and arity, and of the forms that run their bodies (`if`, `case`,
+  `fn` and the like), and calls to Erlang modules and to standard
+  modules that define no macros, unless the file aliases the module's
+  name to another (`Burnish.Positions`).
 
   Constant folding is left out: `60 + 60 + 345` says where `465` came
   from, which a formatter should keep. The rules are chosen with the
@@ -90,7 +92,7 @@ defmodule Burnish.Formatter do
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
 
     {rewritten, changed?} =
-      if overrides_kernel?(forms), do: {forms, false}, else: rewrite(forms, rules, comments)
+      if opaque_calls?(forms), do: {forms, false}, else: rewrite(forms, rules, comments)
 
     original = fn ->
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
@@ -148,16 +150,18 @@ defmodule Burnish.Formatter do
     # at a position `positions/1` gives for the code as it stands, which
     # the laws prove evaluated: the positions come from the file as read,
     # and the check keeps an earlier rewrite from moving one.
+    aliased = Positions.aliased(forms)
+
     {rewritten, done} =
       forms
-      |> Positions.positions()
+      |> Positions.positions(aliased)
       |> Enum.reduce({forms, []}, fn position, {ast, done} ->
         if Enum.any?(done, &List.starts_with?(position, &1)) do
           {ast, done}
         else
           with {:ok, expr} <- Positions.at(ast, position),
                {:ok, new} <- simplify(expr, ctx),
-               true <- position in Positions.positions(ast),
+               true <- position in Positions.positions(ast, aliased),
                {:ok, ast} <- Positions.put(ast, position, new) do
             {ast, [position | done]}
           else
@@ -259,13 +263,28 @@ defmodule Burnish.Formatter do
   defp weight(list) when is_list(list), do: list |> Enum.map(&weight/1) |> Enum.sum()
   defp weight(_leaf), do: 1
 
-  defp overrides_kernel?(forms) do
-    {_, found?} =
+  # Whether the file's calls cannot be told apart from macros by their
+  # names: it overrides Kernel's imports, or calls an Elixir module
+  # written as an atom (`:"Elixir.Foo".bar(...)`), which `Positions` would
+  # take for an Erlang module. Elixir writes `x[key]` as a call to the
+  # atom `Access`, a module of functions, and interpolation as one to
+  # `Kernel`, which `Positions` refuses.
+  defp opaque_calls?(forms) do
+    {_ast, found?} =
       Macro.prewalk(forms, false, fn
-        {:import, _, [{:__aliases__, _, [:Kernel]}, _opts]} = ast, _found -> {ast, true}
-        ast, found -> {ast, found}
+        {:import, _meta, [{:__aliases__, _alias_meta, [:Kernel]}, _opts]} = ast, _found ->
+          {ast, true}
+
+        {:., _meta, [module, _fun]} = ast, found when is_atom(module) ->
+          {ast, found or elixir_module?(module)}
+
+        ast, found ->
+          {ast, found}
       end)
 
     found?
   end
+
+  defp elixir_module?(module) when module in [Access, Kernel], do: false
+  defp elixir_module?(module), do: String.starts_with?(Atom.to_string(module), "Elixir.")
 end

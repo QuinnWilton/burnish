@@ -188,6 +188,32 @@ pipe's right call tried as an expression of its own though the pipe
 adds an argument to it. A file it does not rewrite comes out byte-identical to
 `mix format`'s output: every file of roux, argus and burnish does.
 
+**Is the table of what Elixir evaluates right?** Reviewed against
+Elixir 1.20, it had two holes, neither of which the corpus's rewrites
+fell into. It knew calls by name, not arity: `put_in/3` is a function
+but `put_in/2` is a macro that reads its first argument as a path (as
+are `get_in/1`, `update_in/2`, `pop_in/1` and `get_and_update_in/2`),
+and an import may bring in a macro with a Kernel function's name at
+another arity. And it trusted `Enum`, `Map` and the other standard
+modules by name, though `alias My.Map` (or `alias X, as: Map`,
+`require X, as: Map`, or a nested `defmodule Map`) makes `Map` another
+module, whose calls may be macros; 67 corpus files alias such a name.
+Calls are now known by name and arity, the standard modules are those
+that define no macros in the Elixir compiling burnish, and a name the
+file aliases elsewhere is distrusted. A file that calls an Elixir
+module written as an atom (`:"Elixir.Foo".bar(...)`) is left alone,
+as is `Kernel` written so, which interpolation uses for the macro
+`to_string/1`.
+
+The rest of the table holds, and errs on the side of not rewriting:
+a `cond` condition, a `receive` timeout and the code in `unquote` are
+evaluated but never rewritten, nor are the arguments of `in`, `is_nil`,
+`<>`, `..` or `then`, which are macros. What it cannot see is what a
+macro injects: a `use` that imports a macro with a Kernel function's
+name at another arity, aliases a standard module's name, or overrides
+`Kernel` would go unnoticed. Without expanding macros the formatter
+cannot know; that is the one assumption the table still makes.
+
 **Which rules are worth proving?** Not the arithmetic identities: `x + 0`
 and `x * 1` occur five times in the corpus's library code, and constant
 folding hides intent (`60 + 60 + 345` says where `465` came from). The

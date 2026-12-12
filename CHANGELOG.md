@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The formatter no longer rewrites the arguments of a call that may be a
+  macro because its name is a Kernel function's at another arity
+  (`put_in(data[:a], v)` is the macro `put_in/2`), or because the file
+  aliases a standard module's name (`alias My.Map`, a nested
+  `defmodule Map`) to another module. A file that calls an Elixir
+  module written as an atom is left alone.
+
 - The formatter rewrites only at the positions `Burnish.Positions`
   gives, and laws prove each one evaluated as code, by a stated table
   of which parts of each form Elixir evaluates, and that replacing the

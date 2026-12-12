@@ -291,6 +291,27 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "leaves a file that calls an Elixir module written as an atom alone" do
+    source = """
+    defmodule M do
+      def f(x), do: :"Elixir.Foo".bar(if !x, do: 1, else: 2)
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "leaves the arguments of a call through an aliased standard name alone" do
+    source = """
+    defmodule M do
+      alias My.Enum
+      def f(x), do: Enum.any?(if !x, do: 1, else: 2)
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "prints a file with nothing to simplify as Elixir's formatter does" do
     for file <- Path.wildcard("lib/**/*.ex") do
       source = File.read!(file)
