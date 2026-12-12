@@ -36,7 +36,9 @@ defmodule Burnish.Simplify do
     :eq_false,
     :if_bool,
     :and_true,
-    :or_false
+    :or_false,
+    :if_or,
+    :if_and
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -236,7 +238,18 @@ defmodule Burnish.Simplify do
         do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
         else: []
 
-    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool
+    # `if a, do: a, else: b → a || b`, and `&&` the other way round.
+    if_or =
+      if EGraph.find(g, c) == EGraph.find(g, t) and wc[:total],
+        do: [{:if_or, {:if, wc[:total], wc[:total], e_any}, {:or, wc[:total], e_any}}],
+        else: []
+
+    if_and =
+      if EGraph.find(g, c) == EGraph.find(g, e) and wc[:total],
+        do: [{:if_and, {:if, wc[:total], t_any, wc[:total]}, {:and, wc[:total], t_any}}],
+        else: []
+
+    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool ++ if_or ++ if_and
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do

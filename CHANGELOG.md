@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `if a, do: a, else: b` becomes `a || b`, and `if a, do: b, else: a`
+  becomes `a && b`, where `a` makes no calls and cannot raise, as the
+  `if` evaluates it twice. On by default.
+
 - `unless c do a else b end`, deprecated since Elixir 1.20, becomes
   `if c do b else a end`, and `unless !c` becomes `if c`, by the proved
   rule for `if !c`. An `unless` without an `else` stays as written.

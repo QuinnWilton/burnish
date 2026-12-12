@@ -42,6 +42,8 @@ defmodule Burnish.Check do
           | :if_bool
           | :and_true
           | :or_false
+          | :if_or
+          | :if_and
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -138,6 +140,8 @@ defmodule Burnish.Check do
   #   * `a && a → a` and `a || a → a` need `a` total: evaluated twice, a
   #     call in `a` would be made twice.
   #   * `if c, do: false, else: true → !c` always holds.
+  #   * `if a, do: a, else: b → a || b` and `if a, do: b, else: a →
+  #     a && b` need `a` total: the `if` evaluates `a` twice.
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
   #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
@@ -168,6 +172,8 @@ defmodule Burnish.Check do
   def rewrite(:if_bool, expr), do: if_bool(expr)
   def rewrite(:and_true, expr), do: and_true(expr)
   def rewrite(:or_false, expr), do: or_false(expr)
+  def rewrite(:if_or, expr), do: if_or(expr)
+  def rewrite(:if_and, expr), do: if_and(expr)
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do
@@ -342,4 +348,22 @@ defmodule Burnish.Check do
   end
 
   defp or_false(_expr), do: :error
+
+  defp if_or({:if, a, t, b}) do
+    case a === t and Core.total?(a) do
+      true -> {:ok, {:or, a, b}}
+      false -> :error
+    end
+  end
+
+  defp if_or(_expr), do: :error
+
+  defp if_and({:if, a, b, e}) do
+    case a === e and Core.total?(a) do
+      true -> {:ok, {:and, a, b}}
+      false -> :error
+    end
+  end
+
+  defp if_and(_expr), do: :error
 end

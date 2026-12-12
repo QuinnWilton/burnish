@@ -56,6 +56,15 @@ defmodule Burnish.FormatterTest do
     assert format("unless ok?(x), do: run(x)\n") == "unless ok?(x), do: run(x)\n"
   end
 
+  test "turns an if that repeats its condition into || or &&" do
+    assert format("def f(a, b), do: if(a, do: a, else: b)\n") == "def f(a, b), do: a || b\n"
+    assert format("def f(a, b), do: if(a, do: b, else: a)\n") == "def f(a, b), do: a && b\n"
+
+    # `if` calls `a.()` twice, and `||` would call it once.
+    assert format("def f(a, b), do: if(a.(), do: a.(), else: b)\n") ==
+             "def f(a, b), do: if(a.(), do: a.(), else: b)\n"
+  end
+
   test "drops what a boolean already says" do
     assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
              "def f(x, y), do: x == y\n"

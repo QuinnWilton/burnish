@@ -50,7 +50,9 @@ defmodule Burnish.Formatter do
     :eq_false,
     :if_bool,
     :and_true,
-    :or_false
+    :or_false,
+    :if_or,
+    :if_and
   ]
 
   # Kernel's functions evaluate their arguments; so do the forms that run

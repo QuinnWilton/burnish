@@ -43,7 +43,9 @@ defmodule Burnish.SimplifyTest do
             {{:op, :eq, {:not, x}, {:lit, false}}, {:not, {:not, x}}},
             {{:if, {:not, x}, {:lit, true}, {:lit, false}}, {:not, x}},
             {{:and, {:op, :eq, x, n}, {:lit, true}}, {:op, :eq, x, n}},
-            {{:or, {:not, x}, {:lit, false}}, {:not, x}}
+            {{:or, {:not, x}, {:lit, false}}, {:not, x}},
+            {{:if, x, x, n}, {:or, x, n}},
+            {{:if, x, n, x}, {:and, x, n}}
           ] do
         assert %{term: ^simplified, checked?: true} =
                  Simplify.simplify(term, rules: Simplify.rules() -- [:fold_add])
@@ -59,7 +61,9 @@ defmodule Burnish.SimplifyTest do
             # `x - x` raises for an atom.
             {:op, :sub, {:var, :x}, {:var, :x}},
             # `1 + y` may raise, which `true` would not.
-            {:op, :eq, {:op, :add, {:lit, 1}, {:var, :y}}, {:op, :add, {:lit, 1}, {:var, :y}}}
+            {:op, :eq, {:op, :add, {:lit, 1}, {:var, :y}}, {:op, :add, {:lit, 1}, {:var, :y}}},
+            # The `if` calls `f()` twice; `f() || 1` would call it once.
+            {:if, {:call, {:f, [], []}}, {:call, {:f, [], []}}, {:lit, 1}}
           ] do
         assert %{term: ^term, steps: []} = Simplify.simplify(term)
       end

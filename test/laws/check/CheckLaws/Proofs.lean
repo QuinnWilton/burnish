@@ -598,6 +598,40 @@ theorem or_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_false/1�
     apply andThen_self
     on_boolean
 
+/-- if a, do: a, else: b → a || b, for a total `a`: the `if` evaluates it twice. -/
+theorem if_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_or/1» s) := by
+  unfold «if_or/1»
+  split
+  · rename_i a t b
+    rcases andAlso_bool (bb := false) (exact_bool a t) (total_bool a) with h | h
+    · right
+      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
+      have same : a = t := same_of_exact (by simp_all) (by simp_all) hx
+      subst same
+      refine ⟨.tuple #[.atom "or", a, b], by simp [ht, pure, Except.pure, Term.true],
+        by simp_all, fun env hm st => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec a ht env hm st
+      simp [eval_if, eval_or, hv]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- if a, do: b, else: a → a && b, for a total `a`. -/
+theorem if_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_and/1» s) := by
+  unfold «if_and/1»
+  split
+  · rename_i a b e
+    rcases andAlso_bool (bb := false) (exact_bool a e) (total_bool a) with h | h
+    · right
+      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
+      have same : a = e := same_of_exact (by simp_all) (by simp_all) hx
+      subst same
+      refine ⟨.tuple #[.atom "and", a, b], by simp [ht, pure, Except.pure, Term.true],
+        by simp_all, fun env hm st => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec a ht env hm st
+      simp [eval_if, eval_and, hv]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl
+
 theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
   unfold «rewrite/2»
   split
@@ -625,6 +659,8 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact if_bool_spec _ hc
     | exact and_true_spec _ hc
     | exact or_false_spec _ hc
+    | exact if_or_spec _ hc
+    | exact if_and_spec _ hc
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 
