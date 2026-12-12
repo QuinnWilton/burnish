@@ -63,7 +63,7 @@ defmodule Burnish.Simplify do
     g = saturate(g, Keyword.get(opts, :iterations, 6), budget, rules)
     best = extract(g, EGraph.find(g, root), written)
 
-    if EGraph.size(best) < EGraph.size(term) do
+    if cost(best) < cost(term) do
       {g, best_id} = EGraph.add(g, best)
       g = EGraph.rebuild(g)
 
@@ -77,6 +77,16 @@ defmodule Burnish.Simplify do
       %{term: term, steps: [], checked?: true}
     end
   end
+
+  @doc """
+  The size of `term` as code: its nodes, and one for an `if`'s `else`
+  key, but an `else` of `nil` costs nothing, as the code leaves it out.
+  Simplification looks for the term that costs least.
+  """
+  @spec cost(Core.t()) :: non_neg_integer()
+  def cost({:if, c, t, {:lit, nil}}), do: 1 + cost(c) + cost(t)
+  def cost({:if, c, t, e}), do: 2 + cost(c) + cost(t) + cost(e)
+  def cost(term), do: term |> EGraph.children() |> Enum.map(&cost/1) |> Enum.sum() |> Kernel.+(1)
 
   defp saturate(g, 0, _budget, _rules), do: g
 
@@ -281,7 +291,10 @@ defmodule Burnish.Simplify do
         do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
         else: []
 
-    if_same ++ if_not ++ if_lit ++ if_negate ++ if_bool ++ repeats(g, {c, t, e}, w, m)
+    if_same ++
+      if_not ++
+      if_lit ++
+      if_negate ++ if_bool ++ repeats(g, {c, t, e}, w, m) ++ else_only(g, {c, t, e}, w, m)
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
@@ -312,6 +325,18 @@ defmodule Burnish.Simplify do
 
   defp matches(_g, _node, _w, _m), do: []
 
+  # `if c, do: nil, else: e` is `if !c, do: e` by `if_not` backwards: the
+  # code leaves out an `else` of `nil`, so it prints smaller.
+  defp else_only(g, {c, t, e}, w, m) do
+    if nil in lits(g, m, t) and nil not in lits(g, m, e) do
+      c_any = witness(g, w, c)[:any]
+      e_any = witness(g, w, e)[:any]
+      [{:if_not, {:if, {:not, c_any}, e_any, {:lit, nil}}, {:if, c_any, {:lit, nil}, e_any}}]
+    else
+      []
+    end
+  end
+
   # `if a, do: a, else: b → a || b`, and `&&` the other way round: an
   # `if` whose condition repeats as a branch. Not for an `if` without an
   # `else`: `a || nil` says no more than it.
@@ -341,6 +366,13 @@ defmodule Burnish.Simplify do
   # the one with fewest nodes the rules made, those with ids from
   # `written` on: without that, `add_comm` could hand back `b + a` where
   # the author wrote `a + b`, for nothing.
+  # What a node adds to its children's cost, as `cost/1` counts it: an
+  # `else` of `nil` is left out of the code, so the node takes back the
+  # one it cost; any other `else` adds its key.
+  defp own({:if, _c, _t, {:lit, nil}}), do: 0
+  defp own({:if, _c, _t, _e}), do: 2
+  defp own(_term), do: 1
+
   defp extract(g, root, written) do
     {term, _cost} = Map.fetch!(best(g, %{}, written), root)
     term
@@ -357,7 +389,7 @@ defmodule Burnish.Simplify do
           made = if id >= written, do: 1, else: 0
 
           cost =
-            Enum.reduce(picked, {1, made}, fn {_, {size, novel}}, {s, n} ->
+            Enum.reduce(picked, {own(term), made}, fn {_, {size, novel}}, {s, n} ->
               {s + size, n + novel}
             end)
 

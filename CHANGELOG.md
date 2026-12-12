@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `if c do nil else x end` becomes `if !c do x end` (or `if a != b do
+  x end` when `c` is `a == b`): the rule for `if !c` applied backwards,
+  as the code leaves out an `else` of `nil`. Simplification now weighs
+  a term as the code it prints: an `if`'s `else` key counts, and an
+  `else` of `nil` does not.
+
 - `!=` is modelled: `!(a == b)` becomes `a != b` and `!(a != b)` becomes
   `a == b`, always, and `x != true` becomes `!x` and `x != false`
   becomes `x` for a boolean `x`. On by default. `x != x → false` is

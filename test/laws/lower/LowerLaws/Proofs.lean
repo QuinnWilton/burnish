@@ -307,28 +307,48 @@ theorem reuse_returns (e o : Term) :
     «printable?/1» e = .ok Term.true → Returns («reuse/2» e o) := by
   induction e, o using «reuse/2».induct
   all_goals intro h
-  -- The clauses whose condition is not a negation carry that as a premise.
+  -- A clause that an earlier one overlaps carries the earlier one's
+  -- pattern, negated, as a premise.
   case case13 =>
-    rw [«reuse/2».eq_13]
+    rw [«reuse/2».eq_15]
     · reuse_clause
     all_goals assumption
   case case14 _ _ _ _ _ _ _ _ _ hne _ _ _ _ _ =>
-    rw [«reuse/2».eq_14]
+    rw [«reuse/2».eq_16]
     · clear hne
       reuse_clause
     · exact hne
   case case15 =>
-    rw [«reuse/2».eq_15]
+    rw [«reuse/2».eq_17]
     · exact ret_bind (line_returns _) fun l =>
         ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
     all_goals assumption
-  all_goals
-    first
-      | rw [«reuse/2».eq_1] | rw [«reuse/2».eq_2] | rw [«reuse/2».eq_3]
-      | rw [«reuse/2».eq_4] | rw [«reuse/2».eq_5] | rw [«reuse/2».eq_6]
-      | rw [«reuse/2».eq_7] | rw [«reuse/2».eq_8] | rw [«reuse/2».eq_9]
-      | rw [«reuse/2».eq_10] | rw [«reuse/2».eq_11] | rw [«reuse/2».eq_12]
-    reuse_clause
+  case case1 => rw [«reuse/2».eq_1]; reuse_clause
+  case case2 => rw [«reuse/2».eq_2]; reuse_clause
+  case case3 => rw [«reuse/2».eq_3]; reuse_clause
+  case case4 => rw [«reuse/2».eq_4]; reuse_clause
+  case case5 => rw [«reuse/2».eq_5]; reuse_clause
+  case case6 => rw [«reuse/2».eq_6]; reuse_clause
+  case case7 => rw [«reuse/2».eq_7]; reuse_clause
+  case case8 => rw [«reuse/2».eq_8]; reuse_clause
+  case case9 => rw [«reuse/2».eq_9]; reuse_clause
+  -- One clause, three equations: Lean splits the clause's own `case` on
+  -- the condition and the `else`.
+  case case10 c t el md oc k1 v1 k2 v2 _ _ inner_ih _ _ _ =>
+    by_cases hel : el = .tuple ⟨[.atom "lit", .atom "nil"]⟩
+    · subst hel
+      by_cases hc : ∃ inner, c = .tuple ⟨[.atom "not", inner]⟩
+      · obtain ⟨inner, rfl⟩ := hc
+        rw [«reuse/2».eq_10]
+        reuse_clause
+      · rw [«reuse/2».eq_11 _ _ _ _ _ _ _ _ (fun inner e => hc ⟨inner, e⟩)]
+        clear inner_ih hc
+        reuse_clause
+    · rw [«reuse/2».eq_12 _ _ _ _ _ _ _ _ _ hel (fun _ _ e => hel e)]
+      clear inner_ih hel
+      reuse_clause
+  case case11 => rw [«reuse/2».eq_13]; reuse_clause
+  case case12 => rw [«reuse/2».eq_14]; reuse_clause
 
 /-! The law. -/
 

@@ -373,3 +373,22 @@ only then could the rule proofs read as the rules do.
 - Would help: Lynx recognising a `case` that passes every other value
   through unchanged as a monadic bind, or a way to declare a result
   shape as a monad so the translation uses it.
+
+## Overlapping clauses outgrow the budget for stating equations
+
+`Burnish.Lower.reuse/2` matches a core term against the AST it came
+from, one clause per pair of forms. Two more clauses for an `if` whose
+new `else` is `nil`, overlapping the two-branch `if` clause, made Lean
+time out stating the function's equations (a `whnf` timeout at the
+default heartbeats; raising `maxHeartbeats` on the theorem did not
+help, as the equations are generated apart from it). The same decision
+as a `case` in one clause's body went through; Lean then splits that
+clause into three equations, so the equation numbers (`eq_10` to
+`eq_12`) drift from the functional-induction case numbers (`case10`),
+and every later case is proved by an equation two higher.
+
+- Instead: one clause, deciding in its body, and the proof splits the
+  case with `by_cases` on the patterns the equations split on.
+- Would help: equation lemmas for overlapping patterns at a cost that
+  grows with the clauses, not their interactions; or lemmas named by
+  clause rather than by position.

@@ -216,7 +216,7 @@ defmodule Burnish.EGraph do
   # `needs` pairs each child's witnesses with the property it must show.
   defp pick(needs, build) do
     terms = Enum.map(needs, fn {witnesses, need} -> Map.get(witnesses, need) end)
-    if Enum.any?(terms, &is_nil/1), do: nil, else: apply(build, terms)
+    if !Enum.any?(terms, &is_nil/1), do: apply(build, terms)
   end
 
   @doc """

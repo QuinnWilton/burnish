@@ -56,6 +56,22 @@ defmodule Burnish.FormatterTest do
     assert format("unless ok?(x), do: run(x)\n") == "unless ok?(x), do: run(x)\n"
   end
 
+  test "leaves out an else of nil, negating the condition" do
+    source = """
+    if valid?(x) do
+      nil
+    else
+      reject(x)
+    end
+    """
+
+    assert format(source) == """
+           if !valid?(x) do
+             reject(x)
+           end
+           """
+  end
+
   test "turns an if that repeats its condition into || or &&" do
     assert format("def f(a, b), do: if(a, do: a, else: b)\n") == "def f(a, b), do: a || b\n"
     assert format("def f(a, b), do: if(a, do: b, else: a)\n") == "def f(a, b), do: a && b\n"
@@ -250,7 +266,7 @@ defmodule Burnish.FormatterTest do
       {:ok, given} = Lower.lower(given)
       {:ok, printed} = Lower.lower(printed)
       assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
-      assert EGraph.size(printed) <= EGraph.size(given)
+      assert Simplify.cost(printed) <= Simplify.cost(given)
     end
   end
 end

@@ -2,7 +2,7 @@ defmodule Burnish.SimplifyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
-  alias Burnish.{Check, Core, EGraph, Simplify}
+  alias Burnish.{Check, Core, Simplify}
   alias Burnish.Test.CoreGen
 
   import Burnish.Test.Outcome
@@ -46,6 +46,7 @@ defmodule Burnish.SimplifyTest do
             {{:or, {:not, x}, {:lit, false}}, {:not, x}},
             {{:if, x, x, n}, {:or, x, n}},
             {{:if, x, n, x}, {:and, x, n}},
+            {{:if, x, {:lit, nil}, n}, {:if, {:not, x}, n, {:lit, nil}}},
             {{:not, {:op, :eq, x, n}}, {:op, :ne, x, n}},
             {{:not, {:op, :ne, x, n}}, {:op, :eq, x, n}},
             {{:op, :ne, x, x}, {:lit, false}},
@@ -80,7 +81,7 @@ defmodule Burnish.SimplifyTest do
       check all(term <- CoreGen.expr(), max_runs: 300) do
         result = Simplify.simplify(term)
         assert result.checked?, "refused: #{inspect(term)}"
-        assert EGraph.size(result.term) <= EGraph.size(term)
+        assert Simplify.cost(result.term) <= Simplify.cost(term)
 
         if result.steps != [] do
           assert Check.check(term, result.steps) == {:ok, result.term}

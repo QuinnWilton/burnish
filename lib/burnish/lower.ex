@@ -185,15 +185,45 @@ defmodule Burnish.Lower do
 
   # Each two-branch clause builds its branches in place, in the
   # original's key order: a helper would make the recursion mutual, which
-  # Lean cannot see is structural.
+  # Lean cannot see is structural. And it decides in its body, not by
+  # more clauses: clauses that overlap cost Lean more than it allows to
+  # state their equations.
+  #
+  # An `else` of `nil` is left out, as `raise_ast/2` leaves it out. If
+  # the rewrite negated the condition, the body came from the original
+  # `else`; otherwise from its `do`.
   defp reuse({:if, c, t, el} = e, {:if, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
-    branches =
-      case key(k1) do
-        :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
-        _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
+    built =
+      case {c, el} do
+        {{:not, inner}, {:lit, nil}} ->
+          branch =
+            case key(k1) do
+              :do -> [{k1, reuse(t, v2)}]
+              _ -> [{k2, reuse(t, v1)}]
+            end
+
+          {:if, meta, [{:!, line(o), [reuse(inner, oc)]}, branch]}
+
+        {_c, {:lit, nil}} ->
+          branch =
+            case key(k1) do
+              :do -> [{k1, reuse(t, v1)}]
+              _ -> [{k2, reuse(t, v2)}]
+            end
+
+          {:if, meta, [reuse(c, oc), branch]}
+
+        _other ->
+          branches =
+            case key(k1) do
+              :do -> [{k1, reuse(t, v1)}, {k2, reuse(el, v2)}]
+              _ -> [{k1, reuse(el, v1)}, {k2, reuse(t, v2)}]
+            end
+
+          {:if, meta, [reuse(c, oc), branches]}
       end
 
-    kept(e, o, {:if, meta, [reuse(c, oc), branches]})
+    kept(e, o, built)
   end
 
   # `unless` is deprecated, so one the rewrite touched is printed as an
