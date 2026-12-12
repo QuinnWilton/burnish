@@ -187,6 +187,11 @@ Elixir 1.20 deprecates. It needs no new rule. `unless c` lowers to
 branches; twice, it turns `unless !c` into `if c`. An `unless` without
 an `else` stays, as an `if` would need the negation back.
 
+Result types for calls, by the same count, are not worth it yet: about
+fifteen sites compare a standard predicate or a comparison with a
+boolean. The 177 `x == true` compare a variable or a field, and 35
+compare a predicate of the project's own, whose result type is unknown.
+
 **Is a formatter's output stable?** Checking that burnish's output is
 stable under a second run found that Elixir's own formatter is not, on
 one shape of call: since 1.19, a call without parentheses whose first
@@ -244,6 +249,16 @@ the rules made, preferring the author's, and needless reorderings fell
 to one in three thousand. A rewrite is still kept only when it is
 strictly smaller.
 
+And "smaller" has to mean the code's size, not the core's. The core
+spells out what the code leaves implicit: `if c do x end` is
+`if c, do: x, else: nil`, so by node count `if c do nil else x end`
+and `if !c do x end` tie, and the engine never preferred the second.
+Extraction now weighs a term as the code it prints, counting an `if`'s
+`else` key and nothing for an `else` of `nil`, as the formatter's own
+weight does; with a matcher proposing `if_not`'s left side, the rewrite
+falls out of a rule already proved. Over the corpus it is the most
+frequent rewrite yet.
+
 **Which rules belong on by default?** Fewer than are proved. A rule
 that decides by a literal (`if true`, `false && x`) removes code that
 is often a switch left in on purpose; a rule that removes a probable
@@ -287,4 +302,5 @@ makes no calls": `a && a → a` needs it, as `f() && f()` calls `f` twice.
 Code that binds a variable (`=`) is not lowered at all, as the binding
 could reach code the rewrite moves. What remains is a result type per
 proved function, so that `Map.has_key?(m, k) == true` meets
-`boolean?/1`.
+`boolean?/1`; the corpus gives it few sites (see "Which rules are worth
+proving?").
