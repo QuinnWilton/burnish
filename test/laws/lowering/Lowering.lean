@@ -295,6 +295,22 @@ theorem atoms_true {x y : Term}
       .ok (.atom "true")) : ∃ s, x = .atom s := by
   cases x <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
 
+theorem wildcard_bool (p : Term) : IsBool («wildcard?/1» p) := by
+  unfold «wildcard?/1»
+  dsimp only
+  split
+  · next n _ c =>
+    obtain ⟨v, hv⟩ := atoms_returns n c
+    rw [hv, Lynx.Except.guard_ok]
+    split
+    · obtain ⟨s, rfl⟩ := atoms_true hv
+      rcases readable_bool s with h | h <;> simp [h, IsBool]
+    · simp [IsBool]
+  · simp [IsBool]
+
+theorem wildcard_returns (p : Term) : Returns («wildcard?/1» p) := by
+  rcases wildcard_bool p with h | h <;> simp [h]
+
 theorem variable_returns (s : String) (context : Term) :
     Returns («variable/2» (.atom s) context) := by
   unfold «variable/2»
@@ -318,6 +334,7 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | exact opaque_returns _
   | (apply ret_bind (key_returns _))
   | (apply ret_bind (boolean_returns _))
+  | (apply ret_bind (wildcard_returns _))
   | (apply ret_bind; from_ih $ih)
   | intro _
   | split))

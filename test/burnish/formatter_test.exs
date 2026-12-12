@@ -452,6 +452,85 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "simplifies a case on an atom with a wildcard clause" do
+    assert format("""
+           def f(name) do
+             case System.find_executable(name) do
+               nil -> false
+               _path -> true
+             end
+           end
+
+           def g(a, b) do
+             case Version.compare(a, b) do
+               :lt -> true
+               _ -> false
+             end
+           end
+           """) == """
+           def f(name) do
+             System.find_executable(name) != nil
+           end
+
+           def g(a, b) do
+             Version.compare(a, b) == :lt
+           end
+           """
+  end
+
+  test "keeps a case on an atom a case where its branches do not simplify" do
+    source = """
+    def f(op, a) do
+      case op do
+        :merge -> [a]
+        _ -> [a, a]
+      end
+    end
+    """
+
+    assert format(source) == source
+
+    assert format("""
+           def f(op, a) do
+             case op do
+               :merge -> if(a, do: 1, else: 1)
+               _ -> 2
+             end
+           end
+           """) == """
+           def f(op, a) do
+             case op do
+               :merge -> 1
+               _ -> 2
+             end
+           end
+           """
+  end
+
+  test "leaves alone a case on an integer or with a clause that binds" do
+    # `case x do 1 -> ...` does not match `1.0`, which `x == 1` takes.
+    for source <- [
+          """
+          def f(x) do
+            case x do
+              1 -> true
+              _ -> false
+            end
+          end
+          """,
+          """
+          def f(x) do
+            case g(x) do
+              :error -> false
+              y -> y
+            end
+          end
+          """
+        ] do
+      assert format(source) == source
+    end
+  end
+
   test "prints an if it builds where Elixir's printer would raise" do
     # The `if` a `cond` prints as, with keys as `quote` writes them, as a
     # map's value inside a one-line `do:`: Elixir's printer raises on it,

@@ -188,6 +188,45 @@ theorem case_false_true_lowers (c t e env s : Term)
   obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
   simp [«case_false_true_lowers:ensures/5», h, hv]
 
+/-- `==` with an atom holds of that atom alone. -/
+theorem eval_eq_atom (c env s : Term) (n : String) :
+    «eval/3» (.tuple ⟨[.atom "op", .atom "eq", c, .tuple ⟨[.atom "lit", .atom n]⟩]⟩) env s =
+      andThen («eval/3» c env s) fun x s1 =>
+        .ok (R (if Term.equal (Term.fuel x (.atom n)) x (.atom n) then Term.true else Term.false)
+          s1) := by
+  rw [eval_op]
+  apply andThen_congr
+  intro x s1 _
+  rw [eval_lit, andThen_R, op_result (apply_eq _ _)]
+
+/-- A `case` on an atom and a wildcard picks the branch the `if` on
+`==` does. -/
+theorem case_atom_lowers (c a t e env s : Term)
+    (requires : «case_atom_lowers:requires/6» c a t e env s = .ok Term.true) :
+    «case_atom_lowers:ensures/6» c a t e env s = .ok Term.true := by
+  simp only [«case_atom_lowers:requires/6»] at requires
+  obtain ⟨n, rfl⟩ : ∃ n, a = .atom n := by
+    cases a <;> simp [Erlang.erlang.«is_atom/1»] at requires ⊢
+  have h : «case_atom/6» c (.atom n) t e env s =
+      «outcome/3» (.tuple #[.atom "if",
+        .tuple #[.atom "op", .atom "eq", c, .tuple #[.atom "lit", .atom n]], t, e]) env s := by
+    rw [outcome_eq, eval_if, eval_eq_atom, andThen_assoc, caught_andThen (eval_nx _ _ _)]
+    simp only [«case_atom/6», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next x s1 =>
+      by_cases hx : x = .atom n
+      · subst hx
+        simp [truthy, Term.isMember, Term.true, R, andThen, Erlang.erlang.«=:=/2»,
+          Lynx.Except.tryWith_ok]
+      · simp [hx, truthy, Term.isMember, Term.false, R, andThen, Erlang.erlang.«=:=/2»,
+          Lynx.Except.tryWith_ok]
+    · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if",
+    .tuple #[.atom "op", .atom "eq", c, .tuple #[.atom "lit", .atom n]], t, e]) env s
+  simp [«case_atom_lowers:ensures/6», h, hv]
+
 /-- `and`, `or` and `not` on a boolean are `&&`, `||` and `!`. -/
 theorem strict_and_lowers (a b env s : Term)
     (requires : «strict_and_lowers:requires/4» a b env s = .ok Term.true) :

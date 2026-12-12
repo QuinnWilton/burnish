@@ -6,9 +6,10 @@ defmodule Burnish.Lower do
   `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `!`, `&&`, `||`,
   `if`/`else` and `unless`/`else`
   (as `if` over `!`), `and`, `or` and `not` on a boolean (as `&&`, `||`
-  and `!`), a `cond` of one condition, and a `case` on a
-  boolean with a `true` and a `false` clause (as `if`, and printed as
-  the `case` it was). Any other code, a call above all, is lowered as a
+  and `!`), a `cond` of one condition, a `case` on a
+  boolean with a `true` and a `false` clause, and a `case` with a clause
+  for an atom and then a wildcard (as `if`, on `==` with the atom for
+  the second, and printed as the `case` it was). Any other code, a call above all, is lowered as a
   `{:call, code}`: evaluated in place, once, for whatever it returns,
   raises or does. A call that passes a standard function's default
   explicitly is lowered as the call without it (`Burnish.Defaults`),
@@ -182,15 +183,30 @@ defmodule Burnish.Lower do
   # A `case` with a clause for `true` and one for `false`, on a subject
   # whose every value is a boolean, is an `if`: no other value reaches
   # it, so it never raises `CaseClauseError`. On any other subject the
-  # two differ, and any other `case` stays a call.
+  # two differ. A `case` with a clause for an atom and then one for any
+  # value (`_` or `_name`) is an `if` on `==`, which is `===` where one
+  # side is an atom. Any other `case` stays a call: an integer pattern
+  # matches only integers and `==` takes `1.0` for `1`, and a clause
+  # that binds would need its variable substituted.
   def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
     with {:ok, s} <- lower(s),
          {:ok, b1} <- lower(b1),
          {:ok, b2} <- lower(b2) do
       case {key(k), key(p1), key(p2), Core.boolean?(s)} do
-        {:do, true, false, true} -> {:ok, {:if, s, b1, b2}}
-        {:do, false, true, true} -> {:ok, {:if, s, b2, b1}}
-        _ -> opaque(code)
+        {:do, true, false, true} ->
+          {:ok, {:if, s, b1, b2}}
+
+        {:do, false, true, true} ->
+          {:ok, {:if, s, b2, b1}}
+
+        {:do, a, _p2, _bool} when is_atom(a) ->
+          case wildcard?(p2) do
+            true -> {:ok, {:if, {:op, :eq, s, {:lit, a}}, b1, b2}}
+            _false -> opaque(code)
+          end
+
+        _ ->
+          opaque(code)
       end
     end
   end
@@ -233,6 +249,17 @@ defmodule Burnish.Lower do
       _ -> true
     end
   end
+
+  @doc "Whether `pattern` matches any value and binds nothing code may read."
+  @spec wildcard?(Macro.t()) :: boolean()
+  def wildcard?({name, _meta, context}) when is_atom(name) and is_atom(context) do
+    case readable?(name) do
+      true -> false
+      false -> true
+    end
+  end
+
+  def wildcard?(_pattern), do: false
 
   # The formatter wraps keyword keys as literals.
   defp key({:__block__, _meta, [key]}), do: key
@@ -442,18 +469,30 @@ defmodule Burnish.Lower do
   # A `case` on a boolean stays a `case`, written as its author chose,
   # its clauses in their order, each body the branch for its boolean.
   # Were the condition no longer known to be a boolean, the result would
-  # not lower back, and `raise_like/2` would print the `if`.
+  # not lower back, and `raise_like/2` would print the `if`. A `case` on
+  # an atom stays one while the condition still compares the subject
+  # with that atom; once a rewrite changed it, the `if` is printed.
   defp respell(
-         {:if, c, t, e},
-         {:case, meta, [os, [{k, [{:->, m1, [[p1], b1]}, {:->, m2, [[p2], b2]}]}]]}
+         {:if, c, t, e} = expr,
+         {:case, meta, [os, [{k, [{:->, m1, [[p1], b1]}, {:->, m2, [[p2], b2]}]}]]} = original
        ) do
-    clauses =
-      case key(p1) do
-        true -> [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]
-        _false -> [{:->, m1, [[p1], reuse(e, b1)]}, {:->, m2, [[p2], reuse(t, b2)]}]
-      end
+    case {c, key(p1), key(p2)} do
+      {{:op, :eq, s, {:lit, a}}, a1, {_name, _m, _context}} when a === a1 ->
+        clauses = [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]
+        {:case, meta, [reuse(s, os), [{k, clauses}]]}
 
-    {:case, meta, [reuse(c, os), [{k, clauses}]]}
+      {_c, _p1, p} when is_atom(p) ->
+        clauses =
+          case key(p1) do
+            true -> [{:->, m1, [[p1], reuse(t, b1)]}, {:->, m2, [[p2], reuse(e, b2)]}]
+            _false -> [{:->, m1, [[p1], reuse(e, b1)]}, {:->, m2, [[p2], reuse(t, b2)]}]
+          end
+
+        {:case, meta, [reuse(c, os), [{k, clauses}]]}
+
+      _other ->
+        reuse(expr, original)
+    end
   end
 
   defp respell(expr, original), do: reuse(expr, original)

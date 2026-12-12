@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A `case` with a clause for an atom and then a wildcard (`_` or
+  `_name`) lowers to an `if` on `==` with the atom, proved to mean it
+  whatever the subject, and is printed back as the `case` unless a rule
+  simplifies it: `case Version.compare(a, b) do :lt -> true; _ -> false
+  end` becomes `Version.compare(a, b) == :lt`.
 - Saturation stops adding a round's rule instances once the e-graph
   outgrows its budget, rather than at the next round: code with many
   `if`s whose branches are all the same value made millions of

@@ -438,9 +438,23 @@ false -> ... end` throughout, a style its author chose, and a formatter
 that rewrote the form whenever it could would fight that. So a `case` is
 printed as a `case` with its clauses in their order; it becomes an `if`
 only where the rewrite leaves a subject no longer known to be a boolean,
-which `raise_like/2`'s check catches. Other literal patterns (atoms,
-`nil` and a wildcard) would need a core form of their own, with a test
-of equality where `if` tests truthiness.
+which `raise_like/2`'s check catches.
+
+An atom and a wildcard need no core form of their own either: `case c
+do :a -> x; _ -> y end` is `if c == :a, do: x, else: y`, as a pattern
+that is an atom matches that atom alone, which is what `==` with an
+atom decides (Lynx's `compare_eq_atom`), and the wildcard takes every
+other value, so this one holds whatever the subject. Integers stay out:
+`1` as a pattern matches only the integer, where `== 1` takes `1.0`
+too. So does a last clause that binds (`y -> y`), whose variable the
+core would have to substitute. Lowered and printed back as a `case`
+while the condition still compares the subject with the atom, it
+leaves the code as written; what the rules then find is a `case` whose
+bodies are `true` and `false` (`case System.find_executable("git") do
+nil -> false; _path -> true end` is `System.find_executable("git") !=
+nil`), or whose branches simplify. Printing it as the `if`, as a first
+try did, rewrote a third more files of the workspace and simplified
+none of them.
 
 A `cond` of several conditions, ending in `true`, is a chain of `if`s
 as exactly, and lowering it so was tried against the workspace. What

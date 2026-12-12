@@ -108,6 +108,24 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `case c do a -> t; _ -> e end`, for an atom `a`: the clause for `a`
+  # matches only `a` itself, which is what `==` with an atom decides, and
+  # the wildcard takes every other value, so it never raises
+  # `CaseClauseError`, whatever the subject.
+  @doc false
+  def case_atom(c, a, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case x do
+          ^a -> outcome(t, env, s1)
+          _ -> outcome(e, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
   # `a and b`, `a or b` and `not a`. `Lower` lowers them to `&&`, `||`
   # and `!` only on a left operand `Core.boolean?/1` holds of; on any
   # other value they raise `BadBooleanError` or `ArgumentError`.
@@ -216,6 +234,13 @@ defmodule Burnish.MeaningLawsTest do
       requires: boolean_outcome?(c, env, s),
       ensures: case_false_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
       proof: ~LEAN"exact MeaningLaws.case_false_true_lowers _ _ _ _ _ requires"
+
+    law case_atom_lowers(c, a, t, e, env, s),
+      requires: is_atom(a),
+      ensures:
+        case_atom(c, a, t, e, env, s) ===
+          outcome({:if, {:op, :eq, c, {:lit, a}}, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.case_atom_lowers _ _ _ _ _ _ requires"
 
     law strict_and_lowers(a, b, env, s),
       requires: boolean_outcome?(a, env, s),

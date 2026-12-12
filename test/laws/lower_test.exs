@@ -108,6 +108,23 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
+  # A `case` with a clause for an atom and then a wildcard lowers to the
+  # `if` on `==` with that atom, whatever the subject.
+  @doc false
+  # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
+  def case_atom_lowers?(s, t, e, meta, m1, m2, kd, pa, a, w) do
+    case {Lower.lower(s), Lower.lower(t), Lower.lower(e)} do
+      {{:ok, s1}, {:ok, t1}, {:ok, e1}} ->
+        clauses = [{:->, m1, [[pa], t]}, {:->, m2, [[w], e]}]
+
+        Lower.lower({:case, meta, [s, [{kd, clauses}]]}) ===
+          {:ok, {:if, {:op, :eq, s1, {:lit, a}}, t1, e1}}
+
+      _parts ->
+        true
+    end
+  end
+
   # `and`, `or` and `not`, on a left operand that lowers to a boolean,
   # lower to `&&`, `||` and `!`.
   @doc false
@@ -208,6 +225,11 @@ defmodule Burnish.LowerLawsTest do
       requires: key?(kd, :do) and key?(pt, true) and key?(pf, false),
       ensures: case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf),
       proof: ~LEAN"exact LowerLaws.case_shape _ _ _ _ _ _ _ _ _ requires"
+
+    law case_atom_shape(s, t, e, meta, m1, m2, kd, pa, a, w),
+      requires: key?(kd, :do) and is_atom(a) and key?(pa, a) and Lower.wildcard?(w),
+      ensures: case_atom_lowers?(s, t, e, meta, m1, m2, kd, pa, a, w),
+      proof: ~LEAN"exact LowerLaws.case_atom_shape _ _ _ _ _ _ _ _ _ _ requires"
 
     law strict_shape(a, b, meta),
       ensures: strict_lowers?(a, b, meta),

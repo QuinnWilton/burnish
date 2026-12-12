@@ -331,6 +331,26 @@ theorem reuse_returns (e o : Term) :
   case case15 => rw [«reuse/2».eq_17]; reuse_clause
   case case16 => rw [«reuse/2».eq_18]; reuse_clause
 
+/-- What a printable comparison compares is printable. -/
+theorem printable_op_left {op a b : Term}
+    (h : «printable?/1» (.tuple ⟨[.atom "op", op, a, b]⟩) = .ok Term.true) :
+    «printable?/1» a = .ok Term.true := by
+  rw [«printable?/1».eq_def] at h
+  simp only at h
+  first
+    | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp ((Lynx.Except.andAlso_eq_true _ _ _).mp h).2).1
+    | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp ((Lynx.Except.andAlso_eq_true _ _ _).mp h).1).2
+
+/-- A printable `if`'s condition is printable. -/
+theorem printable_if_cond {c t e : Term}
+    (h : «printable?/1» (.tuple ⟨[.atom "if", c, t, e]⟩) = .ok Term.true) :
+    «printable?/1» c = .ok Term.true := by
+  rw [«printable?/1».eq_def] at h
+  simp only at h
+  first
+    | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp h).1
+    | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp ((Lynx.Except.andAlso_eq_true _ _ _).mp h).1).1
+
 /-- `respell/2` prints a `cond` of one condition as an `if`, and a
 `case` on a boolean as a `case`, reusing their parts, and leaves
 everything else to `reuse/2`. -/
@@ -341,10 +361,14 @@ theorem respell_returns (e o : Term) (h : «printable?/1» e = .ok Term.true) :
   case h_3 => exact reuse_returns _ _ h
   all_goals repeat' (first
     | exact returns_ok _
+    | exact reuse_returns _ _ h
+    | (apply ret_bind (reuse_returns _ _ (printable_op_left (by subst_vars; exact printable_if_cond h))))
     | (apply ret_bind (key_returns _))
-    | (apply ret_bind; apply reuse_returns; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
+    | (apply ret_guard (by simp [Erlang.erlang.«=:=/2»]))
+    | (apply ret_bind; apply reuse_returns; subst_vars; simp_all [«printable?/1», Lynx.Except.andAlso_eq_true, Term.true])
     | (apply ret_bind)
     | intro _
+    | dsimp only
     | split)
 
 /-! What each form lowers to. -/
@@ -466,6 +490,61 @@ theorem lower_case_ft {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term}
   rw [«lower/1».eq_def]
   simp only [caseNode, Term.list]
   simp_all [Erlang.erlang.«is_atom/1»]
+
+theorem wildcard_shape {p : Term} (h : «wildcard?/1» p = .ok (.atom "true")) :
+    ∃ n md c, p = .tuple ⟨[.atom n, md, .atom c]⟩ := by
+  unfold «wildcard?/1» at h
+  dsimp only at h
+  split at h
+  · next n md c =>
+    obtain ⟨v, hv⟩ := atoms_returns n c
+    rw [hv, Lynx.Except.guard_ok] at h
+    split at h
+    · obtain ⟨⟨s, rfl⟩, ⟨c', rfl⟩⟩ := atoms_both hv
+      exact ⟨s, md, c', rfl⟩
+    · simp at h
+  · simp at h
+
+/-- A `case` with a clause for an atom and then a wildcard lowers to
+the `if` on `==` with the atom. -/
+theorem lower_case_atom {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term} {n : String}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (h1 : «lower/1» b1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (h2 : «lower/1» b2 = .ok (.tuple ⟨[.atom "ok", l2]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do")) (hp1 : «key/1» p1 = .ok (.atom n))
+    (hw : «wildcard?/1» p2 = .ok (.atom "true")) :
+    «lower/1» (caseNode md s kd m1 p1 b1 m2 p2 b2) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "if",
+        .tuple #[.atom "op", .atom "eq", s1, .tuple #[.atom "lit", .atom n]], l1, l2]]) := by
+  obtain ⟨wn, wm, wc, rfl⟩ := wildcard_shape hw
+  have hk2 : «key/1» (.tuple ⟨[.atom wn, wm, .atom wc]⟩) =
+      .ok (.tuple ⟨[.atom wn, wm, .atom wc]⟩) := by
+    simp [«key/1»]
+  obtain ⟨b, hb⟩ := boolean_returns s1
+  rw [«lower/1».eq_def]
+  simp only [caseNode, Term.list]
+  simp_all [Erlang.erlang.«is_atom/1»]
+
+theorem case_atom_shape (s t e md m1 m2 kd pa a w : Term)
+    (requires : «case_atom_shape:requires/10» s t e md m1 m2 kd pa a w = .ok Term.true) :
+    «case_atom_shape:ensures/10» s t e md m1 m2 kd pa a w = .ok Term.true := by
+  obtain ⟨h123, hw⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
+  obtain ⟨h12, hpa⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h123
+  obtain ⟨hd, ha⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h12
+  obtain ⟨n, rfl⟩ : ∃ n, a = .atom n := by
+    cases a <;> simp [Erlang.erlang.«is_atom/1»] at ha ⊢
+  have hkd := key_of hd
+  have hkp := key_of hpa
+  obtain ⟨ls, hs⟩ := lower_returns s
+  obtain ⟨lt, hlt⟩ := lower_returns t
+  obtain ⟨le, hle⟩ := lower_returns e
+  simp only [«case_atom_shape:ensures/10», «case_atom_lowers?/10», hs, hlt, hle, bind, Except.bind,
+    pure, Except.pure]
+  split
+  · have h := lower_case_atom (md := md) (m1 := m1) (m2 := m2) hs hlt hle hkd hkp hw
+    simp only [caseNode] at h
+    simp_all [Erlang.erlang.«=:=/2», Term.true]
+  · rfl
 
 theorem case_shape (s t e md m1 m2 kd pt pf : Term)
     (requires : «case_shape:requires/9» s t e md m1 m2 kd pt pf = .ok Term.true) :
@@ -671,6 +750,21 @@ theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
     subst h
     exact matches_atom _
 
+/-- A pattern `wildcard?/1` takes is a variable, which holds no match. -/
+theorem wildcard_matches {p : Term} (h : «wildcard?/1» p = .ok (.atom "true")) :
+    «matches?/1» p = .ok Term.false := by
+  unfold «wildcard?/1» at h
+  dsimp only at h
+  split at h
+  · next n md c =>
+    obtain ⟨v, hv⟩ := atoms_returns n c
+    rw [hv, Lynx.Except.guard_ok] at h
+    split at h
+    · obtain ⟨⟨s, rfl⟩, ⟨c', rfl⟩⟩ := atoms_both hv
+      exact matches_variable s c' md
+    · simp at h
+  · simp at h
+
 theorem key_do {k : Term} (h : «key/1» k = .ok (.atom "do")) : «matches?/1» k = .ok Term.false :=
   key_ok h
 
@@ -696,7 +790,7 @@ macro "no_match_clause" h:ident : tactic => `(tactic| (
     | exact literal_ok $h
     | (simp at $h:ident; done)
     | (simp_all [matches_node, matches_cons, matches_pair, matches_nil, matches_atom, key_do, key_else,
-        key_true, key_false, Term.false])))
+        key_true, key_false, key_ok, wildcard_matches, Term.false])))
 
 theorem lower_block' (md v : Term) :
     «lower/1» (.tuple ⟨[.atom "__block__", md, .cons v .nil]⟩) = «lower/1» v := by
