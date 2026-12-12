@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `[]` is a literal of the core, and a `case` with a `[]` clause and
+  then a wildcard lowers to an `if` on `== []`, as one on an atom or a
+  string does: `case xs do [] -> nil; _ -> f(xs) end` becomes `if xs !=
+  [] do f(xs) end`, and `case xs do [] -> true; _ -> false end`
+  becomes `xs == []`.
 - A `[]` a rewrite builds weighs as the `[]` it replaces, so turning
   `x == [] -> nil; true -> g(x)` around is no longer taken for a
   simplification.

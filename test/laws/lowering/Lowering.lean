@@ -275,7 +275,8 @@ theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
 
 theorem literal_returns (v : Term) : Returns («literal/1» v) := by
   unfold «literal/1»
-  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»]
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»,
+    Erlang.erlang.«=:=/2»]
   all_goals first
     | exact opaque_returns _
     | (split <;> simp <;> first | exact returns_ok _ | exact opaque_returns _)
@@ -324,19 +325,25 @@ theorem atoms_returns (x y : Term) :
     Returns (Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y)) := by
   cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»]
 
-/-- What a `case` clause's guard, that its pattern is an atom or a
-binary, decides. -/
+/-- The guard of a `case` clause, that its pattern is an atom, a binary
+or `[]`. -/
+abbrev exactGuard (v : Term) : Except Exception Term :=
+  Lynx.Except.orElse (Erlang.erlang.«is_atom/1» v)
+    (Lynx.Except.orElse (Erlang.erlang.«is_binary/1» v) (Erlang.erlang.«=:=/2» v .nil))
+
+/-- What a `case` clause's guard, that its pattern is an atom, a binary
+or `[]`, decides. -/
 def atomOrBinary : Term → Term
   | .atom _ => .atom "true"
   | .bitstring _ 0 _ => .atom "true"
+  | .nil => .atom "true"
   | _ => .atom "false"
 
-theorem atom_or_binary_eq (v : Term) :
-    Lynx.Except.orElse (Erlang.erlang.«is_atom/1» v) (Erlang.erlang.«is_binary/1» v) =
-      .ok (atomOrBinary v) := by
+theorem atom_or_binary_eq (v : Term) : exactGuard v = .ok (atomOrBinary v) := by
   unfold atomOrBinary
-  cases v <;> simp [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»]
-  all_goals split <;> simp_all
+  cases v <;> simp [exactGuard, Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»,
+    Erlang.erlang.«=:=/2»]
+  all_goals (split <;> simp_all)
 
 /-- An atom or a bitstring is canonical. -/
 theorem canonical_of_atomOrBinary {v : Term} (h : atomOrBinary v = .atom "true") :
@@ -344,8 +351,7 @@ theorem canonical_of_atomOrBinary {v : Term} (h : atomOrBinary v = .atom "true")
   unfold atomOrBinary at h
   split at h <;> first | constructor | simp at h
 
-theorem atom_or_binary_returns (v : Term) :
-    Returns (Lynx.Except.orElse (Erlang.erlang.«is_atom/1» v) (Erlang.erlang.«is_binary/1» v)) :=
+theorem atom_or_binary_returns (v : Term) : Returns (exactGuard v) :=
   ⟨_, atom_or_binary_eq v⟩
 
 theorem atoms_true {x y : Term}

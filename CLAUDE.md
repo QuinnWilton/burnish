@@ -38,8 +38,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   without it (`Burnish.Defaults`), printed so wherever it is reused; a
   `case` with a `true` and a `false` clause, or with one of them and
   then a wildcard (`wildcard?/1`), lowers to an `if`, one with any
-  other atom's or a string's clause and then a wildcard to an `if` on
-  `==`, whatever its subject, and
+  other atom's, a string's or `[]`'s clause and then a wildcard to an
+  `if` on `==`, whatever its subject, and
   `and`, `or` and `not` to `&&`, `||` and `!`, when `Core.boolean?/1`
   holds of the subject or left operand. `raise_like/2` reuses the
   original AST wherever the rewrite left it alone, prints a `cond` of
@@ -133,7 +133,7 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/meaning_test.exs` proves that each Elixir form `Lower`
   gives a core term other than itself (`unless`, an `if` or `unless`
   without `else`, a `cond` of one condition or (three clauses) more, `&&`, `||`, a `case` on
-  an atom or a string and a wildcard, and a `case` on a boolean (`true` and `false`,
+  an atom, a string or `[]` and a wildcard, and a `case` on a boolean (`true` and `false`,
   or one and a wildcard) and `and`, `or` and `not`, for a subject whose
   values are booleans) means that term: Elixir's own form, run over its operands' outcomes in Elixir's
   order, gives the term's outcome, for any operands at all. Forms whose

@@ -650,6 +650,48 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "simplifies a case on [] with a wildcard clause" do
+    assert format("""
+           def f(xs) do
+             case xs do
+               [] -> true
+               _ -> false
+             end
+           end
+
+           def g(rows) do
+             case rows do
+               [] -> nil
+               _ -> Enum.max(rows)
+             end
+           end
+
+           def h(xs) do
+             case xs do
+               [] -> 0
+               _ -> 1
+             end
+           end
+           """) == """
+           def f(xs) do
+             xs == []
+           end
+
+           def g(rows) do
+             if rows != [] do
+               Enum.max(rows)
+             end
+           end
+
+           def h(xs) do
+             case xs do
+               [] -> 0
+               _ -> 1
+             end
+           end
+           """
+  end
+
   test "keeps a case on a string a case where its branches do not simplify" do
     source = """
     def f(s) do

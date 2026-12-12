@@ -578,9 +578,14 @@ after, read: the core has no binder for it. And `case`: some nine
 hundred lower, three thousand bind in a pattern or the subject, and
 nearly thirty thousand match a structure (`{:ok, v}`, `%{}`), which a
 core of values and comparisons cannot state. The one literal pattern
-left is `[]` (`case xs do [] -> a; _ -> b end`, which is `xs == []`
-exactly): some two hundred and fifty with a wildcard, five of them with
-boolean bodies a rule would fold.
+left was `[]` (`case xs do [] -> a; _ -> b end`, which is `xs == []`
+exactly, as `==` with `[]` is `===`): some two hundred and fifty with a
+wildcard. With `[]` a core literal and that `case` lowered as one on an
+atom is, burnish rewrites seventeen more files (fourteen in the
+workspace, three in the corpus, 2026-12-12), each a `case` printed as
+`if xs != [] do ... end` (the empty branch `nil`) or as `xs == []`
+(boolean branches); the laws needed only `[]` added to the guards they
+already decide.
 
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,

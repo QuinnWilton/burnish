@@ -305,16 +305,17 @@ theorem eval_eq_lit (c env s v : Term) :
 /-- An atom or a bitstring is equal, and exactly equal, only to itself:
 the values a `case` clause for it matches are the ones `==` accepts. -/
 theorem single_of_requires {a : Term}
-    (h : Lynx.Except.orElse (Erlang.erlang.«is_atom/1» a) (Erlang.erlang.«is_binary/1» a) =
-      .ok Term.true) (x : Term) :
+    (h : Lynx.Except.orElse
+      (Lynx.Except.orElse (Erlang.erlang.«is_atom/1» a) (Erlang.erlang.«is_binary/1» a))
+      (Erlang.erlang.«=:=/2» a .nil) = .ok Term.true) (x : Term) :
     (Term.compare (Term.fuel x a) x a = .eq ↔ x = a) ∧
       (Term.compareExact (Term.fuel x a) x a = .eq ↔ x = a) := by
   cases a <;> simp_all [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1», Term.true,
-    Term.false] <;>
+    Term.false, Erlang.erlang.«=:=/2»] <;>
     exact ⟨Terms.compare_eq_bitstring _ _ _ _, Terms.compareExact_eq_bitstring _ _ _ _⟩
 
-/-- A `case` on an atom or a string and a wildcard picks the branch the
-`if` on `==` does. -/
+/-- A `case` on an atom, a string or `[]` and a wildcard picks the
+branch the `if` on `==` does. -/
 theorem case_atom_lowers (c a t e env s : Term)
     (requires : «case_atom_lowers:requires/6» c a t e env s = .ok Term.true) :
     «case_atom_lowers:ensures/6» c a t e env s = .ok Term.true := by
