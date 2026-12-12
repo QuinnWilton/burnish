@@ -593,7 +593,11 @@ fused pass, after calls the second body made. What it costs is the
 engine's: binders are what the e-graph was built to leave out (a rule
 under a binder must respect what the binder captures, and two members
 of a class may differ in their free variables), so each would need its
-own congruence and its own side condition on capture.
+own congruence and its own side condition on capture. Nor would the
+engine find much to fuse: of the chains of two `Enum.map/2` calls over
+the workspace and the corpus, some two hundred, not one has a body
+`total?/1` holds of, as nearly every body calls a function or does
+arithmetic, which raises on a value that is not a number.
 
 A rule that only changes how a closure is written fares no better.
 `fn x -> f(x) end` and `&f/1` behave alike when called, but they are
