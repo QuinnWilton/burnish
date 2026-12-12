@@ -350,6 +350,24 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "knows the standard predicates that return a boolean" do
+    assert format("""
+           def f(n, l, a, b) do
+             x = Integer.is_even(n) == true
+             y = !!List.keymember?(l, :k, 0)
+             z = if Map.equal?(a, b), do: true, else: Integer.is_odd(n)
+             {x, y, z}
+           end
+           """) == """
+           def f(n, l, a, b) do
+             x = Integer.is_even(n)
+             y = List.keymember?(l, :k, 0)
+             z = Map.equal?(a, b) || Integer.is_odd(n)
+             {x, y, z}
+           end
+           """
+  end
+
   test "leaves alone a call that may not return a boolean" do
     source = """
     defmodule M do

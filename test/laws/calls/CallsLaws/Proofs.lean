@@ -305,4 +305,58 @@ theorem is_exception_boolean (x : Term) : «is_exception_boolean:ensures/1» x =
   all_goals simp [Lynx.Except.guard, Erlang.erlang.«is_atom/1», BoolOrRaises, pure, Except.pure]
   all_goals (try split) <;> simp [BoolOrRaises, Term.true, Term.false]
 
+/-- `keyfind/3` at any position finds `false`, a tuple, or raises. -/
+theorem keyfind_any (k p : Term) : (l : Term) →
+    Erlang.lists.«keyfind/3» k p l = .ok Term.false ∨
+      (∃ t, Erlang.lists.«keyfind/3» k p l = .ok (.tuple t)) ∨
+      ∃ e, Erlang.lists.«keyfind/3» k p l = .error e ∧ e ≠ .exhausted
+  | .cons h t => by
+    have ih := keyfind_any k p t
+    rw [Erlang.lists.«keyfind/3».eq_def]
+    repeat' split
+    all_goals first | exact ih | exact .inr (.inl ⟨_, rfl⟩) | (simp_all; done)
+  | .nil => by
+    rw [Erlang.lists.«keyfind/3».eq_def]
+    repeat' split
+    all_goals simp_all
+  | .integer _ | .float _ | .atom _ | .reference _ | .function .. | .pid _ | .tuple _ | .map _
+  | .bitstring .. => by simp [Erlang.lists.«keyfind/3»]
+
+theorem keymember_any (k p l : Term) : BoolOrRaises (Erlang.lists.«keymember/3» k p l) := by
+  unfold Erlang.lists.«keymember/3»
+  rcases keyfind_any k p l with h | ⟨t, h⟩ | ⟨e, h, ne⟩ <;> rw [h] <;> simp_all [BoolOrRaises]
+
+theorem keymember_boolean (l k p : Term) : «keymember_boolean:ensures/3» l k p = .ok Term.true := by
+  simp only [«keymember_boolean:ensures/3», «keymember_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Elixir.List.«keymember?/3»
+  split
+  · rename_i n
+    simp only [Erlang.erlang.«+/2_integers», bind, Except.bind]
+    exact keymember_any _ _ _
+  · simp [BoolOrRaises]
+
+theorem map_equal_boolean (a b : Term) : «map_equal_boolean:ensures/2» a b = .ok Term.true := by
+  simp only [«map_equal_boolean:ensures/2», «map_equal_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  unfold Elixir.Map.«equal?/2»
+  split
+  · simp only [Erlang.erlang.«=:=/2»]
+    split <;> simp [BoolOrRaises]
+  · simp [BoolOrRaises]
+
+theorem is_even_boolean (x : Term) : «is_even_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_even_boolean:ensures/1», «is_even_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  cases x <;> simp [Erlang.erlang.«is_integer/1», Lynx.Except.andAlso, BoolOrRaises,
+    Erlang.erlang.«band/2», Erlang.erlang.«==/2»]
+  all_goals (rename_i n; cases n <;> simp only [bind, Except.bind] <;> split <;> simp)
+
+theorem is_odd_boolean (x : Term) : «is_odd_boolean:ensures/1» x = .ok Term.true := by
+  simp only [«is_odd_boolean:ensures/1», «is_odd_boolean?/1»]
+  refine typed_of ?_ fun _ => rfl
+  cases x <;> simp [Erlang.erlang.«is_integer/1», Lynx.Except.andAlso, BoolOrRaises,
+    Erlang.erlang.«band/2», Erlang.erlang.«==/2»]
+  all_goals (rename_i n; cases n <;> simp only [bind, Except.bind] <;> split <;> simp)
+
 end CallsLaws

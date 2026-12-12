@@ -178,8 +178,12 @@ defmodule Burnish.Core do
   # their arguments, by module, name and arity.
   @boolean_remotes [
     {:Map, :has_key?, 2},
+    {:Map, :equal?, 2},
     {:Keyword, :has_key?, 2},
-    {:Keyword, :keyword?, 1}
+    {:Keyword, :keyword?, 1},
+    {:List, :keymember?, 3},
+    {:Integer, :is_even, 1},
+    {:Integer, :is_odd, 1}
   ]
 
   @doc """

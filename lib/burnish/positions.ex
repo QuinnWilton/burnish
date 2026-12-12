@@ -53,6 +53,13 @@ defmodule Burnish.Positions do
                     name
                   end)
 
+  # The standard modules some of whose calls `Burnish.Core` knows to
+  # return a boolean, `Integer` among them though it has macros: a file
+  # that aliases one of their names means another module by it.
+  @boolean_modules for {module, _name, _arity} <- elem(Burnish.Core.boolean_calls(), 1),
+                       uniq: true,
+                       do: module
+
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
   @type position() :: [non_neg_integer()]
 
@@ -152,8 +159,8 @@ defmodule Burnish.Positions do
   defp aliased?(_module, _names), do: false
 
   @doc """
-  The standard modules' names (`Enum`, `Map`, ...) that `ast` makes local
-  aliases for, which then name other modules: by `alias`, `alias ..., as:`,
+  The standard modules' names (`Enum`, `Map`, `Integer`, ...) that `ast`
+  makes local aliases for, which then name other modules: by `alias`, `alias ..., as:`,
   `require ..., as:`, or a `defmodule` nested in another, which aliases its
   first segment. Aliases a macro brings in, as `use` may, are not seen.
   Outside the laws: it decides only which names `positions/2` distrusts.
@@ -161,7 +168,7 @@ defmodule Burnish.Positions do
   @spec aliased(Macro.t()) :: [atom()]
   def aliased(ast) do
     {_ast, names} = Macro.prewalk(ast, [], &alias_names/2)
-    names |> Enum.filter(&(&1 in @plain_modules)) |> Enum.uniq()
+    names |> Enum.filter(&(&1 in @plain_modules or &1 in @boolean_modules)) |> Enum.uniq()
   end
 
   defp alias_names({:defmodule, _meta, [_name, body]} = ast, names) do

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `Integer.is_even/1`, `Integer.is_odd/1`, `Map.equal?/2` and
+  `List.keymember?/3` are known to return a boolean or raise, each
+  proved from its own code, so the rules about booleans apply to them:
+  `Integer.is_even(n) == true` → `Integer.is_even(n)`, and a `case` on
+  one is simplified as an `if`.
 - A `case` with a `true` and a `false` clause, on a subject known to be
   a boolean (a comparison, `!`, or a call such as `is_atom/1` or
   `Map.has_key?/2`), is simplified as the `if` it is, and printed as a

@@ -6,6 +6,8 @@ defmodule Burnish.CallsLawsTest do
 
   import Burnish.Test.Rule
 
+  require Integer
+
   # The patterns the corpus holds, over the calls that produce them: a
   # rule about a call is sound when the call's result has the type the
   # rule needs, whatever its arguments.
@@ -52,6 +54,10 @@ defmodule Burnish.CallsLawsTest do
   returns_boolean map_has_key_boolean({m, k}), Map.has_key?(m, k)
   returns_boolean keyword_has_key_boolean({kw, k}), Keyword.has_key?(kw, k)
   returns_boolean keyword_boolean(kw), Keyword.keyword?(kw)
+  returns_boolean map_equal_boolean({a, b}), Map.equal?(a, b)
+  returns_boolean keymember_boolean({l, k, p}), List.keymember?(l, k, p)
+  returns_boolean is_even_boolean(x), Integer.is_even(x)
+  returns_boolean is_odd_boolean(x), Integer.is_odd(x)
 
   {functions, remotes} = Burnish.Core.boolean_calls()
 
@@ -179,6 +185,22 @@ defmodule Burnish.CallsLawsTest do
     law keyword_boolean(kw),
       ensures: keyword_boolean?(kw),
       proof: ~LEAN"exact CallsLaws.keyword_boolean _"
+
+    law map_equal_boolean(a, b),
+      ensures: map_equal_boolean?({a, b}),
+      proof: ~LEAN"exact CallsLaws.map_equal_boolean _ _"
+
+    law keymember_boolean(l, k, p),
+      ensures: keymember_boolean?({l, k, p}),
+      proof: ~LEAN"exact CallsLaws.keymember_boolean _ _ _"
+
+    law is_even_boolean(x),
+      ensures: is_even_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_even_boolean _"
+
+    law is_odd_boolean(x),
+      ensures: is_odd_boolean?(x),
+      proof: ~LEAN"exact CallsLaws.is_odd_boolean _"
 
     # Sound only for proper lists: on `[1 | 2]`, `length/1` raises and
     # `xs == []` is false (`CallsLaws.length_zero_wrong`). `is_list/1`
