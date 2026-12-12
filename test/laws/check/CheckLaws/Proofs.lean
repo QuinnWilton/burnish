@@ -24,6 +24,9 @@ expression the checker builds is shown canonical too.
 
 namespace CheckLaws
 
+-- Simp lists name what some cases of a split need and others do not.
+set_option linter.unusedSimpArgs false
+
 open Lynx
 open Elixir.Burnish.Core
 open Elixir.Burnish.Check
@@ -152,6 +155,14 @@ theorem at_spec (t p : Term) : Term.Canonical t →
 
 /-! Each rule keeps evaluation where its side condition holds. -/
 
+/-- A rule that picks by a literal's truthiness returns the pick. -/
+local macro "pick_truthy" : tactic => `(tactic| (
+  dsimp only
+  simp only [Lynx.Except.guard_eq, Lynx.Except.tryWith_ok]
+  split
+  · next h => simp [falsy_of_member h, bind, Except.bind, pure, Except.pure]
+  · next h => simp [truthy_of_not_member h, bind, Except.bind, pure, Except.pure]))
+
 /-- Evaluation in an environment that is a map: the only kind the laws
 consider, as a variable's value is read from a map. -/
 abbrev MapEnv (env : Term) : Prop := Erlang.erlang.«is_map/1» env = .ok Term.true
@@ -225,6 +236,132 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) :
       refine ⟨.tuple #[.atom "lit", .integer (i + j)],
         by simp [pure, Except.pure, Term.true], by simp, fun env _ => ?_⟩
       simp [«eval/2», «apply_op/3», pure, Except.pure]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · -- x * 1 → x
+    rename_i x
+    rcases integer_bool x with hi | hi
+    · right
+      refine ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      cases he : «eval/2» x env with
+      | ok v =>
+        obtain ⟨n, rfl⟩ := integer_spec x hi env _ he
+        simp [«eval/2», he, «apply_op/3»]
+      | error ex => simp [«eval/2», he, bind, Except.bind]
+    · left; simp [hi, pure, Except.pure, Term.false]
+  · -- x - 0 → x
+    rename_i x
+    rcases integer_bool x with hi | hi
+    · right
+      refine ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      cases he : «eval/2» x env with
+      | ok v =>
+        obtain ⟨n, rfl⟩ := integer_spec x hi env _ he
+        simp [«eval/2», he, «apply_op/3»]
+      | error ex => simp [«eval/2», he, bind, Except.bind]
+    · left; simp [hi, pure, Except.pure, Term.false]
+  · -- x - x → 0
+    rename_i x y
+    rcases andAlso_bool (bb := true) (andAlso_bool (bb := false) (exact_bool x y) (integer_bool x))
+        (total_bool x) with h | h
+    · right
+      obtain ⟨⟨hx, hi⟩, ht⟩ := by simpa using h
+      have same : x = y := by
+        simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide] at hx
+        split at hx
+        · next hy => exact Term.eq_of_canonical (by simp_all) (by simp_all) (of_decide_eq_true hy)
+        · simp [Term.false] at hx
+      subst same
+      refine ⟨.tuple #[.atom "lit", .integer 0],
+        by simp [hi, ht, Lynx.Except.andAlso_eq, bind, Except.bind, pure, Except.pure, Term.true],
+        by simp, fun env hm => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec x ht env hm
+      obtain ⟨n, rfl⟩ := integer_spec x hi env _ hv
+      simp [«eval/2», hv, «apply_op/3»]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · -- x == x → true
+    rename_i x y
+    rcases andAlso_bool (bb := false) (exact_bool x y) (total_bool x) with h | h
+    · right
+      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
+      have same : x = y := by
+        simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide] at hx
+        split at hx
+        · next hy => exact Term.eq_of_canonical (by simp_all) (by simp_all) (of_decide_eq_true hy)
+        · simp [Term.false] at hx
+      subst same
+      refine ⟨.tuple #[.atom "lit", .atom "true"],
+        by simp [ht, bind, Except.bind, pure, Except.pure, Term.true], by simp, fun env hm => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec x ht env hm
+      simp [«eval/2», hv, «apply_op/3», Erlang.erlang.«==/2»]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · -- if !c, do: t, else: e → if c, do: e, else: t
+    rename_i c t e
+    refine .inr ⟨_, rfl, by simp_all, fun env _ => ?_⟩
+    rw [eval_if, eval_if, eval_not]
+    cases «eval/2» c env with
+    | error _ => rfl
+    | ok v => cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
+  · -- if with a literal condition
+    rename_i v t e
+    right
+    refine ⟨if truthy v then t else e, ?_, by split <;> simp_all, fun env _ => ?_⟩
+    · pick_truthy
+    · rw [eval_if]
+      cases hv : truthy v <;> simp [bind, Except.bind, hv]
+  · -- if c, do: false, else: true → !c
+    rename_i c
+    refine .inr ⟨_, rfl, by simp_all, fun env _ => ?_⟩
+    rw [eval_if, eval_not]
+    cases «eval/2» c env with
+    | error _ => rfl
+    | ok v => cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
+  · -- && with a literal first operand
+    rename_i v b
+    right
+    refine ⟨if truthy v then b else .tuple ⟨[.atom "lit", v]⟩, ?_, by split <;> simp_all,
+      fun env _ => ?_⟩
+    · pick_truthy
+    · rw [eval_and]
+      cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
+  · -- || with a literal first operand
+    rename_i v b
+    right
+    refine ⟨if truthy v then .tuple ⟨[.atom "lit", v]⟩ else b, ?_, by split <;> simp_all,
+      fun env _ => ?_⟩
+    · pick_truthy
+    · rw [eval_or]
+      cases hv : truthy v <;> simp [bind, Except.bind, pure, Except.pure, hv]
+  · -- a && a → a
+    rename_i a b
+    rcases exact_bool a b with h | h
+    · right
+      have same : a = b := by
+        simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide] at h
+        split at h
+        · next hy => exact Term.eq_of_canonical (by simp_all) (by simp_all) (of_decide_eq_true hy)
+        · simp [Term.false] at h
+      subst same
+      refine ⟨a, by simp [h, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_and]
+      cases ha : «eval/2» a env with
+      | error _ => rfl
+      | ok v => cases truthy v <;> simp [bind, Except.bind, pure, Except.pure, ha]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · -- a || a → a
+    rename_i a b
+    rcases exact_bool a b with h | h
+    · right
+      have same : a = b := by
+        simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide] at h
+        split at h
+        · next hy => exact Term.eq_of_canonical (by simp_all) (by simp_all) (of_decide_eq_true hy)
+        · simp [Term.false] at h
+      subst same
+      refine ⟨a, by simp [h, pure, Except.pure, Term.true], by simp_all, fun env _ => ?_⟩
+      rw [eval_or]
+      cases ha : «eval/2» a env with
+      | error _ => rfl
+      | ok v => cases truthy v <;> simp [bind, Except.bind, pure, Except.pure, ha]
     · left; simp [h, pure, Except.pure, Term.false]
   · left; rfl
 

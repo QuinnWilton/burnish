@@ -14,6 +14,9 @@ every group that reasons about `Burnish.Core` build on these.
 
 namespace Semantics
 
+-- Simp lists name what some cases of a split need and others do not.
+set_option linter.unusedSimpArgs false
+
 open Lynx
 open Elixir.Burnish.Core
 
@@ -60,6 +63,74 @@ theorem eval_if (c t e env : Term) :
         · next h' => exact absurd h' h
         · rfl
       simp only [↓reduceIte]
+
+theorem truthy_of_not_member {v : Term}
+    (h : v.isMember [Term.atom "false", Term.atom "nil"] = Term.atom "true" → False) :
+    truthy v = true := by
+  unfold truthy
+  split
+  · next h' => exact absurd h' h
+  · rfl
+
+theorem falsy_of_member {v : Term}
+    (h : v.isMember [Term.atom "false", Term.atom "nil"] = Term.atom "true") :
+    truthy v = false := by
+  simp [truthy, h]
+
+@[simp] theorem truthy_true : truthy (.atom "true") = true := by
+  simp [truthy, Term.isMember]
+
+@[simp] theorem truthy_false : truthy (.atom "false") = false := by
+  simp [truthy, Term.isMember]
+
+@[simp] theorem eval_lit (v env : Term) :
+    «eval/2» (.tuple ⟨[.atom "lit", v]⟩) env = .ok v := by
+  simp [«eval/2», pure, Except.pure]
+
+/-- `!` evaluates its operand and negates its truthiness; it never raises. -/
+theorem eval_not (a env : Term) :
+    «eval/2» (.tuple ⟨[.atom "not", a]⟩) env =
+      (do
+        let v ← «eval/2» a env
+        pure (if truthy v then Term.atom "false" else Term.atom "true")) := by
+  simp only [«eval/2»]
+  cases «eval/2» a env with
+  | error ex => rfl
+  | ok v =>
+    simp only [bind, Except.bind, Lynx.Except.guard_eq, Lynx.Except.tryWith_ok]
+    split
+    · next h => simp [falsy_of_member h]
+    · next h => simp [truthy_of_not_member h]
+
+/-- `&&` evaluates its second operand only when the first is truthy. -/
+theorem eval_and (a b env : Term) :
+    «eval/2» (.tuple ⟨[.atom "and", a, b]⟩) env =
+      (do
+        let v ← «eval/2» a env
+        if truthy v then «eval/2» b env else pure v) := by
+  simp only [«eval/2»]
+  cases «eval/2» a env with
+  | error ex => rfl
+  | ok v =>
+    simp only [bind, Except.bind, Lynx.Except.guard_eq, Lynx.Except.tryWith_ok]
+    split
+    · next h => simp [falsy_of_member h]
+    · next h => simp [truthy_of_not_member h]
+
+/-- `||` evaluates its second operand only when the first is falsy. -/
+theorem eval_or (a b env : Term) :
+    «eval/2» (.tuple ⟨[.atom "or", a, b]⟩) env =
+      (do
+        let v ← «eval/2» a env
+        if truthy v then pure v else «eval/2» b env) := by
+  simp only [«eval/2»]
+  cases «eval/2» a env with
+  | error ex => rfl
+  | ok v =>
+    simp only [bind, Except.bind, Lynx.Except.guard_eq, Lynx.Except.tryWith_ok]
+    split
+    · next h => simp [falsy_of_member h]
+    · next h => simp [truthy_of_not_member h]
 
 /-! Evaluation never exhausts: it is structurally recursive, and every
 operator and library call it makes returns or raises an exception. The

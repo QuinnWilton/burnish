@@ -15,7 +15,23 @@ defmodule Burnish.Check do
   alias Burnish.Core
 
   @typedoc "A rewrite rule."
-  @type rule() :: :add_zero | :mul_zero | :add_comm | :if_same | :fold_add
+  @type rule() ::
+          :add_zero
+          | :mul_zero
+          | :add_comm
+          | :if_same
+          | :fold_add
+          | :mul_one
+          | :sub_zero
+          | :sub_same
+          | :eq_same
+          | :if_not
+          | :if_lit
+          | :if_negate
+          | :and_lit
+          | :or_lit
+          | :and_same
+          | :or_same
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -101,6 +117,18 @@ defmodule Burnish.Check do
   #   * `a + b → b + a` needs both total: of two raising operands, the
   #     first evaluated is the one whose exception escapes.
   #   * `if c, do: t, else: t → t` needs `c` total, or it drops `c`'s raise.
+  #   * `x * 1 → x` and `x - 0 → x` hold only for integers, as `x + 0`.
+  #   * `x - x → 0` needs `x` total: evaluation has no effects, so both
+  #     sides of `x - x` have one value, but a raise is dropped.
+  #   * `x == x → true` likewise needs `x` total, and nothing else: every
+  #     term equals itself.
+  #   * `if !c, do: t, else: e → if c, do: e, else: t` always holds: `!`
+  #     never raises, and negates truthiness.
+  #   * An `if`, `&&` or `||` whose first operand is a literal is decided
+  #     by its truthiness, as Elixir decides it.
+  #   * `a && a → a` and `a || a → a` always hold: the second `a` is
+  #     evaluated only when the first returned, and returns the same.
+  #   * `if c, do: false, else: true → !c` always holds.
   @doc "What `rule` rewrites `expr` to, or `:error` if it does not apply."
   @spec rewrite(rule(), Core.t()) :: {:ok, Core.t()} | :error
   def rewrite(:add_zero, {:op, :add, x, {:lit, 0}}) do
@@ -134,6 +162,54 @@ defmodule Burnish.Check do
   def rewrite(:fold_add, {:op, :add, {:lit, m}, {:lit, n}}) do
     case is_integer(m) and is_integer(n) do
       true -> {:ok, {:lit, m + n}}
+      false -> :error
+    end
+  end
+
+  def rewrite(:mul_one, {:op, :mul, x, {:lit, 1}}) do
+    case Core.integer?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  def rewrite(:sub_zero, {:op, :sub, x, {:lit, 0}}) do
+    case Core.integer?(x) do
+      true -> {:ok, x}
+      false -> :error
+    end
+  end
+
+  def rewrite(:sub_same, {:op, :sub, x, y}) do
+    case x === y and Core.integer?(x) and Core.total?(x) do
+      true -> {:ok, {:lit, 0}}
+      false -> :error
+    end
+  end
+
+  def rewrite(:eq_same, {:op, :eq, x, y}) do
+    case x === y and Core.total?(x) do
+      true -> {:ok, {:lit, true}}
+      false -> :error
+    end
+  end
+
+  def rewrite(:if_not, {:if, {:not, c}, t, e}), do: {:ok, {:if, c, e, t}}
+  def rewrite(:if_lit, {:if, {:lit, v}, t, e}), do: {:ok, if(v, do: t, else: e)}
+  def rewrite(:if_negate, {:if, c, {:lit, false}, {:lit, true}}), do: {:ok, {:not, c}}
+  def rewrite(:and_lit, {:and, {:lit, v}, b}), do: {:ok, if(v, do: b, else: {:lit, v})}
+  def rewrite(:or_lit, {:or, {:lit, v}, b}), do: {:ok, if(v, do: {:lit, v}, else: b)}
+
+  def rewrite(:and_same, {:and, a, b}) do
+    case a === b do
+      true -> {:ok, a}
+      false -> :error
+    end
+  end
+
+  def rewrite(:or_same, {:or, a, b}) do
+    case a === b do
+      true -> {:ok, a}
       false -> :error
     end
   end
