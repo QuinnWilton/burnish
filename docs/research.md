@@ -731,6 +731,13 @@ the predicates the upper bound found return their boolean through
 `Enum.any?/2`, `MapSet.member?/2` or a guarded `case`, none of which the
 core types, or sit in a file of several modules, where `locals/1`
 trusts nothing. The inference stays out until the core types more.
+Of those, a guarded `case` can be typed from its syntax alone: one
+whose every clause returns a literal boolean returns a boolean or
+raises, whatever its patterns, and so does `match?/2`, which expands to
+one. Prototyped as calls `returns_boolean?/1` names, they reach one file
+of the workspace (in two copies), `if match?(%_{}, a) or match?(%_{},
+b) do true else ... end`, which reads no better as an `||`; so they
+stay out too.
 
 The ordering comparisons began in that table and moved into the core,
 as `{:op, :lt | :gt | :le | :ge, a, b}`: Erlang's term order is total,
