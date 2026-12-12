@@ -203,7 +203,14 @@ that define no macros in the Elixir compiling burnish, and a name the
 file aliases elsewhere is distrusted. A file that calls an Elixir
 module written as an atom (`:"Elixir.Foo".bar(...)`) is left alone,
 as is `Kernel` written so, which interpolation uses for the macro
-`to_string/1`.
+`to_string/1`. A file that overrides Kernel's imports
+(`import Kernel, except: [max: 2, min: 2]`) is left alone too, as a
+name it takes out may come back as another module's macro. Taking
+such files, and the few that write an interpolated charlist as a call
+to `List`, as any other would reach twelve more files at most, most of
+them copies of Elixir's own `Enum`, `String` and `Macro`; doing it
+soundly would mean distrusting each name taken out, over the table, so
+they stay alone.
 
 A local call is the commonest call the table distrusts, though it is
 no macro where the file's module defines a function of that name and
