@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A law shows why rewrites keep the exception an expression raises, not
+  only whether it raises: two expressions that both raise differ under
+  a `catch` of one of their exceptions.
 - A string literal is a value in the core, no longer an opaque call, and
   a `case` with a string's clause and then a wildcard lowers to an `if`
   on `==`, as one on an atom does: `case s do "a" -> true; _ -> false

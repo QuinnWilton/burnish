@@ -586,7 +586,12 @@ evidence so far. "Raises iff the original raises" would admit
 differ only in which exception a two-argument `f` raises, but a
 `rescue` clause, a supervisor's restart log and a test's
 `assert_raise` all tell exceptions apart, and a formatter that changed
-one would change what the program does there. A relation that let the
+one would change what the program does there. A law makes it
+concrete (`test/laws/relation_test.exs`): `:a + 1` and `hd([])` both
+raise, so the weaker relation relates them, but under `catch :error,
+:badarith` the first returns and the second still raises, so it is not
+kept by the contexts code puts expressions in, and a rewrite of one
+expression cannot rely on it. A relation that let the
 rewrite fail differently only where nothing catches would need to know
 the context, which a formatter rewriting one expression at a time does
 not. The rules the strict relation rejects are few in the code

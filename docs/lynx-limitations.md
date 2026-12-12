@@ -207,6 +207,9 @@ no `termination_by`/`decreasing_by` suffix can use it.
   split, under binders where `rw` cannot reach. Stating its value as a
   plain function (`atomOrBinary`) and rewriting with `simp only` let
   the clause tactics go on.
+- `rescue` translates through `Exception.normalize/3`, which reaches
+  `Inspect` and the `Enumerable` cycle, so a law that only asks whether
+  something raised writes `catch :error, _` instead.
 - Lynx reports a warning's column counting from 1, where Lean counts
   from 0, which matters to a script that edits by column.
 - A law whose proof passes deletes its `tmp/` translation, so reading
