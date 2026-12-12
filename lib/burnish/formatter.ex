@@ -30,7 +30,7 @@ defmodule Burnish.Formatter do
 
   @behaviour Mix.Tasks.Format
 
-  alias Burnish.{Lower, Rewrite, Simplify}
+  alias Burnish.{Lower, Positions, Rewrite, Simplify}
 
   # Off by default: the rules that decide by a literal (`if true`, `false
   # && x`), as a literal condition is often a switch left in on purpose;
@@ -69,19 +69,6 @@ defmodule Burnish.Formatter do
 
   # The operators the core models, whose operands a rewrite may build.
   @operators [:+, :-, :*, :==, :!=, :!, :&&, :||]
-
-  # Kernel's functions evaluate their arguments; so do the forms that run
-  # the code in their blocks and clauses.
-  @evaluating MapSet.new(
-                Keyword.keys(Kernel.__info__(:functions)) ++
-                  [:if, :unless, :case, :cond, :with, :for, :fn, :try, :receive, :__block__] ++
-                  [:|>, :&&, :||, :!, :and, :or, :not, :{}, :%{}, :defmodule]
-              )
-
-  # Standard modules that define no macros: a call to one is a function call.
-  @plain_modules ~w(Enum Map List String Keyword MapSet Tuple Float Access Path File IO
-                    Process Atom Function Base URI Stream Range Date Time DateTime
-                    NaiveDateTime System Registry Node Port)a
 
   @impl true
   def features(_opts), do: [extensions: [".ex", ".exs"]]
@@ -153,59 +140,34 @@ defmodule Burnish.Formatter do
   @doc false
   @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), boolean()}
   def rewrite(forms, rules \\ @rules, comments \\ []) do
-    walk(forms, false, %{rules: rules, comments: Enum.map(comments, & &1.line)})
-  end
+    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line)}
 
-  # Patterns and quoted code are left as they are; everything else is an
-  # expression, simplified where it lowers whole.
-  defp walk({def, meta, [head, body]}, changed, ctx)
-       when def in [:def, :defp, :defmacro, :defmacrop] do
-    {body, changed} = walk(body, changed, ctx)
-    {{def, meta, [head, body]}, changed}
-  end
-
-  defp walk({kind, meta, [left, right]}, changed, ctx) when kind in [:->, :=, :<-] do
-    {right, changed} = walk(right, changed, ctx)
-    {{kind, meta, [left, right]}, changed}
-  end
-
-  defp walk({:quote, _meta, _args} = quoted, changed, _ctx), do: {quoted, changed}
-
-  defp walk({form, meta, args} = ast, changed, ctx) when is_list(args) do
-    case simplify(ast, ctx) do
-      {:ok, new} ->
-        {new, true}
-
-      :error ->
-        if evaluates_arguments?(form) do
-          {args, changed} = walk(args, changed, ctx)
-          {{form, meta, args}, changed}
+    # Each position comes before those within it, so an expression is
+    # tried whole before its parts, and once rewritten its old parts'
+    # positions no longer name code the file holds. A rewrite lands only
+    # at a position `positions/1` gives for the code as it stands, which
+    # the laws prove evaluated: the positions come from the file as read,
+    # and the check keeps an earlier rewrite from moving one.
+    {rewritten, done} =
+      forms
+      |> Positions.positions()
+      |> Enum.reduce({forms, []}, fn position, {ast, done} ->
+        if Enum.any?(done, &List.starts_with?(position, &1)) do
+          {ast, done}
         else
-          {ast, changed}
+          with {:ok, expr} <- Positions.at(ast, position),
+               {:ok, new} <- simplify(expr, ctx),
+               true <- position in Positions.positions(ast),
+               {:ok, ast} <- Positions.put(ast, position, new) do
+            {ast, [position | done]}
+          else
+            _unchanged -> {ast, done}
+          end
         end
-    end
+      end)
+
+    {rewritten, done != []}
   end
-
-  defp walk(list, changed, ctx) when is_list(list) do
-    Enum.map_reduce(list, changed, &walk(&1, &2, ctx))
-  end
-
-  defp walk({a, b}, changed, ctx) do
-    {a, changed} = walk(a, changed, ctx)
-    {b, changed} = walk(b, changed, ctx)
-    {{a, b}, changed}
-  end
-
-  defp walk(other, changed, _ctx), do: {other, changed}
-
-  defp evaluates_arguments?(form) when is_atom(form), do: MapSet.member?(@evaluating, form)
-
-  defp evaluates_arguments?({:., _meta, [module, _fun]}) when is_atom(module), do: true
-
-  defp evaluates_arguments?({:., _meta, [{:__aliases__, _, [module]}, _fun]}),
-    do: module in @plain_modules
-
-  defp evaluates_arguments?(_form), do: false
 
   # A rewrite is kept only when the code it prints is smaller, as the
   # core may be smaller where the code is not: `if !c do x end` has an

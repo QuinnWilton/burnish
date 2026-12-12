@@ -63,6 +63,14 @@ Each item is a law in `test/laws`, checked by Lean through Lynx.
 - **The union-find** (`union_find_test.exs`): `find/2` returns from every
   id and is idempotent; `union/3` joins its two classes, keeps every
   class it had joined, and joins nothing else.
+- **Where the formatter rewrites** (`positions_test.exs`): every
+  position `Burnish.Positions.positions/1` gives, and so every
+  expression the formatter tries, is evaluated as code, by a table the
+  law states of which parts of each form Elixir evaluates: a function's
+  body and not its head, a match's right and not its pattern, nothing in
+  `quote`, a call's arguments only if it evaluates them. And
+  `Positions.put/3` replaces the code at its position and nothing apart
+  from it (a lens law and a frame law).
 - **Lowering** (`lower_test.exs`, `meaning_test.exs`): each form
   `lower/1` models lowers to a fixed core term, given what its parts
   lower to; each form lowered to something other than itself (`unless`,
@@ -173,7 +181,11 @@ lowering, outside them, and without compiling any call may be a macro.
 The formatter now descends only into arguments known to be evaluated
 (`Kernel`'s functions, the forms that run their blocks, Erlang modules
 and standard modules that define no macros), and it rewrites nothing in
-the corpus. A file it does not rewrite comes out byte-identical to
+the corpus. That descent is now `Burnish.Positions`, written so Lynx
+translates it and proved to keep to a stated table of what Elixir
+evaluates (`positions_test.exs`); writing it out showed one slip, a
+pipe's right call tried as an expression of its own though the pipe
+adds an argument to it. A file it does not rewrite comes out byte-identical to
 `mix format`'s output: every file of roux, argus and burnish does.
 
 **Which rules are worth proving?** Not the arithmetic identities: `x + 0`
@@ -245,7 +257,11 @@ checked by a small proved function. The first attempt to translate
 `Enum` or `with ... else`, so the module is written in the shape the
 proofs need (`lynx-limitations.md`).
 
-What no law reaches is Elixir itself. `Core.eval/3` is a shallow
+What no law reaches is Elixir itself. Which parts of a form Elixir
+evaluates is a table the positions law states, and which calls evaluate
+their arguments is a list (`Kernel`'s functions, Erlang modules, the
+standard modules that define no macros); the law proves the formatter
+keeps to them, not that they are Elixir. `Core.eval/3` is a shallow
 embedding: it evaluates each operator with Elixir's own, a literal to
 itself and a variable by looking it up, so these hold by construction
 rather than by proof. That reading every variable from one environment

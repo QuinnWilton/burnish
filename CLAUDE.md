@@ -33,9 +33,18 @@ engine is proved correct as far as Lynx allows. Research stage.
   steps, raises, and returns only what `valid?/3` accepts (the printed
   AST lowers to exactly the checked term). Everything that finds or
   lays out a rewrite is untrusted; this validates its output.
-- `Burnish.Formatter` — the `mix format` plugin. Descends only into
-  arguments known to be evaluated: a macro's arguments are data. Parses
-  back what it prints, as Elixir's printer can change code.
+- `Burnish.Positions` — where the formatter may rewrite: `positions/1`
+  gives the paths to the expressions Elixir evaluates (never a pattern,
+  a function head, quoted code or a macro's arguments), and `at/2` and
+  `put/3` read and replace one. `class/1` names what kind of form a call
+  is; which calls evaluate their arguments (`evaluates_arguments?/1`,
+  without compiling any call may be a macro) is a claim about Elixir,
+  reviewed rather than proved. Plain clauses and recursion, so that
+  Lynx translates it.
+- `Burnish.Formatter` — the `mix format` plugin. Tries each position
+  `Burnish.Positions` gives, outermost first, and replaces one only if
+  it is still a position of the code as rewritten so far. Parses back
+  what it prints, as Elixir's printer can change code.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising. `rewrite/2`
@@ -79,6 +88,11 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   builds, around any original AST, lowers back to the term it was given. Elixir's printer and parser are
   outside Lynx; `Burnish.Formatter` parses back what it prints instead,
   and a property test holds the whole pipeline end to end.
+- `test/laws/positions_test.exs` proves where the formatter rewrites:
+  every position `Positions.positions/1` gives is evaluated, by a table
+  of which parts of each form Elixir evaluates that the law states
+  (`evaluated?/2`), and `Positions.put/3` puts its code where `at/2`
+  then finds it and leaves every position apart from it as it was.
 - `test/laws/sides` is the postlude of the groups that state rules with
   `rule/3`: what `name?/1` computes, and `same_of_eq`.
 - `test/laws/semantics` is a postlude shared by the groups that reason

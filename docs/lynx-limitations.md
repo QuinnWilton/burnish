@@ -186,6 +186,10 @@ no `termination_by`/`decreasing_by` suffix can use it.
   such as `andAlso_eq_true`, are stated over `.ok (.atom "true")`; they
   fire only after unfolding `Term.true` by hand, and nothing says why
   they did not.
+- `split` on a match over a function's own variables can leave the goal
+  in those variables and introduce pattern variables that are copies
+  with no equation to them; `rename_i` then names the copies, and the
+  proof must use the originals.
 - A law whose proof passes deletes its `tmp/` translation, so reading
   the Lean a function became means making a law fail first, as with a
   `sorry`. A flag to keep it would help.
@@ -279,6 +283,12 @@ cannot be unfolded at all.
   sizeOf _0"`. Lean proves well-founded definitions' equations from
   `WellFounded.fix_eq`, which always works, and the decreasing proofs
   went through unaided.
+It happened again in `Burnish.Positions.positions/1`, whose clauses
+`{def, _, [_, body]} when def in @defs` came before literal ones such as
+`{:quote, _, _}`. There the function is mutually recursive with a
+helper, and the cheaper fix was clauses with literal atoms, written once
+with `for form <- @defs do def positions({unquote(form), ...})`.
+
 - Would help: emitting `termination_by sizeOf` whenever a function has
   a guarded clause whose pattern overlaps a later one.
 
@@ -364,6 +374,13 @@ one decision tree.
   rule's proof is a theorem of its own (`add_zero_spec`). Adding a rule
   now costs its own proof, not a longer elaboration of all of them.
 
+It happened again in the positions law's spec, `evaluated?/2`: some
+twenty clauses over a term and a path, each form's row of the table a
+clause, timed out stating its equations even with literal atoms. Split
+into `evaluated?/2`, which matches the term's shape, and `argument?/4`,
+which matches the form's class from `Positions.class/1`, each match is
+small and the equations come at once.
+
 ## A shared postlude can only name what every group translates
 
 Lynx translates the functions a group's laws reach, so a postlude
@@ -418,6 +435,24 @@ and every later case is proved by an equation two higher.
 - Would help: equation lemmas for overlapping patterns at a cost that
   grows with the clauses, not their interactions; or lemmas named by
   clause rather than by position.
+
+## A mutual pair that passes a computed value has no induction principle
+
+`Burnish.Positions.positions/1` hands a call to `call/3` as
+`call(class(form), form, args)`, so the translation binds `class(form)`
+with `let` and passes it on. Lean then fails to derive
+`«positions/1».induct` ("Cannot derive functional induction principle
+(please report this issue)": the motive still depends on the bound
+value). The equations themselves are fine. The pair also needs
+lexicographic termination hints, `(sizeOf _0, 0)` and `(sizeOf _2, 1)`,
+as `call/3` passes its `args` on unchanged.
+
+- Instead: induction on a bound on `sizeOf` (`positions_every`), with
+  each function unfolded by its `eq_def` and the helper's cases proved
+  as a lemma given the bound.
+- Hit in: `test/laws/positions/PositionsLaws/Proofs.lean`.
+- Would help: a fix upstream in Lean's functional induction, or Lynx
+  emitting the bound induction itself for a mutual pair.
 
 ## A postlude may mention only what every group using it reaches
 

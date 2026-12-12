@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The formatter rewrites only at the positions `Burnish.Positions`
+  gives, and laws prove each one evaluated as code, by a stated table
+  of which parts of each form Elixir evaluates, and that replacing the
+  code at one leaves everything apart from it as it was. A pipe's right
+  call is no longer tried as an expression of its own, as the pipe adds
+  an argument to it.
+
 - The formatter prints a rewrite only through `Burnish.Rewrite`, which
   replays the engine's steps itself, never taking the engine's term on
   trust, and validates that what it prints lowers to exactly the
