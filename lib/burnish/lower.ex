@@ -3,7 +3,8 @@ defmodule Burnish.Lower do
   Moves between Elixir's AST and `Burnish.Core`.
 
   The core models integer, boolean, `nil` and atom literals, variables,
-  `+`, `-`, `*`, `==`, `!=`, `!`, `&&`, `||`, `if`/`else` and `unless`/`else`
+  `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `!`, `&&`, `||`,
+  `if`/`else` and `unless`/`else`
   (as `if` over `!`). Any other code, a call above all, is lowered as a
   `{:call, code}`: evaluated in place, once, for whatever it returns,
   raises or does. Code that holds a match is not lowered at all, as a
@@ -46,6 +47,18 @@ defmodule Burnish.Lower do
 
   def lower({:!=, _meta, [a, b]}),
     do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :ne, a, b}})
+
+  def lower({:<, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :lt, a, b}})
+
+  def lower({:>, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :gt, a, b}})
+
+  def lower({:<=, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :le, a, b}})
+
+  def lower({:>=, _meta, [a, b]}),
+    do: with({:ok, a} <- lower(a), {:ok, b} <- lower(b), do: {:ok, {:op, :ge, a, b}})
 
   def lower({:!, _meta, [a]}), do: with({:ok, a} <- lower(a), do: {:ok, {:not, a}})
 
@@ -194,6 +207,18 @@ defmodule Burnish.Lower do
   defp reuse({:op, :ne, a, b} = e, {:!=, meta, [oa, ob]} = o),
     do: kept(e, o, {:!=, meta, [reuse(a, oa), reuse(b, ob)]})
 
+  defp reuse({:op, :lt, a, b} = e, {:<, meta, [oa, ob]} = o),
+    do: kept(e, o, {:<, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :gt, a, b} = e, {:>, meta, [oa, ob]} = o),
+    do: kept(e, o, {:>, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :le, a, b} = e, {:<=, meta, [oa, ob]} = o),
+    do: kept(e, o, {:<=, meta, [reuse(a, oa), reuse(b, ob)]})
+
+  defp reuse({:op, :ge, a, b} = e, {:>=, meta, [oa, ob]} = o),
+    do: kept(e, o, {:>=, meta, [reuse(a, oa), reuse(b, ob)]})
+
   defp reuse({:not, a} = e, {:!, meta, [oa]} = o), do: kept(e, o, {:!, meta, [reuse(a, oa)]})
 
   defp reuse({:and, a, b} = e, {:&&, meta, [oa, ob]} = o),
@@ -322,4 +347,8 @@ defmodule Burnish.Lower do
   defp symbol(:mul), do: :*
   defp symbol(:eq), do: :==
   defp symbol(:ne), do: :!=
+  defp symbol(:lt), do: :<
+  defp symbol(:gt), do: :>
+  defp symbol(:le), do: :<=
+  defp symbol(:ge), do: :>=
 end

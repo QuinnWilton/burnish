@@ -12,9 +12,11 @@ engine is proved correct as far as Lynx allows. Research stage.
   leaf: the world answers it by its code and the calls made before it,
   and it is logged, so equivalence keeps every call and its order, in
   any world that reacts to what the program does. A call
-  `returns_boolean?/1` names (Kernel's type checks and comparisons by
-  name and arity, a few standard predicates) is answered with a boolean
-  or a raise, so `boolean?/1` holds of it. One clause per form, with
+  `returns_boolean?/1` names (Kernel's type checks by name and arity, a
+  few standard predicates) is answered with a boolean or a raise, so
+  `boolean?/1` holds of it. `<`, `>`, `<=` and `>=` are operators, not
+  calls: the term order is total, so they never raise, and each is its
+  complement negated. One clause per form, with
   literal patterns: Lynx translates those to match arms, and Lean's
   functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind` — the e-graph's classes. `find/2` follows only a

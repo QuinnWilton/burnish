@@ -33,6 +33,14 @@ defmodule Burnish.FormatterTest do
              "def f(c), do: c != 1\n"
   end
 
+  test "turns a negated comparison into its complement" do
+    assert format("def f(a, b), do: !(a > b)\n") == "def f(a, b), do: a <= b\n"
+    assert format("unless a < b, do: run()\n") == "if a >= b, do: run()\n"
+
+    # Any two terms are ordered, so the complement holds whatever `x` is.
+    assert format("x = !(x >= 1.0)\n") == "x = x < 1.0\n"
+  end
+
   test "turns a deprecated unless into an if when that drops a negation" do
     source = """
     unless valid?(x) do
@@ -72,6 +80,7 @@ defmodule Burnish.FormatterTest do
            """
 
     assert format("if x == :a, do: nil, else: y\n") == "if x != :a, do: y\n"
+    assert format("if offset > size, do: nil, else: y\n") == "if offset <= size, do: y\n"
 
     # A negation in parentheses reads no better than the `nil` it drops.
     for kept <- [

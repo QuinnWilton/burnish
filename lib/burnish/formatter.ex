@@ -57,6 +57,10 @@ defmodule Burnish.Formatter do
     :if_and,
     :not_eq,
     :not_ne,
+    :not_lt,
+    :not_gt,
+    :not_le,
+    :not_ge,
     :ne_true,
     :ne_false,
     :if_true,
@@ -70,7 +74,7 @@ defmodule Burnish.Formatter do
   ]
 
   # The operators the core models, whose operands a rewrite may build.
-  @operators [:+, :-, :*, :==, :!=, :!, :&&, :||]
+  @operators [:+, :-, :*, :==, :!=, :<, :>, :<=, :>=, :!, :&&, :||]
 
   @impl true
   def features(_opts), do: [extensions: [".ex", ".exs"]]

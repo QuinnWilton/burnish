@@ -47,10 +47,6 @@ defmodule Burnish.CallsLawsTest do
   returns_boolean is_struct_boolean(x), is_struct(x)
   returns_boolean is_exception_boolean(x), is_exception(x)
   returns_boolean not_boolean(x), not x
-  returns_boolean lt_boolean({x, y}), x < y
-  returns_boolean gt_boolean({x, y}), x > y
-  returns_boolean le_boolean({x, y}), x <= y
-  returns_boolean ge_boolean({x, y}), x >= y
   returns_boolean exact_boolean({x, y}), x === y
   returns_boolean not_exact_boolean({x, y}), x !== y
   returns_boolean map_has_key_boolean({m, k}), Map.has_key?(m, k)
@@ -163,22 +159,6 @@ defmodule Burnish.CallsLawsTest do
     law not_boolean(x),
       ensures: not_boolean?(x),
       proof: ~LEAN"exact CallsLaws.not_boolean _"
-
-    law lt_boolean(x, y),
-      ensures: lt_boolean?({x, y}),
-      proof: ~LEAN"exact CallsLaws.lt_boolean _ _"
-
-    law gt_boolean(x, y),
-      ensures: gt_boolean?({x, y}),
-      proof: ~LEAN"exact CallsLaws.gt_boolean _ _"
-
-    law le_boolean(x, y),
-      ensures: le_boolean?({x, y}),
-      proof: ~LEAN"exact CallsLaws.le_boolean _ _"
-
-    law ge_boolean(x, y),
-      ensures: ge_boolean?({x, y}),
-      proof: ~LEAN"exact CallsLaws.ge_boolean _ _"
 
     law exact_boolean(x, y),
       ensures: exact_boolean?({x, y}),

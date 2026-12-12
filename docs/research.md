@@ -402,7 +402,7 @@ Code that binds a variable (`=`) is not lowered at all, as the binding
 could reach code the rewrite moves.
 
 Calls now have result types where one is proved. `returns_boolean?/1`
-names Kernel's type checks and comparisons, by name and arity, and
+names Kernel's type checks, by name and arity, and
 `Map.has_key?/2`, `Keyword.has_key?/2` and `Keyword.keyword?/1`; a
 world answers such a call with a boolean or by raising, any other
 answer being no answer, and `boolean?/1` holds of the call. So every
@@ -417,6 +417,18 @@ that exhausts (`docs/lynx-limitations.md`). That the code calls the
 function it names is a claim about the file: Kernel's imports cannot be
 shadowed without a compile error, and the formatter leaves alone an
 expression calling a module by a name the file aliases elsewhere.
+
+The ordering comparisons began in that table and moved into the core,
+as `{:op, :lt | :gt | :le | :ge, a, b}`: Erlang's term order is total,
+so a comparison of any two terms returns a boolean, never raises, and
+is its complement negated (`!(a > b)` is `a <= b`, floats and integers
+alike). As calls they could only be typed; as operators a rule can
+negate them. The workspace's own projects, not the corpus, are where
+negated comparisons showed up, made by burnish itself: `if offset >
+size, do: nil, else: x` turned around to `if !(offset > size)`. The
+rewrite now prints `if offset <= size`, and an `!` that would print
+over parentheses costs one more, so a condition that does not fold
+(`if a or b, do: nil, else: x`) is no longer turned around at all.
 
 The corpus has few sites for it, as counted before: nineteen, eight of
 them in tests, where they sit in `assert`'s arguments. In library code

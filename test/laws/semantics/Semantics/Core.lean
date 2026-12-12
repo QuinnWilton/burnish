@@ -234,6 +234,26 @@ theorem apply_ne (x y : Term) :
       .ok (if Term.equal (Term.fuel x y) x y then Term.false else Term.true) := by
   simp [«apply_op/3», Erlang.erlang.«/=/2»]
 
+theorem apply_lt (x y : Term) :
+    «apply_op/3» (.atom "lt") x y =
+      .ok (if (Term.compare (Term.fuel x y) x y).isLT then Term.true else Term.false) := by
+  simp [«apply_op/3», Erlang.erlang.«</2»]
+
+theorem apply_gt (x y : Term) :
+    «apply_op/3» (.atom "gt") x y =
+      .ok (if (Term.compare (Term.fuel x y) x y).isGT then Term.true else Term.false) := by
+  simp [«apply_op/3», Erlang.erlang.«>/2»]
+
+theorem apply_le (x y : Term) :
+    «apply_op/3» (.atom "le") x y =
+      .ok (if (Term.compare (Term.fuel x y) x y).isLE then Term.true else Term.false) := by
+  simp [«apply_op/3», Erlang.erlang.«=</2»]
+
+theorem apply_ge (x y : Term) :
+    «apply_op/3» (.atom "ge") x y =
+      .ok (if (Term.compare (Term.fuel x y) x y).isGE then Term.true else Term.false) := by
+  simp [«apply_op/3», Erlang.erlang.«>=/2»]
+
 theorem attempt_of_ok {o x y v : Term} (h : «apply_op/3» o x y = .ok v) :
     «attempt/3» o x y = .ok (.tuple #[.atom "ok", v]) := by
   simp [«attempt/3», h, bind, Except.bind, pure, Except.pure, Lynx.Except.tryWith_ok]
@@ -279,6 +299,10 @@ theorem apply_op_nx (op x y : Term) : NX («apply_op/3» op x y) := by
   · exact mul_nx x y
   · simp [NX, Erlang.erlang.«==/2»]
   · simp [NX, Erlang.erlang.«/=/2»]
+  · simp [NX, Erlang.erlang.«</2»]
+  · simp [NX, Erlang.erlang.«>/2»]
+  · simp [NX, Erlang.erlang.«=</2»]
+  · simp [NX, Erlang.erlang.«>=/2»]
   · simp [NX]
 
 theorem map_get_nx (m k : Term) : NX (Elixir.Map.«get/2» m k) := by

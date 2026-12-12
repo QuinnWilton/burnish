@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `<`, `>`, `<=` and `>=` are modelled as operators, as `==` and `!=`
+  are, rather than as calls known to return a boolean. A negated
+  comparison becomes its complement: `!(a > b)` → `a <= b`, and
+  `if a > b, do: nil, else: x` → `if a <= b, do: x`. Erlang's term order
+  is total, so this holds for any two terms, and each rule is proved.
+
 - An `if` with a `nil` branch is no longer turned around when its
   negated condition needs parentheses: `if a or b, do: nil, else: x`
   and `if x in xs, do: nil, else: x` stay as written, as
@@ -9,8 +15,8 @@
   folds (`if x == :a, do: nil, else: y` → `if x != :a, do: y`) or
   needs no parentheses (`if !valid?(x)`) is still turned around.
 
-- Calls known to return a boolean (Kernel's type checks and
-  comparisons, `Map.has_key?/2`, `Keyword.has_key?/2`,
+- Calls known to return a boolean (Kernel's type checks,
+  `Map.has_key?/2`, `Keyword.has_key?/2`,
   `Keyword.keyword?/1`) count as booleans, each proved from the
   function's own code, so `Map.has_key?(m, k) == true`,
   `!!is_atom(x)` and `if x < y, do: true, else: e` simplify.

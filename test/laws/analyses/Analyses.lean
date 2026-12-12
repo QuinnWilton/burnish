@@ -142,7 +142,17 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     split
     · exact iht ht s
     · exact ihe he s
-  | case12 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 =>
+  | case12 a b iha ihb | case13 a b iha ihb | case14 a b iha ihb | case15 a b iha ihb =>
+    intro s
+    simp only [«total?/1»] at h
+    obtain ⟨ha, hb⟩ := andAlso_true h
+    obtain ⟨va, ea⟩ := iha ha s
+    obtain ⟨vb, eb⟩ := ihb hb s
+    rw [eval_op, ea, andThen_R, eb, andThen_R]
+    first
+      | exact ⟨_, op_result (apply_lt va vb)⟩ | exact ⟨_, op_result (apply_gt va vb)⟩
+      | exact ⟨_, op_result (apply_le va vb)⟩ | exact ⟨_, op_result (apply_ge va vb)⟩
+  | case16 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 =>
     exfalso
     unfold «total?/1» at h
     split at h
@@ -150,6 +160,7 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
       | exact n1 _ rfl | exact n2 _ rfl | exact n3 _ _ rfl | exact n4 _ _ rfl
       | exact n5 _ _ rfl | exact n6 _ _ rfl | exact n7 _ _ rfl | exact n8 _ rfl
       | exact n9 _ _ rfl | exact n10 _ _ rfl | exact n11 _ _ _ rfl
+      | exact n12 _ _ rfl | exact n13 _ _ rfl | exact n14 _ _ rfl | exact n15 _ _ rfl
       | simp [pure, Except.pure, Term.true] at h
 
 /-- `x + 0 → x` keeps evaluation exactly, for `x` whose values are integers. -/

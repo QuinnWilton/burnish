@@ -489,3 +489,29 @@ arguments, quantifies over those too, so it cannot be proved, and
 - Would help: a model of version 1 sets, or one that raises `badarg`
   on a term that is no set, as the real `is_element/2` does on a term
   of neither kind.
+
+## A group's options do not reach what Lean realizes on demand
+
+Lean builds some declarations of an imported module only when first
+used, such as a function's functional-induction principle (`f.induct`)
+and its equations. It builds them under the options the module was
+imported with, which a file's `set_option` does not change. Lynx's
+runner imported every file with no options, so a group's
+`options: [maxHeartbeats: ...]` reached the translated modules but not
+those realizations, and nor did a `set_option ... in` on the theorem
+that needed one. This is likely what the entry on overlapping clauses
+above ran into.
+
+- Hit in: `test/laws/lower_test.exs` and `test/laws/check_test.exs`,
+  when `Burnish.Lower.lower/1` gained four clauses for `<`, `>`, `<=`
+  and `>=`. `«lower/1».induct` then took more than the default 200000
+  heartbeats to realize, wherever it was first used (`lower_returns`
+  in `test/laws/lowering`), and no option in the group or the file
+  raised that.
+- Instead: fixed in Lynx (branch `fix/beam-box/import-options` on
+  `quinnwilton/lynx`). The runner gives the request's options to
+  `finalizeImport`, so a group's `maxHeartbeats` reaches realizations,
+  in postludes too. A runner test shows a postlude's realization of
+  `List.zipWith.induct` failing under the group's budget. The two groups
+  set `options: [maxHeartbeats: 800_000]`.
+- Would help: the fix upstream.

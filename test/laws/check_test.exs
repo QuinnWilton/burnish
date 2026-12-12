@@ -42,7 +42,9 @@ defmodule Burnish.CheckLawsTest do
     end
   end
 
-  laws "the checker" do
+  # `lower/1`'s clauses take Lean more than its default budget to
+  # translate (its equations), so the groups that reach it get more.
+  laws "the checker", options: [maxHeartbeats: 800_000] do
     postlude ["semantics", "analyses", "lowering", "check"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by

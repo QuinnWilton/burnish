@@ -46,6 +46,10 @@ defmodule Burnish.Check do
           | :if_and
           | :not_eq
           | :not_ne
+          | :not_lt
+          | :not_gt
+          | :not_le
+          | :not_ge
           | :ne_same
           | :ne_true
           | :ne_false
@@ -156,7 +160,10 @@ defmodule Burnish.Check do
   #   * `if a, do: a, else: b → a || b` and `if a, do: b, else: a →
   #     a && b` need `a` total: the `if` evaluates `a` twice.
   #   * `!(a == b) → a != b` and `!(a != b) → a == b` always hold: both
-  #     evaluate `a`, then `b`, and compare.
+  #     evaluate `a`, then `b`, and compare. So do `!(a < b) → a >= b`,
+  #     `!(a > b) → a <= b`, `!(a <= b) → a > b` and `!(a >= b) → a < b`:
+  #     the term order is total, so each comparison is the negation of
+  #     its complement, for any terms, floats and integers alike.
   #   * `x != x → false` needs `x` total, as `x == x → true` does.
   #   * `x != true → !x` and `x != false → x` hold only for booleans.
   #   * `if c, do: true, else: e → c || e` and `if c, do: t, else: false
@@ -198,6 +205,10 @@ defmodule Burnish.Check do
   def rewrite(:if_and, expr), do: if_and(expr)
   def rewrite(:not_eq, expr), do: not_eq(expr)
   def rewrite(:not_ne, expr), do: not_ne(expr)
+  def rewrite(:not_lt, expr), do: not_lt(expr)
+  def rewrite(:not_gt, expr), do: not_gt(expr)
+  def rewrite(:not_le, expr), do: not_le(expr)
+  def rewrite(:not_ge, expr), do: not_ge(expr)
   def rewrite(:ne_same, expr), do: ne_same(expr)
   def rewrite(:ne_true, expr), do: ne_true(expr)
   def rewrite(:ne_false, expr), do: ne_false(expr)
@@ -407,6 +418,18 @@ defmodule Burnish.Check do
 
   defp not_ne({:not, {:op, :ne, a, b}}), do: {:ok, {:op, :eq, a, b}}
   defp not_ne(_expr), do: :error
+
+  defp not_lt({:not, {:op, :lt, a, b}}), do: {:ok, {:op, :ge, a, b}}
+  defp not_lt(_expr), do: :error
+
+  defp not_gt({:not, {:op, :gt, a, b}}), do: {:ok, {:op, :le, a, b}}
+  defp not_gt(_expr), do: :error
+
+  defp not_le({:not, {:op, :le, a, b}}), do: {:ok, {:op, :gt, a, b}}
+  defp not_le(_expr), do: :error
+
+  defp not_ge({:not, {:op, :ge, a, b}}), do: {:ok, {:op, :lt, a, b}}
+  defp not_ge(_expr), do: :error
 
   defp ne_same({:op, :ne, x, y}) do
     case x === y and Core.total?(x) do

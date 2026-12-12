@@ -41,6 +41,10 @@ defmodule Burnish.Simplify do
     :if_and,
     :not_eq,
     :not_ne,
+    :not_lt,
+    :not_gt,
+    :not_le,
+    :not_ge,
     :ne_same,
     :ne_true,
     :ne_false,
@@ -87,7 +91,7 @@ defmodule Burnish.Simplify do
   end
 
   # The operators the core leaves as calls that give a boolean.
-  @comparisons [:not, :in, :<, :>, :<=, :>=, :===, :!==, :=~]
+  @comparisons [:not, :in, :===, :!==, :=~]
 
   @doc """
   The size of `term` as code: its nodes, and one for each of an `if`'s
@@ -284,9 +288,16 @@ defmodule Burnish.Simplify do
           wx = witness(g, w, x)[:bool],
           do: {:not_not, {:not, {:not, wx}}, wx}
 
-    # `!(x == y) → x != y`, and back.
+    # `!(x == y) → x != y`, and back; `!(x < y) → x >= y`, and so on.
     negated =
-      for {op, rule, flipped} <- [{:eq, :not_eq, :ne}, {:ne, :not_ne, :eq}],
+      for {op, rule, flipped} <- [
+            {:eq, :not_eq, :ne},
+            {:ne, :not_ne, :eq},
+            {:lt, :not_lt, :ge},
+            {:gt, :not_gt, :le},
+            {:le, :not_le, :gt},
+            {:ge, :not_ge, :lt}
+          ],
           {x, y} <- compares(g, m, a, op) do
         wx = witness(g, w, x)[:any]
         wy = witness(g, w, y)[:any]
@@ -447,7 +458,7 @@ defmodule Burnish.Simplify do
     Enum.all?(Map.get(m, EGraph.find(g, id), []), fn
       {:lit, value} -> is_boolean(value)
       {:var, _name} -> true
-      {:op, op, _a, _b} -> op in [:eq, :ne]
+      {:op, op, _a, _b} -> op in [:eq, :ne, :lt, :gt, :le, :ge]
       {:not, _a} -> true
       {junction, _a, _b} when junction in [:and, :or] -> junction == tag
       {:call, code} -> predicate?(code)

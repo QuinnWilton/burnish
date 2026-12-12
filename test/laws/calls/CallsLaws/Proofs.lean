@@ -229,34 +229,6 @@ theorem not_boolean (x : Term) : «not_boolean:ensures/1» x = .ok Term.true := 
   unfold Erlang.erlang.«not/1»
   split <;> simp [BoolOrRaises]
 
-theorem lt_boolean (x y : Term) : «lt_boolean:ensures/2» x y = .ok Term.true := by
-  simp only [«lt_boolean:ensures/2», «lt_boolean?/1»]
-  refine typed_of ?_ fun _ => rfl
-  unfold Erlang.erlang.«</2»
-  repeat' split
-  all_goals simp [BoolOrRaises]
-
-theorem gt_boolean (x y : Term) : «gt_boolean:ensures/2» x y = .ok Term.true := by
-  simp only [«gt_boolean:ensures/2», «gt_boolean?/1»]
-  refine typed_of ?_ fun _ => rfl
-  unfold Erlang.erlang.«>/2»
-  repeat' split
-  all_goals simp [BoolOrRaises]
-
-theorem le_boolean (x y : Term) : «le_boolean:ensures/2» x y = .ok Term.true := by
-  simp only [«le_boolean:ensures/2», «le_boolean?/1»]
-  refine typed_of ?_ fun _ => rfl
-  unfold Erlang.erlang.«=</2»
-  repeat' split
-  all_goals simp [BoolOrRaises]
-
-theorem ge_boolean (x y : Term) : «ge_boolean:ensures/2» x y = .ok Term.true := by
-  simp only [«ge_boolean:ensures/2», «ge_boolean?/1»]
-  refine typed_of ?_ fun _ => rfl
-  unfold Erlang.erlang.«>=/2»
-  repeat' split
-  all_goals simp [BoolOrRaises]
-
 theorem exact_boolean (x y : Term) : «exact_boolean:ensures/2» x y = .ok Term.true := by
   simp only [«exact_boolean:ensures/2», «exact_boolean?/1»]
   refine typed_of ?_ fun _ => rfl

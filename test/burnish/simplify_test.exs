@@ -59,6 +59,10 @@ defmodule Burnish.SimplifyTest do
             {{:or, x, {:or, y, n}}, {:or, {:or, x, y}, n}},
             {{:not, {:op, :eq, x, n}}, {:op, :ne, x, n}},
             {{:not, {:op, :ne, x, n}}, {:op, :eq, x, n}},
+            {{:not, {:op, :lt, x, n}}, {:op, :ge, x, n}},
+            {{:not, {:op, :gt, x, n}}, {:op, :le, x, n}},
+            {{:not, {:op, :le, x, n}}, {:op, :gt, x, n}},
+            {{:not, {:op, :ge, x, n}}, {:op, :lt, x, n}},
             {{:op, :ne, x, x}, {:lit, false}},
             {{:op, :ne, {:op, :eq, x, n}, {:lit, true}}, {:op, :ne, x, n}},
             {{:op, :ne, {:op, :eq, x, n}, {:lit, false}}, {:op, :eq, x, n}}
@@ -150,7 +154,7 @@ defmodule Burnish.SimplifyTest do
   describe "Core.returns_boolean?/1" do
     test "names Kernel's boolean functions by arity and standard modules' by name" do
       assert Core.returns_boolean?(quote(do: is_atom(x)))
-      assert Core.returns_boolean?(quote(do: x < y))
+      assert Core.returns_boolean?(quote(do: x === y))
       assert Core.returns_boolean?(quote(do: Map.has_key?(m, k)))
       assert Core.returns_boolean?(quote(do: Keyword.keyword?(kw)))
 

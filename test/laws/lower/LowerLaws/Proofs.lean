@@ -76,17 +76,19 @@ theorem raise_ast_lowers (e : Term) :
     obtain ⟨ra, hra, hla⟩ := iha ha m
     obtain ⟨rb, hrb, hlb⟩ := ihb hb m
     have : o = .atom "add" ∨ o = .atom "sub" ∨ o = .atom "mul" ∨ o = .atom "eq" ∨
-        o = .atom "ne" := by
-      by_cases h1 : o = .atom "add"
-      · exact .inl h1
-      by_cases h2 : o = .atom "sub"
-      · exact .inr (.inl h2)
-      by_cases h3 : o = .atom "mul"
-      · exact .inr (.inr (.inl h3))
-      by_cases h4 : o = .atom "eq"
-      · exact .inr (.inr (.inr (.inl h4)))
-      exact .inr (.inr (.inr (.inr (ho h1 h2 h3 h4))))
-    rcases this with rfl | rfl | rfl | rfl | rfl <;>
+        o = .atom "ne" ∨ o = .atom "lt" ∨ o = .atom "gt" ∨ o = .atom "le" ∨
+        o = .atom "ge" := by
+      by_cases h1 : o = .atom "add"; · exact .inl h1
+      by_cases h2 : o = .atom "sub"; · exact .inr (.inl h2)
+      by_cases h3 : o = .atom "mul"; · exact .inr (.inr (.inl h3))
+      by_cases h4 : o = .atom "eq"; · exact .inr (.inr (.inr (.inl h4)))
+      by_cases h5 : o = .atom "ne"; · exact .inr (.inr (.inr (.inr (.inl h5))))
+      by_cases h6 : o = .atom "lt"; · exact .inr (.inr (.inr (.inr (.inr (.inl h6)))))
+      by_cases h7 : o = .atom "gt"; · exact .inr (.inr (.inr (.inr (.inr (.inr (.inl h7))))))
+      by_cases h8 : o = .atom "le"
+      · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl h8)))))))
+      exact .inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (ho h1 h2 h3 h4 h5 h6 h7 h8))))))))
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
       simp only [«raise_ast/2», «symbol/1», hra, hrb, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
         Except.ok.injEq, exists_eq_left'] <;>
       lower_node
@@ -180,17 +182,17 @@ theorem reuse_returns (e o : Term) :
   all_goals intro h
   -- A clause that an earlier one overlaps carries the earlier one's
   -- pattern, negated, as a premise.
-  case case13 =>
-    rw [«reuse/2».eq_15]
+  case case17 =>
+    rw [«reuse/2».eq_19]
     · reuse_clause
     all_goals assumption
-  case case14 _ _ _ _ _ _ _ _ _ hne _ _ _ =>
-    rw [«reuse/2».eq_16]
+  case case18 _ _ _ _ _ _ _ _ _ hne _ _ _ =>
+    rw [«reuse/2».eq_20]
     · clear hne
       reuse_clause
     · exact hne
-  case case15 =>
-    rw [«reuse/2».eq_17]
+  case case19 =>
+    rw [«reuse/2».eq_21]
     · exact ret_bind (line_returns _) fun l =>
         ret_bind (raise_ast_returns h l) fun _ => kept_returns _ _ _
     all_goals assumption
@@ -203,23 +205,27 @@ theorem reuse_returns (e o : Term) :
   case case7 => rw [«reuse/2».eq_7]; reuse_clause
   case case8 => rw [«reuse/2».eq_8]; reuse_clause
   case case9 => rw [«reuse/2».eq_9]; reuse_clause
+  case case10 => rw [«reuse/2».eq_10]; reuse_clause
+  case case11 => rw [«reuse/2».eq_11]; reuse_clause
+  case case12 => rw [«reuse/2».eq_12]; reuse_clause
+  case case13 => rw [«reuse/2».eq_13]; reuse_clause
   -- One clause, three equations: Lean splits the clause's own `case` on
   -- the condition and the `else`.
-  case case10 c t el md oc k1 v1 k2 v2 inner_ih _ _ _ _ =>
+  case case14 c t el md oc k1 v1 k2 v2 inner_ih _ _ _ _ =>
     by_cases hel : el = .tuple ⟨[.atom "lit", .atom "nil"]⟩
     · subst hel
       by_cases hc : ∃ inner, c = .tuple ⟨[.atom "not", inner]⟩
       · obtain ⟨inner, rfl⟩ := hc
-        rw [«reuse/2».eq_10]
+        rw [«reuse/2».eq_14]
         reuse_clause
-      · rw [«reuse/2».eq_11 _ _ _ _ _ _ _ _ (fun inner e => hc ⟨inner, e⟩)]
+      · rw [«reuse/2».eq_15 _ _ _ _ _ _ _ _ (fun inner e => hc ⟨inner, e⟩)]
         clear inner_ih hc
         reuse_clause
-    · rw [«reuse/2».eq_12 _ _ _ _ _ _ _ _ _ hel (fun _ _ e => hel e)]
+    · rw [«reuse/2».eq_16 _ _ _ _ _ _ _ _ _ hel (fun _ _ e => hel e)]
       clear inner_ih hel
       reuse_clause
-  case case11 => rw [«reuse/2».eq_13]; reuse_clause
-  case case12 => rw [«reuse/2».eq_14]; reuse_clause
+  case case15 => rw [«reuse/2».eq_17]; reuse_clause
+  case case16 => rw [«reuse/2».eq_18]; reuse_clause
 
 /-- `respell/2` prints a `cond` of one condition as an `if`, reusing
 its parts, and leaves everything else to `reuse/2`. -/
@@ -487,6 +493,8 @@ theorem lower_block' (md v : Term) :
   rw [«lower/1».eq_def]
   all_goals first | rfl | simp
 
+-- A case per clause of `lower/1`, more than Lean's default budget.
+set_option maxHeartbeats 800000 in
 theorem lower_binds_nothing (x : Term) :
     (∃ t, «lower/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) → «matches?/1» x = .ok Term.false := by
   induction x using «lower/1».induct with

@@ -27,7 +27,9 @@ defmodule Burnish.Core do
   `Burnish.Formatter` keeps.
 
   `{:op, op, a, b}` is a strict operator: `a` is evaluated, then `b`,
-  each once, as Elixir does. `{:and, a, b}` and `{:or, a, b}` are `&&`
+  each once, as Elixir does. The comparisons `<`, `>`, `<=` and `>=`
+  order any two terms (Erlang's term order is total), so they never
+  raise, and `a <= b` is `!(a > b)` for any `a` and `b`. `{:and, a, b}` and `{:or, a, b}` are `&&`
   and `||`: `b` is evaluated only when `a` does not decide the result.
 
   Every function here has one clause per form, with literal patterns and
@@ -36,7 +38,7 @@ defmodule Burnish.Core do
   """
 
   @typedoc "A strict binary operator."
-  @type op() :: :add | :sub | :mul | :eq | :ne
+  @type op() :: :add | :sub | :mul | :eq | :ne | :lt | :gt | :le | :ge
 
   @typedoc "An expression."
   @type t() ::
@@ -168,10 +170,6 @@ defmodule Burnish.Core do
     is_struct: 1,
     is_exception: 1,
     not: 1,
-    <: 2,
-    >: 2,
-    <=: 2,
-    >=: 2,
     ===: 2,
     !==: 2
   ]
@@ -220,6 +218,10 @@ defmodule Burnish.Core do
   def apply_op(:mul, x, y), do: x * y
   def apply_op(:eq, x, y), do: x == y
   def apply_op(:ne, x, y), do: x != y
+  def apply_op(:lt, x, y), do: x < y
+  def apply_op(:gt, x, y), do: x > y
+  def apply_op(:le, x, y), do: x <= y
+  def apply_op(:ge, x, y), do: x >= y
 
   @doc """
   `expr` with the subexpression at `path` replaced by `new`. A path names
@@ -257,6 +259,10 @@ defmodule Burnish.Core do
   def boolean?({:or, a, b}), do: boolean?(a) and boolean?(b)
   def boolean?({:if, _c, t, e}), do: boolean?(t) and boolean?(e)
   def boolean?({:call, code}), do: returns_boolean?(code)
+  def boolean?({:op, :lt, _a, _b}), do: true
+  def boolean?({:op, :gt, _a, _b}), do: true
+  def boolean?({:op, :le, _a, _b}), do: true
+  def boolean?({:op, :ge, _a, _b}), do: true
   def boolean?(_expr), do: false
 
   # Integer arithmetic never raises, so an operator on two total
@@ -282,5 +288,9 @@ defmodule Burnish.Core do
   def total?({:and, a, b}), do: total?(a) and total?(b)
   def total?({:or, a, b}), do: total?(a) and total?(b)
   def total?({:if, c, t, e}), do: total?(c) and total?(t) and total?(e)
+  def total?({:op, :lt, a, b}), do: total?(a) and total?(b)
+  def total?({:op, :gt, a, b}), do: total?(a) and total?(b)
+  def total?({:op, :le, a, b}), do: total?(a) and total?(b)
+  def total?({:op, :ge, a, b}), do: total?(a) and total?(b)
   def total?(_expr), do: false
 end

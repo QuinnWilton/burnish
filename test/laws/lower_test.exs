@@ -13,7 +13,7 @@ defmodule Burnish.LowerLawsTest do
   def printable?({:var, name}), do: is_atom(name) and Lower.readable?(name)
 
   def printable?({:op, op, a, b}),
-    do: op in [:add, :sub, :mul, :eq, :ne] and printable?(a) and printable?(b)
+    do: op in [:add, :sub, :mul, :eq, :ne, :lt, :gt, :le, :ge] and printable?(a) and printable?(b)
 
   def printable?({:not, a}), do: printable?(a)
   def printable?({:and, a, b}), do: printable?(a) and printable?(b)
@@ -123,7 +123,9 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
-  laws "lowering and raising" do
+  # `lower/1`'s clauses take Lean more than its default budget to
+  # translate (its equations), so the groups that reach it get more.
+  laws "lowering and raising", options: [maxHeartbeats: 800_000] do
     postlude ["lowering", "lower"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by
