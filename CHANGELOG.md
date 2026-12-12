@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The formatter no longer makes an `if` block an operand (`a || if b do
+  ... end`), nor turns an `if` around when that nests the `if` that was
+  its `else` under it: either reads no simpler than what it replaces.
 - A call whose arguments bind a variable only within a scope of their
   own, such as a function's body, is rewritten as any other call.
 - Code that binds a variable in an `if`'s or `unless`'s clause, the body

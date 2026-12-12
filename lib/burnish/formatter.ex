@@ -75,6 +75,7 @@ defmodule Burnish.Formatter do
 
   # The operators the core models, whose operands a rewrite may build.
   @operators [:+, :-, :*, :==, :!=, :<, :>, :<=, :>=, :!, :&&, :||]
+  @block_operators @operators ++ [:and, :or, :not]
 
   @impl true
   def features(_opts), do: [extensions: [".ex", ".exs"]]
@@ -259,6 +260,7 @@ defmodule Burnish.Formatter do
          %{steps: steps, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
          {:ok, raised} <- Rewrite.rewrite(ast, steps),
          false <- statement_operand?(raised),
+         true <- if_operands(raised) <= if_operands(ast),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
     else
@@ -297,6 +299,23 @@ defmodule Burnish.Formatter do
 
   defp statements?({:__block__, _meta, [_first, _second | _rest]}), do: true
   defp statements?(_ast), do: false
+
+  # How many `if`s and `unless`es `ast` has as an operator's operand. Each
+  # prints as a block in the middle of an expression (`a || if b do ...
+  # end`), which a rewrite may keep but not make: turning a `cond` into
+  # `||`s can leave its last clauses as one.
+  defp if_operands(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {op, _meta, args} = node, count when op in @block_operators and is_list(args) ->
+          {node, count + Enum.count(args, &nested_if?/1)}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
 
   # Whether a comment lies within the lines `ast` spans. A comment at the
   # end of a single line follows all of its code, wherever that moves.
@@ -347,11 +366,24 @@ defmodule Burnish.Formatter do
   defp weight({:__block__, _meta, [single]}), do: weight(single)
   # `unless` is an `if` over a negation, and weighs as one.
   defp weight({:unless, meta, args}), do: 1 + weight({:if, meta, args})
+  # An `if` whose `do` branch is another `if` weighs one more than its
+  # parts: nesting reads no simpler than the negation it saves, as when
+  # turning a `cond` that starts with `not c` around would nest the rest
+  # of it under `c`.
+  defp weight({:if, _meta, [c, [{k, body} | rest]]}) do
+    nested = if nested_if?(body), do: 1, else: 0
+    nested + weight(:if) + weight([c, [{k, body} | rest]])
+  end
+
   defp weight({_name, _meta, context}) when is_atom(context), do: 1
   defp weight({form, _meta, args}) when is_list(args), do: weight(form) + weight(args)
   defp weight({a, b}), do: weight(a) + weight(b)
   defp weight(list) when is_list(list), do: list |> Enum.map(&weight/1) |> Enum.sum()
   defp weight(_leaf), do: 1
+
+  defp nested_if?({:__block__, _meta, [single]}), do: nested_if?(single)
+  defp nested_if?({form, _meta, [_c, [_ | _]]}) when form in [:if, :unless], do: true
+  defp nested_if?(_body), do: false
 
   # Whether the file's calls cannot be told apart from macros by their
   # names: it overrides Kernel's imports, or calls an Elixir module

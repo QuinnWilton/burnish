@@ -407,6 +407,16 @@ are proved and available through the `:burnish` option, but off. Over
 the corpus the literal rules rewrote one file, an elixir-ls test
 fixture holding `if true do :ok else :error end` on purpose.
 
+Two shapes the rules make read worse than what they replace, and the
+formatter refuses them, as it does a block of statements as an
+operand. An `if` block as an operand (`a || if b do ... end`, from
+`if a do a else if b ... end end`) sits in the middle of an expression,
+and the formatter refuses a rewrite that makes more of them than the
+code had. And turning `if !c do x else if d ... end end` around, to
+drop the negation, nests the `if` that was the `else` under `c`: the
+formatter's weight counts an `if` whose `do` is an `if` one more, so
+the negation it saves no longer pays for it.
+
 Counted by the rules behind each rewrite over the workspace and the
 corpus, the default set is carried by a few. Of some eight hundred and
 fifty rewrites, two in five use no rule: a default dropped, or a `cond`

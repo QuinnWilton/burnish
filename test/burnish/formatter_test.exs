@@ -99,7 +99,8 @@ defmodule Burnish.FormatterTest do
     # Without an `else`, `a || nil` would say no more.
     assert format("def f(a), do: if(a, do: a)\n") == "def f(a), do: if(a, do: a)\n"
 
-    # What the rewrite builds afresh keeps an `if` without an `else`.
+    # `a || if b do ... end` would put a block in the middle of an
+    # expression, which reads no simpler: the `if` stays.
     source = """
     def f(a, b) do
       if a do
@@ -112,14 +113,7 @@ defmodule Burnish.FormatterTest do
     end
     """
 
-    assert format(source) == """
-           def f(a, b) do
-             a ||
-               if b do
-                 g(b)
-               end
-           end
-           """
+    assert format(source) == source
 
     # `if` calls `a.()` twice, and `||` would call it once.
     assert format("def f(a, b), do: if(a.(), do: a.(), else: b)\n") ==
@@ -214,6 +208,26 @@ defmodule Burnish.FormatterTest do
       ready?(a) -> run(a)
       done?(a) -> :ok
       true -> wait(a)
+    end
+    """
+
+    assert format(source) == source
+  end
+
+  test "leaves an if alone that turning around would nest" do
+    # `if c` with the `if` that was the `else` as its `do` nests one
+    # deeper, for the negation it saves.
+    source = """
+    def f(c, d) do
+      if !ready?(c) do
+        :wait
+      else
+        if d do
+          run(c)
+        else
+          stop(c)
+        end
+      end
     end
     """
 
