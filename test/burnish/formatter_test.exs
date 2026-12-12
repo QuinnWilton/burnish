@@ -33,6 +33,17 @@ defmodule Burnish.FormatterTest do
              "def f(c), do: !(c == 1)\n"
   end
 
+  test "drops what a boolean already says" do
+    assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
+             "def f(x, y), do: x == y\n"
+
+    assert format("def f(x, y), do: !!(x == y) and (x == 1) == false\n") ==
+             "def f(x, y), do: x == y and !(x == 1)\n"
+
+    # `x` may be any term, so `x == true` is not `x`.
+    assert format("def f(x), do: x == true\n") == "def f(x), do: x == true\n"
+  end
+
   test "leaves an expression alone when a comment lies within it" do
     # Swapping the branches would leave each comment above the other's code.
     source = """

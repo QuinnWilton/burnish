@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Rules for booleans, by a proved `Burnish.Core.boolean?/1`: `!!x`,
+  `x == true`, `x == false`, `if x, do: true, else: false`, `x && true`
+  and `x || false`, for `x` known to be a boolean. On by default.
+
 - More proved rules: `x * 1`, `x - 0`, `x - x`, `x == x`, `if !c`
   with an `else` (branches swapped), `if c, do: false, else: true`,
   `a && a`, `a || a`, and an `if`, `&&` or `||` decided by a literal.

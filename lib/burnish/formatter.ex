@@ -36,7 +36,22 @@ defmodule Burnish.Formatter do
   # && x`), as a literal condition is often a switch left in on purpose;
   # and those that remove a probable mistake (`x - x`, `x == x`, `a &&
   # a`), as a formatter should not hide what a linter would flag.
-  @rules [:add_zero, :mul_zero, :mul_one, :sub_zero, :add_comm, :if_same, :if_not, :if_negate]
+  @rules [
+    :add_zero,
+    :mul_zero,
+    :mul_one,
+    :sub_zero,
+    :add_comm,
+    :if_same,
+    :if_not,
+    :if_negate,
+    :not_not,
+    :eq_true,
+    :eq_false,
+    :if_bool,
+    :and_true,
+    :or_false
+  ]
 
   # Kernel's functions evaluate their arguments; so do the forms that run
   # the code in their blocks and clauses.
