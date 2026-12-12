@@ -483,6 +483,16 @@ nil`), or whose branches simplify. Printing it as the `if`, as a first
 try did, rewrote a third more files of the workspace and simplified
 none of them.
 
+A string is the same case: a string as a pattern matches that string
+alone, and `==` with a binary decides exactly that, as the only term
+equal to a binary is itself (Lynx states this for atoms only;
+`test/laws/terms` proves it for bitstrings). A string clause and then a
+wildcard is about half as common as an atom's across the workspace and
+the corpus. It needed strings to lower to literals, where before every
+string was an opaque call, a leaf the world answers: a string is now a
+value, so comparing with one is `total?/1` and `case s do "a" -> x; _
+-> x end` is `x`.
+
 A `cond` of several conditions, ending in `true`, is a chain of `if`s
 as exactly, and lowering it so was tried against the workspace. What
 the rules then do to it is merge clauses with the same body into one

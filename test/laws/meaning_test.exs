@@ -139,8 +139,9 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
-  # `case c do a -> t; _ -> e end`, for an atom `a`: the clause for `a`
-  # matches only `a` itself, which is what `==` with an atom decides, and
+  # `case c do a -> t; _ -> e end`, for an atom or a string `a`: the
+  # clause for `a` matches only `a` itself, which is what `==` with an
+  # atom or a binary decides, and
   # the wildcard takes every other value, so it never raises
   # `CaseClauseError`, whatever the subject.
   @doc false
@@ -238,7 +239,7 @@ defmodule Burnish.MeaningLawsTest do
   end
 
   laws "the core means Elixir" do
-    postlude ["semantics", "meaning"]
+    postlude ["terms", "semantics", "meaning"]
 
     law if_then_lowers(c, t, env, s),
       ensures: if_then(c, t, env, s) === outcome({:if, c, t, {:lit, nil}}, env, s),
@@ -277,7 +278,7 @@ defmodule Burnish.MeaningLawsTest do
       proof: ~LEAN"exact MeaningLaws.case_false_wild_lowers _ _ _ _ _ requires"
 
     law case_atom_lowers(c, a, t, e, env, s),
-      requires: is_atom(a),
+      requires: is_atom(a) or is_binary(a),
       ensures:
         case_atom(c, a, t, e, env, s) ===
           outcome({:if, {:op, :eq, c, {:lit, a}}, t, e}, env, s),

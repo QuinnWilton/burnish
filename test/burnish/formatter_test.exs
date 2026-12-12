@@ -498,6 +498,48 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "simplifies a case on a string with a wildcard clause" do
+    assert format("""
+           def f(s) do
+             case s do
+               "a" -> true
+               _ -> false
+             end
+           end
+
+           def g(s, x) do
+             case String.trim(s) do
+               "" -> x
+               _ -> x
+             end
+           end
+           """) == """
+           def f(s) do
+             s == "a"
+           end
+
+           def g(s, x) do
+             case String.trim(s) do
+               "" -> x
+               _ -> x
+             end
+           end
+           """
+  end
+
+  test "keeps a case on a string a case where its branches do not simplify" do
+    source = """
+    def f(s) do
+      case s do
+        "a" -> :yes
+        _ -> :no
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "keeps a case on an atom a case where its branches do not simplify" do
     source = """
     def f(op, a) do

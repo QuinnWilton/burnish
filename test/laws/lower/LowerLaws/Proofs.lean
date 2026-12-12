@@ -3,6 +3,7 @@ module
 public import Elixir.Burnish.Lower
 public import Elixir.Burnish.LowerLawsTest
 public import Lowering
+public import Terms
 
 @[expose] public section
 
@@ -36,6 +37,21 @@ theorem lower_atom (s : String) :
   rw [«lower/1».eq_def]
   simp [«literal/1», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»]
 
+theorem lower_binary (b : ByteArray) (vd : Term.Bitstring.Valid b 0) :
+    «lower/1» (.bitstring b 0 vd) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "lit", .bitstring b 0 vd]]) := by
+  rw [«lower/1».eq_def]
+  simp [«literal/1», Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»,
+    Erlang.erlang.«is_binary/1»]
+
+/-- A value `is_binary/1` accepts is a bitstring of whole bytes. -/
+theorem binary_of {x : Term} (h : Erlang.erlang.«is_binary/1» x = .ok Term.true) :
+    ∃ b vd, x = .bitstring b 0 vd := by
+  unfold Erlang.erlang.«is_binary/1» at h
+  split at h
+  · exact ⟨_, _, rfl⟩
+  · simp [Term.true, Term.false] at h
+
 /-- `raise_ast/2`'s output, lowered: the term it was built from. -/
 abbrev LowersTo (e : Term) (r : Term) : Prop :=
   «lower/1» r = .ok (.tuple #[.atom "ok", e])
@@ -45,7 +61,7 @@ macro "lower_node" : tactic => `(tactic| (
   try simp only [LowersTo] at *
   rw [«lower/1».eq_def]
   simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«is_integer/1», «key/1»,
-    «literal/1», lower_integer, lower_atom]))
+    «literal/1», lower_integer, lower_atom, lower_binary]))
 
 -- Each branch of the literal case uses only some of its simp lemmas.
 set_option linter.unusedSimpArgs false in
@@ -55,7 +71,10 @@ theorem raise_ast_lowers (e : Term) :
   | case1 v =>
     intro h m
     simp [«printable?/1», Lynx.Except.orElse_eq_true, Term.true] at h
-    cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at h <;>
+    by_cases hb : Erlang.erlang.«is_binary/1» v = .ok Term.true
+    · obtain ⟨b, vd, rfl⟩ := binary_of hb
+      cases m <;> simp [«raise_ast/2», LowersTo, lower_binary] <;> lower_node
+    cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», hb] at h <;>
       cases m <;>
       simp [«raise_ast/2», LowersTo, lower_integer, lower_atom, «literal/1»,
         Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»,
@@ -396,6 +415,25 @@ theorem key_of {k : Term} {n : String} (h : «key?/2» k (.atom n) = .ok Term.tr
       · simp [hx] at h
     · simp at h
 
+/-- And for a string's key. -/
+theorem key_of_binary {k : Term} {b : ByteArray} {vd : Term.Bitstring.Valid b 0}
+    (h : «key?/2» k (.bitstring b 0 vd) = .ok Term.true) :
+    «key/1» k = .ok (.bitstring b 0 vd) := by
+  by_cases hk : k = .bitstring b 0 vd
+  · subst hk
+    simp [«key/1»]
+  · simp only [«key?/2», Erlang.erlang.«=:=/2», Term.equalExact_eq_decide,
+      Terms.compareExact_eq_bitstring, hk, decide_false, Bool.false_eq_true, ite_false] at h
+    simp only [Term.false, Lynx.Except.orElse_false] at h
+    split at h
+    · next m x =>
+      simp only [Lynx.Except.guard_eq] at h
+      by_cases hx : x = .bitstring b 0 vd
+      · subst hx
+        simp [«key/1»]
+      · simp [hx, Terms.compareExact_eq_bitstring] at h
+    · simp at h
+
 /-- Lowers a form's node, given what its parts lower to. -/
 macro "shape_node" : tactic => `(tactic| (
   split
@@ -531,6 +569,27 @@ theorem lower_case_atom {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term} {n : String}
     simp_all [Erlang.erlang.«is_atom/1»]
   · simp_all [Erlang.erlang.«is_atom/1»]
 
+/-- A `case` with a clause for a string and then a wildcard lowers to the
+`if` on `==`, whatever its subject. -/
+theorem lower_case_binary {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term} {b : ByteArray}
+    {vd : Term.Bitstring.Valid b 0}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (h1 : «lower/1» b1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (h2 : «lower/1» b2 = .ok (.tuple ⟨[.atom "ok", l2]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do")) (hp1 : «key/1» p1 = .ok (.bitstring b 0 vd))
+    (hw : «wildcard?/1» p2 = .ok (.atom "true")) :
+    «lower/1» (caseNode md s kd m1 p1 b1 m2 p2 b2) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "if",
+        .tuple #[.atom "op", .atom "eq", s1, .tuple #[.atom "lit", .bitstring b 0 vd]], l1, l2]]) := by
+  obtain ⟨wn, wm, wc, rfl⟩ := wildcard_shape hw
+  have hk2 : «key/1» (.tuple ⟨[.atom wn, wm, .atom wc]⟩) =
+      .ok (.tuple ⟨[.atom wn, wm, .atom wc]⟩) := by
+    simp [«key/1»]
+  rw [«lower/1».eq_def]
+  simp only [caseNode, Term.list]
+  rcases boolean_bool s1 with hb | hb <;>
+    simp_all [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»]
+
 /-- A `case` with a `true` clause and then a wildcard, on a subject that
 lowers to a boolean, lowers to the `if`. -/
 theorem lower_case_tw {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 : Term}
@@ -574,13 +633,26 @@ theorem case_atom_shape (s t e md m1 m2 kd pa a w : Term)
   obtain ⟨h123, hw⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp requires
   obtain ⟨h12, hpa⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h123
   obtain ⟨hd, ha⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h12
-  obtain ⟨n, rfl⟩ : ∃ n, a = .atom n := by
-    cases a <;> simp [Erlang.erlang.«is_atom/1»] at ha ⊢
+  have hab : (∃ n, a = .atom n) ∨ ∃ b vd, a = .bitstring b 0 vd := by
+    cases a <;> simp [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»] at ha ⊢
+    all_goals (split at ha <;> simp_all)
   have hkd := key_of hd
-  have hkp := key_of hpa
   obtain ⟨ls, hs⟩ := lower_returns s
   obtain ⟨lt, hlt⟩ := lower_returns t
   obtain ⟨le, hle⟩ := lower_returns e
+  rcases hab with ⟨n, rfl⟩ | ⟨b, vd, rfl⟩
+  rotate_left
+  · have hkp := key_of_binary hpa
+    simp only [«case_atom_shape:ensures/10», «case_atom_lowers?/10», hs, hlt, hle, bind, Except.bind,
+      pure, Except.pure]
+    split
+    · rename_i s1 t1 e1
+      have h := lower_case_binary (md := md) (m1 := m1) (m2 := m2) hs hlt hle hkd hkp hw
+      simp only [caseNode] at h
+      rcases boolean_bool s1 with hb | hb <;>
+        simp_all [Erlang.erlang.«=:=/2», Term.true, Erlang.erlang.«is_boolean/1»]
+    · rfl
+  have hkp := key_of hpa
   simp only [«case_atom_shape:ensures/10», «case_atom_lowers?/10», hs, hlt, hle, bind, Except.bind,
     pure, Except.pure]
   split
@@ -701,7 +773,11 @@ theorem literal_shape (v md : Term)
   simp only [«literal_shape:requires/2»] at requires
   simp only [«literal_shape:ensures/2», «literal_lowers?/2»]
   rw [lower_block]
-  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at requires <;>
+  by_cases hb : Erlang.erlang.«is_binary/1» v = .ok Term.true
+  · obtain ⟨b, vd, rfl⟩ := binary_of hb
+    simp [lower_binary, Erlang.erlang.«=:=/2»]
+  simp only [Term.true] at hb
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», hb] at requires <;>
     simp [lower_integer, lower_atom, Erlang.erlang.«=:=/2»]
 
 theorem lower_variable (s c : String) (md : Term) :
@@ -728,6 +804,20 @@ theorem matches_atom (s : String) : «matches?/1» (.atom s) = .ok Term.false :=
 theorem matches_integer (n : Int) : «matches?/1» (.integer n) = .ok Term.false := by
   rw [«matches?/1».eq_def]
   all_goals first | rfl | (split <;> simp_all [Term.false])
+
+theorem matches_bitstring (b : ByteArray) (bits : Fin 8) (vd : Term.Bitstring.Valid b bits) :
+    «matches?/1» (.bitstring b bits vd) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all [Term.false])
+
+/-- An atom or a bitstring, a `case` clause's pattern, holds no match. -/
+theorem matches_of_atomOrBinary {v : Term} (h : atomOrBinary v = .atom "true") :
+    «matches?/1» v = .ok Term.false := by
+  unfold atomOrBinary at h
+  split at h
+  · exact matches_atom _
+  · exact matches_bitstring _ _ _
+  · simp at h
 
 theorem matches_nil : «matches?/1» .nil = .ok Term.false := by
   rw [«matches?/1».eq_def]
@@ -812,7 +902,7 @@ theorem literal_ok {x t : Term} (h : «literal/1» x = .ok (.tuple #[.atom "ok",
     «matches?/1» x = .ok Term.false := by
   unfold «literal/1» at h
   cases x <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at h <;>
-    first | exact opaque_ok h | exact matches_atom _ | exact matches_integer _
+    first | exact opaque_ok h | exact matches_atom _ | exact matches_integer _ | exact matches_bitstring _ _ _
 
 /-- A key `lower/1` reads holds no match. -/
 theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
@@ -826,6 +916,19 @@ theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
   · simp at h
     subst h
     exact matches_atom _
+
+/-- A key whose value is an atom or a bitstring holds no match. -/
+theorem key_ok_atomOrBinary {k v : Term} (h : «key/1» k = .ok v)
+    (ha : atomOrBinary v = .atom "true") : «matches?/1» k = .ok Term.false := by
+  unfold «key/1» at h
+  split at h
+  · simp at h
+    subst h
+    rw [matches_node (by decide), matches_cons, matches_of_atomOrBinary ha, matches_nil]
+    simp [Term.false]
+  · simp at h
+    subst h
+    exact matches_of_atomOrBinary ha
 
 /-- A pattern `wildcard?/1` takes is a variable, which holds no match. -/
 theorem wildcard_matches {p : Term} (h : «wildcard?/1» p = .ok (.atom "true")) :
@@ -861,13 +964,15 @@ theorem key_false {k : Term} (h : «key/1» k = .ok (.atom "false")) :
 too, and by `ih` holds no match; a part read as a key holds none either. -/
 macro "no_match_clause" h:ident : tactic => `(tactic| (
   try simp only [bind, Except.bind, pure, Except.pure] at $h:ident
+  try simp only [atom_or_binary_eq, Lynx.Except.guard_ok] at $h:ident
   repeat' split at $h:ident
   all_goals first
     | exact opaque_ok $h
     | exact literal_ok $h
     | (simp at $h:ident; done)
     | (simp_all [matches_node, matches_cons, matches_pair, matches_nil, matches_atom, key_do, key_else,
-        key_true, key_false, key_ok, wildcard_matches, Term.false])))
+        key_true, key_false, key_ok, key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary,
+        Term.false])))
 
 theorem lower_block' (md v : Term) :
     «lower/1» (.tuple ⟨[.atom "__block__", md, .cons v .nil]⟩) = «lower/1» v := by

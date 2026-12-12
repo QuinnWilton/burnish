@@ -192,6 +192,23 @@ no `termination_by`/`decreasing_by` suffix can use it.
   in those variables and introduce pattern variables that are copies
   with no equation to them; `rename_i` then names the copies, and the
   proof must use the originals.
+- Lynx states that only an atom is equal to itself, under both `==`
+  and `===` (`compare_eq_atom`, `compareExact_eq_atom`, `@[simp]`), but
+  not the same for a bitstring, though every bitstring is canonical and
+  the proof is the atom's plus `Bitstring.eq_of_toBits_eq`. Burnish
+  proves both in `test/laws/terms`, for a `case` clause on a string.
+- `is_binary/1` matches on a bitstring's last bits being `0`, a match
+  `simp` cannot reduce after `cases` on a term: each proof that cases
+  on a value meets a bitstring goal stuck on that match and needs a
+  `split`. A lemma `is_binary x = .ok true → ∃ b v, x = .bitstring b 0
+  v` (burnish's `binary_of`) would let proofs case on that instead.
+- An `orElse` of two guards (`is_atom(a) or is_binary(a)`) is a
+  computation the tactics that split a function's clauses cannot
+  split, under binders where `rw` cannot reach. Stating its value as a
+  plain function (`atomOrBinary`) and rewriting with `simp only` let
+  the clause tactics go on.
+- Lynx reports a warning's column counting from 1, where Lean counts
+  from 0, which matters to a script that edits by column.
 - A law whose proof passes deletes its `tmp/` translation, so reading
   the Lean a function became means making a law fail first, as with a
   `sorry`. A flag to keep it would help.

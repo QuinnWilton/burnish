@@ -6,10 +6,10 @@ defmodule Burnish.LowerLawsTest do
 
   @moduletag timeout: :infinity
 
-  # A core term the formatter can print: integer and atom literals, and
+  # A core term the formatter can print: integer, atom and binary literals, and
   # variables a program may read (not `_` or `_name`).
   @doc false
-  def printable?({:lit, value}), do: is_integer(value) or is_atom(value)
+  def printable?({:lit, value}), do: is_integer(value) or is_atom(value) or is_binary(value)
   def printable?({:var, name}), do: is_atom(name) and Lower.readable?(name)
 
   def printable?({:op, op, a, b}),
@@ -200,7 +200,7 @@ defmodule Burnish.LowerLawsTest do
   # `lower/1`'s clauses take Lean more than its default budget to
   # translate (its equations), so the groups that reach it get more.
   laws "lowering and raising", options: [maxHeartbeats: 800_000] do
-    postlude ["lowering", "lower"]
+    postlude ["terms", "lowering", "lower"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by
     # structural recursion: its variable clause's guard falls through to
@@ -252,7 +252,8 @@ defmodule Burnish.LowerLawsTest do
       proof: ~LEAN"exact LowerLaws.case_wild_shape _ _ _ _ _ _ _ _ _ _ requires"
 
     law case_atom_shape(s, t, e, meta, m1, m2, kd, pa, a, w),
-      requires: key?(kd, :do) and is_atom(a) and key?(pa, a) and Lower.wildcard?(w),
+      requires:
+        key?(kd, :do) and (is_atom(a) or is_binary(a)) and key?(pa, a) and Lower.wildcard?(w),
       ensures: case_atom_lowers?(s, t, e, meta, m1, m2, kd, pa, a, w),
       proof: ~LEAN"exact LowerLaws.case_atom_shape _ _ _ _ _ _ _ _ _ _ requires"
 
@@ -261,7 +262,7 @@ defmodule Burnish.LowerLawsTest do
       proof: ~LEAN"exact LowerLaws.strict_shape _ _ _"
 
     law literal_shape(v, meta),
-      requires: is_integer(v) or is_atom(v),
+      requires: is_integer(v) or is_atom(v) or is_binary(v),
       ensures: literal_lowers?(v, meta),
       proof: ~LEAN"exact LowerLaws.literal_shape _ _ requires"
 

@@ -252,8 +252,10 @@ theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
 
 theorem literal_returns (v : Term) : Returns («literal/1» v) := by
   unfold «literal/1»
-  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] <;>
-    exact opaque_returns _
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»]
+  all_goals first
+    | exact opaque_returns _
+    | (split <;> simp <;> first | exact returns_ok _ | exact opaque_returns _)
 
 theorem key_returns (k : Term) : Returns («key/1» k) := by
   unfold «key/1»
@@ -298,6 +300,30 @@ theorem is_atom_returns (x : Term) : Returns (Erlang.erlang.«is_atom/1» x) := 
 theorem atoms_returns (x y : Term) :
     Returns (Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y)) := by
   cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»]
+
+/-- What a `case` clause's guard, that its pattern is an atom or a
+binary, decides. -/
+def atomOrBinary : Term → Term
+  | .atom _ => .atom "true"
+  | .bitstring _ 0 _ => .atom "true"
+  | _ => .atom "false"
+
+theorem atom_or_binary_eq (v : Term) :
+    Lynx.Except.orElse (Erlang.erlang.«is_atom/1» v) (Erlang.erlang.«is_binary/1» v) =
+      .ok (atomOrBinary v) := by
+  unfold atomOrBinary
+  cases v <;> simp [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»]
+  all_goals split <;> simp_all
+
+/-- An atom or a bitstring is canonical. -/
+theorem canonical_of_atomOrBinary {v : Term} (h : atomOrBinary v = .atom "true") :
+    Term.Canonical v := by
+  unfold atomOrBinary at h
+  split at h <;> first | constructor | simp at h
+
+theorem atom_or_binary_returns (v : Term) :
+    Returns (Lynx.Except.orElse (Erlang.erlang.«is_atom/1» v) (Erlang.erlang.«is_binary/1» v)) :=
+  ⟨_, atom_or_binary_eq v⟩
 
 theorem atoms_true {x y : Term}
     (h : Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y) =
@@ -344,6 +370,7 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | (apply ret_bind (key_returns _))
   | (apply ret_bind (boolean_returns _))
   | (apply ret_bind (wildcard_returns _))
+  | (apply ret_guard (atom_or_binary_returns _))
   | (apply ret_bind; from_ih $ih)
   | intro _
   | split))
@@ -386,10 +413,12 @@ theorem opaque_canonical {x t : Term} (hx : Term.Canonical x)
 theorem literal_canonical {x t : Term} (hx : Term.Canonical x)
     (h : «literal/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
   unfold «literal/1» at h
-  cases x <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at h <;>
-    first
-      | exact opaque_canonical hx h
-      | (subst h; simp [hx])
+  cases x <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»] at h
+  all_goals first
+    | exact opaque_canonical hx h
+    | (subst h; simp [hx])
+    | (split at h <;> simp at h <;>
+        first | exact opaque_canonical hx h | (subst h; simp [hx]))
 
 theorem variable_canonical {s : String} {c t : Term}
     (h : «variable/2» (.atom s) c = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
@@ -405,12 +434,13 @@ theorem variable_canonical {s : String} {c t : Term}
 parts canonical as parts of a canonical term or by `ih`. -/
 macro "canonical_clause" h:ident : tactic => `(tactic| (
   try simp only [bind, Except.bind, pure, Except.pure] at $h:ident
+  try simp only [atom_or_binary_eq, Lynx.Except.guard_ok] at $h:ident
   repeat' split at $h:ident
   all_goals first
     | exact opaque_canonical (by assumption) $h
     | exact literal_canonical (by assumption) $h
     | (simp at $h:ident; done)
-    | (simp at $h:ident; subst $h; simp_all)))
+    | (simp at $h:ident; subst $h; simp_all [canonical_of_atomOrBinary])))
 
 set_option maxHeartbeats 1000000 in
 theorem lower_canonical (x : Term) :

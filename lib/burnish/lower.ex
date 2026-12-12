@@ -184,11 +184,12 @@ defmodule Burnish.Lower do
   # whose every value is a boolean, is an `if`: no other value reaches
   # it, so it never raises `CaseClauseError`. On any other subject the
   # two differ, and so for a `true` or `false` clause and then one for
-  # any value (`_` or `_name`). On any subject, a clause for an atom and
-  # then one for any value is an `if` on `==`, which is `===` where one
-  # side is an atom. Any other `case` stays a call: an integer pattern
-  # matches only integers and `==` takes `1.0` for `1`, and a clause
-  # that binds would need its variable substituted.
+  # any value (`_` or `_name`). On any subject, a clause for an atom or
+  # a string and then one for any value is an `if` on `==`, which is
+  # `===` where one side is an atom or a binary. Any other `case` stays a
+  # call: an integer pattern matches only integers and `==` takes `1.0`
+  # for `1`, and a clause that binds would need its variable
+  # substituted.
   def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
     with {:ok, s} <- lower(s),
          {:ok, b1} <- lower(b1),
@@ -212,7 +213,7 @@ defmodule Burnish.Lower do
             _false -> opaque(code)
           end
 
-        {:do, a, _p2, _bool} when is_atom(a) ->
+        {:do, a, _p2, _bool} when is_atom(a) or is_binary(a) ->
           case wildcard?(p2) do
             true -> {:ok, {:if, {:op, :eq, s, {:lit, a}}, b1, b2}}
             _false -> opaque(code)
@@ -226,7 +227,9 @@ defmodule Burnish.Lower do
 
   def lower(value), do: literal(value)
 
-  defp literal(value) when is_integer(value) or is_atom(value), do: {:ok, {:lit, value}}
+  defp literal(value) when is_integer(value) or is_atom(value) or is_binary(value),
+    do: {:ok, {:lit, value}}
+
   defp literal(value), do: opaque(value)
 
   defp opaque(code) do

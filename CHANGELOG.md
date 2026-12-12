@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A string literal is a value in the core, no longer an opaque call, and
+  a `case` with a string's clause and then a wildcard lowers to an `if`
+  on `==`, as one on an atom does: `case s do "a" -> true; _ -> false
+  end` is `s == "a"`.
 - A law proves what a closure in the core would mean, before the
   engine has one: `{:map, xs, {:fn, x, body}}`, evaluated as the body's
   outcome for each element of a proper list in turn, is what

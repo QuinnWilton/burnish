@@ -5,15 +5,15 @@ defmodule Burnish.Test.CoreGen do
 
   # Core expressions over a few variables and small literals, with
   # zeroes, ones and repeated subterms common enough for the rules to
-  # fire, and `if`s on `==` with an atom, the form a `case` on an atom
-  # lowers to.
+  # fire, and `if`s on `==` with an atom or a string, the form a `case`
+  # on one lowers to.
   @spec expr() :: StreamData.t(Burnish.Core.t())
   def expr do
     leaf =
       one_of([
         map(integer(0..3), &{:lit, &1}),
         constant({:lit, 0}),
-        map(member_of([true, false, nil, :a]), &{:lit, &1}),
+        map(member_of([true, false, nil, :a, "a"]), &{:lit, &1}),
         map(member_of([:x, :y]), &{:var, &1}),
         map(member_of([:f, :g]), &{:call, {&1, [], []}}),
         constant({:call, {:is_atom, [], [:x]}}),
@@ -30,7 +30,7 @@ defmodule Burnish.Test.CoreGen do
         map({member_of([:and, :or]), child, child}, fn {tag, a, b} -> {tag, a, b} end),
         map({child, child, child}, fn {c, t, e} -> {:if, c, t, e} end),
         map({child, child}, fn {c, t} -> {:if, c, t, t} end),
-        map({child, member_of([true, false, nil, :a]), child, child}, fn {s, a, t, e} ->
+        map({child, member_of([true, false, nil, :a, "a"]), child, child}, fn {s, a, t, e} ->
           {:if, {:op, :eq, s, {:lit, a}}, t, e}
         end),
         map({member_of([:sub, :eq, :ne, :lt, :ge]), child}, fn {op, a} -> {:op, op, a, a} end),
@@ -82,7 +82,7 @@ defmodule Burnish.Test.CoreGen do
   @spec env() :: StreamData.t(map())
   def env do
     fixed_map(%{
-      x: one_of([integer(-3..3), constant(1.5), constant(:a), constant(nil)]),
+      x: one_of([integer(-3..3), constant(1.5), constant(:a), constant(nil), constant("a")]),
       y: one_of([integer(-3..3), constant(true), constant(false)])
     })
   end
