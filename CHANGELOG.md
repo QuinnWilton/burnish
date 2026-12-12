@@ -7,6 +7,10 @@
   outcome for each element of a proper list in turn, is what
   `Enum.map_reduce/3` gives with a closure computing that outcome, for
   any body at all (`test/laws/closures_test.exs`).
+- A law proves fusing two such maps into one pass sound when the first
+  body is `total?/1`, whatever the second does: its runs, moved among
+  the second body's, make no calls, never raise, and give the same value
+  in every state.
 - `String.starts_with?/2`, `String.ends_with?/2` and
   `String.contains?/2` with a literal string as their pattern are known
   to return a boolean, so `if String.starts_with?(s, "a"), do: x, else:

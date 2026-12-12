@@ -68,90 +68,84 @@ theorem map_get_ret (m k : Term) (hm : Erlang.erlang.«is_map/1» m = .ok Term.t
 set_option hygiene false in
 /-- An arithmetic operator on two total integer operands returns `w m n`. -/
 local macro "int_total" iha:ident ihb:ident w:term : tactic => `(tactic| (
-  intro s
   simp only [«total?/1»] at h
   obtain ⟨h1, hib⟩ := andAlso_true h
   obtain ⟨h2, hia⟩ := andAlso_true h1
   obtain ⟨hta, htb⟩ := andAlso_true h2
-  obtain ⟨va, ea⟩ := $iha hta s
-  obtain ⟨vb, eb⟩ := $ihb htb s
-  obtain ⟨m, rfl⟩ := integer_spec _ hia env s _ s ea
-  obtain ⟨n, rfl⟩ := integer_spec _ hib env s _ s eb
-  refine ⟨$w m n, ?_⟩
+  obtain ⟨va, ea⟩ := $iha hta
+  obtain ⟨vb, eb⟩ := $ihb htb
+  obtain ⟨m, rfl⟩ := integer_spec _ hia env Term.nil _ Term.nil (ea Term.nil)
+  obtain ⟨n, rfl⟩ := integer_spec _ hib env Term.nil _ Term.nil (eb Term.nil)
+  refine ⟨$w m n, fun s => ?_⟩
   rw [eval_op, ea, andThen_R, eb, andThen_R]
   simp [«attempt/3», «apply_op/3», bind, Except.bind, pure, Except.pure, Lynx.Except.tryWith_ok]))
 
 /-- What `total?` claims: in an environment that is a map, the expression
-returns, making no calls, so the state is as it was. -/
-theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
+returns, making no calls, so the state is as it was, and its value is
+the same in every state. -/
+theorem total_const (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
     (hm : Erlang.erlang.«is_map/1» env = .ok Term.true) :
-    ∀ s, ∃ v, «eval/3» x env s = .ok (R v s) := by
+    ∃ v, ∀ s, «eval/3» x env s = .ok (R v s) := by
   induction x using «total?/1».induct with
-  | case1 value => exact fun s => ⟨value, by simp⟩
+  | case1 value => exact ⟨value, fun s => by simp⟩
   | case2 name =>
-    intro s
     obtain ⟨v, hv⟩ := map_get_ret env name hm
-    exact ⟨v, by simp [eval_var, hv, bind, Except.bind, pure, Except.pure]⟩
+    exact ⟨v, fun s => by simp [eval_var, hv, bind, Except.bind, pure, Except.pure]⟩
   | case3 a b iha ihb =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
-    obtain ⟨va, ea⟩ := iha ha s
-    obtain ⟨vb, eb⟩ := ihb hb s
-    exact ⟨_, by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_eq va vb)]⟩
+    obtain ⟨va, ea⟩ := iha ha
+    obtain ⟨vb, eb⟩ := ihb hb
+    exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_eq va vb)]⟩
   | case4 a b iha ihb =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
-    obtain ⟨va, ea⟩ := iha ha s
-    obtain ⟨vb, eb⟩ := ihb hb s
-    exact ⟨_, by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_ne va vb)]⟩
+    obtain ⟨va, ea⟩ := iha ha
+    obtain ⟨vb, eb⟩ := ihb hb
+    exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R, op_result (apply_ne va vb)]⟩
   | case5 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m + n))
   | case6 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m - n))
   | case7 a b iha ihb => int_total iha ihb (fun m n => Term.integer (m * n))
   | case8 a ih =>
-    intro s
     simp only [«total?/1»] at h
-    obtain ⟨v, ev⟩ := ih h s
-    exact ⟨_, by rw [eval_not, ev, andThen_R]⟩
+    obtain ⟨v, ev⟩ := ih h
+    exact ⟨_, fun s => by rw [eval_not, ev, andThen_R]⟩
   | case9 a b iha ihb =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
-    obtain ⟨v, ev⟩ := iha ha s
-    rw [eval_and, ev, andThen_R]
-    split
-    · exact ihb hb s
-    · exact ⟨v, rfl⟩
+    obtain ⟨v, ev⟩ := iha ha
+    obtain ⟨w, ew⟩ := ihb hb
+    by_cases hv : truthy v
+    · exact ⟨w, fun s => by rw [eval_and, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte, ew]⟩
+    · exact ⟨v, fun s => by rw [eval_and, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte]⟩
   | case10 a b iha ihb =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
-    obtain ⟨v, ev⟩ := iha ha s
-    rw [eval_or, ev, andThen_R]
-    split
-    · exact ⟨v, rfl⟩
-    · exact ihb hb s
+    obtain ⟨v, ev⟩ := iha ha
+    obtain ⟨w, ew⟩ := ihb hb
+    by_cases hv : truthy v
+    · exact ⟨v, fun s => by rw [eval_or, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte]⟩
+    · exact ⟨w, fun s => by rw [eval_or, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte, ew]⟩
   | case11 c t e ihc iht ihe =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨h1, he⟩ := andAlso_true h
     obtain ⟨hc, ht⟩ := andAlso_true h1
-    obtain ⟨v, ev⟩ := ihc hc s
-    rw [eval_if, ev, andThen_R]
-    split
-    · exact iht ht s
-    · exact ihe he s
+    obtain ⟨v, ev⟩ := ihc hc
+    obtain ⟨vt, et⟩ := iht ht
+    obtain ⟨ve, ee⟩ := ihe he
+    by_cases hv : truthy v
+    · exact ⟨vt, fun s => by rw [eval_if, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte, et]⟩
+    · exact ⟨ve, fun s => by rw [eval_if, ev, andThen_R]; simp only [hv, Bool.false_eq_true, ↓reduceIte, ee]⟩
   | case12 a b iha ihb | case13 a b iha ihb | case14 a b iha ihb | case15 a b iha ihb =>
-    intro s
     simp only [«total?/1»] at h
     obtain ⟨ha, hb⟩ := andAlso_true h
-    obtain ⟨va, ea⟩ := iha ha s
-    obtain ⟨vb, eb⟩ := ihb hb s
-    rw [eval_op, ea, andThen_R, eb, andThen_R]
+    obtain ⟨va, ea⟩ := iha ha
+    obtain ⟨vb, eb⟩ := ihb hb
     first
-      | exact ⟨_, op_result (apply_lt va vb)⟩ | exact ⟨_, op_result (apply_gt va vb)⟩
-      | exact ⟨_, op_result (apply_le va vb)⟩ | exact ⟨_, op_result (apply_ge va vb)⟩
+      | exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R]; exact op_result (apply_lt va vb)⟩
+      | exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R]; exact op_result (apply_gt va vb)⟩
+      | exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R]; exact op_result (apply_le va vb)⟩
+      | exact ⟨_, fun s => by rw [eval_op, ea, andThen_R, eb, andThen_R]; exact op_result (apply_ge va vb)⟩
   | case16 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 =>
     exfalso
     unfold «total?/1» at h
@@ -162,6 +156,13 @@ theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
       | exact n9 _ _ rfl | exact n10 _ _ rfl | exact n11 _ _ _ rfl
       | exact n12 _ _ rfl | exact n13 _ _ rfl | exact n14 _ _ rfl | exact n15 _ _ rfl
       | simp [pure, Except.pure, Term.true] at h
+
+/-- What `total?` claims, in one state. -/
+theorem total_spec (x : Term) (h : «total?/1» x = .ok Term.true) (env : Term)
+    (hm : Erlang.erlang.«is_map/1» env = .ok Term.true) :
+    ∀ s, ∃ v, «eval/3» x env s = .ok (R v s) := fun s =>
+  let ⟨v, hv⟩ := total_const x h env hm
+  ⟨v, hv s⟩
 
 /-- `x + 0 → x` keeps evaluation exactly, for `x` whose values are integers. -/
 theorem eval_add_zero (e env s : Term) (hi : «integer?/1» e = .ok Term.true) :

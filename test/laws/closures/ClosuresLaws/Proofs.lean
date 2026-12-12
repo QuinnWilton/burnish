@@ -3,6 +3,7 @@ module
 public import Elixir.Burnish.ClosuresLawsTest
 public import Erlang.program
 public import Semantics.Core
+public import Analyses
 
 @[expose] public section
 
@@ -15,6 +16,13 @@ Lynx translates is a pure Lean function the dispatcher calls (the
 `.pure` lemma Lynx generates for it), so `:lists.mapfoldl/3` over a
 proper list runs it once per element, in order, and the law holds for
 any body at all, by induction on the list (`mapfoldl_core`).
+
+Fusing `Enum.map(Enum.map(xs, f), g)` into one pass reorders the runs
+of the two bodies, which shows only if the first makes a call or
+raises. `total?/1` says it does neither, and its value is the same in
+every state (`Semantics.total_const`), so a total first body maps the
+list to a proper list whatever runs between (`map_total`), and the
+fused map is the two maps for any second body at all (`fusion`).
 
 `fromCore` says what the enumeration returns for each result of the
 core's map: a map that returned gives its list and state, and an
@@ -57,7 +65,7 @@ theorem mapfoldl_core (d : Nat) (x body env : Term) (xs : Term) :
   | case1 =>
     intro s _
     rw [Elixir.Enum.«-map_reduce/3-lists^mapfoldl/2-/3».eq_def, «core_map/5».eq_def]
-    simp [fromCore, Erlang.erlang.«is_function/2», Lynx.Except.guard, closure]
+    simp [fromCore, Erlang.erlang.«is_function/2»]
   | case2 v vs ih =>
     intro s hp
     have hp' : «proper_list?/1» vs = .ok Term.true := by
@@ -151,11 +159,11 @@ theorem elixir_core (d : Nat) (xs x body env s : Term)
   simp only [«elixir_map/5», bind, Except.bind, pure, Except.pure]
   rw [Elixir.Enum.«map_reduce/3».eq_def]
   simp only [Lynx.Except.guard, is_list_of_proper hp, Lynx.Except.tryWith_ok, Term.true]
-  simp only [closure, Term.true] at hm
+  simp only [closure] at hm
   rw [hm]
   by_cases hg : ∃ rs s2, c = .tuple #[.tuple #[.atom "ok", rs], s2]
   · obtain ⟨rs, s2, rfl⟩ := hg
-    simp [fromCore, Lynx.Except.tryWith_ok, hc]
+    simp [fromCore, hc]
   · rw [fromCore_bad hg, Lynx.Except.tryWith_error _ _ _ (by simp)]
     simp [Exception.classTerm, Exception.reason, hc]
 
@@ -170,6 +178,69 @@ theorem map_means (d : Nat) (xs x body env s : Term)
   have henv : Erlang.erlang.«is_map/1» env = .ok Term.true := by
     rw [hp] at requires; simpa [Term.true] using requires
   obtain ⟨c, hc⟩ := core_map_ret x body env henv xs s hp
-  simp [«map_means:ensures/5», elixir_core d xs x body env s hp henv, hc, bind, Except.bind]
+  simp [«map_means:ensures/5», elixir_core d xs x body env s hp henv, hc]
+
+/-- Binding a variable in a map gives a map. -/
+theorem put_map {env : Term} (henv : Erlang.erlang.«is_map/1» env = .ok Term.true) (k v : Term) :
+    ∃ e', Erlang.maps.«put/3» k v env = .ok e' ∧ Erlang.erlang.«is_map/1» e' = .ok Term.true := by
+  cases env <;> simp_all [Erlang.erlang.«is_map/1», Erlang.maps.«put/3», Term.true]
+
+theorem proper_cons (v vs : Term) : «proper_list?/1» (.cons v vs) = «proper_list?/1» vs := by
+  rw [«proper_list?/1».eq_def]
+
+/-- A total body maps a proper list to a proper list, in every state, making no calls. -/
+theorem map_total (x b1 env : Term) (ht : Elixir.Burnish.Core.«total?/1» b1 = .ok Term.true)
+    (henv : Erlang.erlang.«is_map/1» env = .ok Term.true) (xs : Term)
+    (hp : «proper_list?/1» xs = .ok Term.true) :
+    ∃ rs, «proper_list?/1» rs = .ok Term.true ∧ ∀ s, «core_map/5» xs x b1 env s = .ok (Semantics.R rs s) := by
+  induction xs using «proper_list?/1».induct with
+  | case1 => exact ⟨.nil, by rw [«proper_list?/1».eq_def]; rfl, fun s => by rw [«core_map/5».eq_def]; rfl⟩
+  | case2 v vs ih =>
+    rw [proper_cons] at hp
+    obtain ⟨rs, hrs, ers⟩ := ih hp
+    obtain ⟨e', he, hm⟩ := put_map henv x v
+    obtain ⟨r, er⟩ := Semantics.total_const b1 ht e' hm
+    refine ⟨.cons r rs, by rw [proper_cons]; exact hrs, fun s => ?_⟩
+    rw [«core_map/5».eq_def]
+    simp [he, Semantics.outcome_of_ok (er s), ers s, pure, Except.pure]
+  | case3 xs n1 n2 =>
+    rw [«proper_list?/1».eq_def] at hp
+    split at hp <;> simp_all [Term.true]
+
+/-- Fusing the maps of a total body and any body keeps evaluation exactly. -/
+theorem fusion (x b1 y b2 env : Term) (ht : Elixir.Burnish.Core.«total?/1» b1 = .ok Term.true)
+    (henv : Erlang.erlang.«is_map/1» env = .ok Term.true) (xs : Term)
+    (hp : «proper_list?/1» xs = .ok Term.true) :
+    ∀ s, «core_fused/7» xs x b1 y b2 env s = «core_map_map/7» xs x b1 y b2 env s := by
+  induction xs using «proper_list?/1».induct with
+  | case1 => intro s; rw [«core_fused/7».eq_def]; simp [«core_map_map/7», «core_map/5», pure, Except.pure]
+  | case2 v vs ih =>
+    intro s
+    rw [proper_cons] at hp
+    obtain ⟨rs, hrs, ers⟩ := map_total x b1 env ht henv vs hp
+    obtain ⟨e', he, hm⟩ := put_map henv x v
+    obtain ⟨r, er⟩ := Semantics.total_const b1 ht e' hm
+    obtain ⟨e2, he2, -⟩ := put_map henv y r
+    obtain ⟨o, ho⟩ := Semantics.outcome_ret b2 e2 s
+    have hcm : «core_map/5» (.cons v vs) x b1 env s = .ok (Semantics.R (.cons r rs) s) := by
+      rw [«core_map/5».eq_def]
+      simp [he, Semantics.outcome_of_ok (er s), ers s, pure, Except.pure]
+    simp only [«core_map_map/7», bind, Except.bind, hcm]
+    rw [«core_fused/7».eq_def, «core_map/5».eq_def]
+    simp only [bind, Except.bind, he, Semantics.outcome_of_ok (er s), he2, ho]
+    simp only [ih hp, «core_map_map/7», ers, bind, Except.bind]
+  | case3 xs n1 n2 =>
+    rw [«proper_list?/1».eq_def] at hp
+    split at hp <;> simp_all [Term.true]
+
+theorem map_fusion (xs x b1 y b2 env s : Term)
+    (requires : «map_fusion:requires/7» xs x b1 y b2 env s = .ok Term.true) :
+    «map_fusion:ensures/7» xs x b1 y b2 env s = .ok Term.true := by
+  simp only [«map_fusion:requires/7»] at requires
+  obtain ⟨h1, ht⟩ := Semantics.andAlso_true requires
+  obtain ⟨hp, hm⟩ := Semantics.andAlso_true h1
+  obtain ⟨rs, hrs, ers⟩ := map_total x b1 env ht hm xs hp
+  obtain ⟨c, hc⟩ := core_map_ret y b2 env hm rs s hrs
+  simp [«map_fusion:ensures/7», fusion x b1 y b2 env ht hm xs hp s, «core_map_map/7», ers, hc]
 
 end ClosuresLaws

@@ -136,6 +136,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   gives with a closure computing it, for any body at all. Lynx
   translates the closure to a pure function the dispatcher calls, so
   the proof is an induction on the list.
+  And fusing two such maps into one pass is sound when the first body
+  is `total?/1`, for any second body: a total body's value is the same
+  in every state (`total_const` in `test/laws/analyses`).
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
   raises, each form lowers to the core term the meaning laws start from
   (its keys plain or wrapped), literals and source variables lower to
