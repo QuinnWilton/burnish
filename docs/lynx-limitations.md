@@ -183,9 +183,11 @@ no `termination_by`/`decreasing_by` suffix can use it.
 - `Term` has no `DecidableEq`, so a statement like "`find/2` gives `ra`
   where it gave `rb`" needs `open Classical` for its `if`.
 - `requires` hypotheses say `= .ok Term.true`, but Lynx's simp lemmas,
-  such as `andAlso_eq_true`, are stated over `.ok (.atom "true")`; they
-  fire only after unfolding `Term.true` by hand, and nothing says why
-  they did not.
+  such as `andAlso_eq_true`, are stated over `.ok (.atom "true")`.
+  `Term.true` is itself `@[simp]`, so plain `simp` unfolds it and the
+  lemmas fire; `simp only [andAlso_eq_true]` and `rw` do not unfold it,
+  so they need `Term.true` in their list. Nothing on `Term.true` says
+  so; a docstring would.
 - `split` on a match over a function's own variables can leave the goal
   in those variables and introduce pattern variables that are copies
   with no equation to them; `rename_i` then names the copies, and the
