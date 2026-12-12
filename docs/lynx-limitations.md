@@ -398,3 +398,17 @@ and every later case is proved by an equation two higher.
 - Would help: equation lemmas for overlapping patterns at a cost that
   grows with the clauses, not their interactions; or lemmas named by
   clause rather than by position.
+
+## A postlude may mention only what every group using it reaches
+
+Lynx translates the functions a laws group reaches, and builds every
+file of every postlude the group names. The shared semantics of
+`Burnish.Core` held lemmas about `integer?/1`, `total?/1` and
+`replace/3`; a new group that reaches only `eval/3` failed to build the
+postlude, as those functions had no translation in it.
+
+- Instead: the postlude is split by what it needs (`test/laws/semantics`
+  for evaluation, `test/laws/analyses` for the analyses), and lemmas
+  about a function only one group reaches live in that group's proofs.
+- Would help: translating the whole of a module a postlude imports, or
+  building only the postlude files a group's proofs import.

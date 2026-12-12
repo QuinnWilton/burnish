@@ -1,0 +1,135 @@
+defmodule Burnish.MeaningLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+
+  import Burnish.Test.Outcome
+
+  @moduletag timeout: :infinity
+
+  # `Burnish.Lower` gives each Elixir form a core term, and the laws on
+  # the core say nothing of that step. Where `Core.eval/3` is written
+  # with the very form the term stands for (`if`, `!`, `+`, `-`, `*`,
+  # `==`, `!=`), the step holds by construction. The forms below lower to
+  # something else, so each law runs Elixir's own form over its
+  # operands' outcomes, in Elixir's order (the condition, then the
+  # branch it picks; or the first operand, then the second if it is
+  # needed), and finds the outcome of the term `Lower` builds. The
+  # operands are any terms at all, so the laws also show that a form
+  # runs an operand only when Elixir would.
+
+  # `if c do t end`: no `else` gives `nil`.
+  @doc false
+  def if_then(c, t, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case if(x, do: :then) do
+          :then -> outcome(t, env, s1)
+          missing -> {{:ok, missing}, s1}
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `unless c do t end`.
+  @doc false
+  def unless_then(c, t, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        case unless(x, do: :then) do
+          :then -> outcome(t, env, s1)
+          missing -> {{:ok, missing}, s1}
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `unless c do t else e end`, written as the code being lowered is.
+  @doc false
+  def unless_else(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      # credo:disable-for-next-line Credo.Check.Refactor.UnlessWithElse
+      {{:ok, x}, s1} -> unless(x, do: outcome(t, env, s1), else: outcome(e, env, s1))
+      other -> other
+    end
+  end
+
+  # `cond do c -> t; true -> e end`, the one `cond` that lowers.
+  @doc false
+  def cond_true(c, t, e, env, s) do
+    case outcome(c, env, s) do
+      {{:ok, x}, s1} ->
+        # credo:disable-for-next-line Credo.Check.Refactor.CondStatements
+        cond do
+          x -> outcome(t, env, s1)
+          true -> outcome(e, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `a && b`: `{:second}` stands for the second operand, so `&&` gives
+  # it exactly when it would go on to `b`, and the falsy `a` otherwise.
+  @doc false
+  def and_also(a, b, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} ->
+        case x && {:second} do
+          {:second} -> outcome(b, env, s1)
+          falsy -> {{:ok, falsy}, s1}
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `a || b`: `||` gives the truthy `a` itself, even one that is
+  # `{:second}`, and goes on to `b` otherwise.
+  @doc false
+  def or_else(a, b, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} ->
+        case x || {:second} do
+          ^x -> {{:ok, x}, s1}
+          {:second} -> outcome(b, env, s1)
+        end
+
+      other ->
+        other
+    end
+  end
+
+  laws "the core means Elixir" do
+    postlude ["semantics", "meaning"]
+
+    law if_then_lowers(c, t, env, s),
+      ensures: if_then(c, t, env, s) === outcome({:if, c, t, {:lit, nil}}, env, s),
+      proof: ~LEAN"exact MeaningLaws.if_then_lowers _ _ _ _"
+
+    law unless_then_lowers(c, t, env, s),
+      ensures: unless_then(c, t, env, s) === outcome({:if, {:not, c}, t, {:lit, nil}}, env, s),
+      proof: ~LEAN"exact MeaningLaws.unless_then_lowers _ _ _ _"
+
+    law unless_else_lowers(c, t, e, env, s),
+      ensures: unless_else(c, t, e, env, s) === outcome({:if, {:not, c}, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.unless_else_lowers _ _ _ _ _"
+
+    law cond_true_lowers(c, t, e, env, s),
+      ensures: cond_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
+      proof: ~LEAN"exact MeaningLaws.cond_true_lowers _ _ _ _ _"
+
+    law and_also_lowers(a, b, env, s),
+      ensures: and_also(a, b, env, s) === outcome({:and, a, b}, env, s),
+      proof: ~LEAN"exact MeaningLaws.and_also_lowers _ _ _ _"
+
+    law or_else_lowers(a, b, env, s),
+      ensures: or_else(a, b, env, s) === outcome({:or, a, b}, env, s),
+      proof: ~LEAN"exact MeaningLaws.or_else_lowers _ _ _ _"
+  end
+end

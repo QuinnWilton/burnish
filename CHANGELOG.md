@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Laws prove that each Elixir form lowered to something other than
+  itself (`unless`, an `if` or `unless` without `else`, a `cond` of one
+  condition, `&&`, `||`) means the core term it lowers to.
+
 - A `cond` of one condition and a final `true ->` is printed as the
   `if` it is (credo's `CondStatements`), and the rules apply to it as
   to an `if`. Any other `cond` is left as it is.

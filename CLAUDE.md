@@ -59,6 +59,12 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/union_find_test.exs` proves `Burnish.UnionFind`: `find/2`
   returns from every id and is idempotent, and a union joins its two
   classes, keeps every class joined before and joins nothing else.
+- `test/laws/meaning_test.exs` proves that each Elixir form `Lower`
+  gives a core term other than itself (`unless`, an `if` or `unless`
+  without `else`, a `cond` of one condition, `&&`, `||`) means that
+  term: Elixir's own form, run over its operands' outcomes in Elixir's
+  order, gives the term's outcome, for any operands at all. Forms whose
+  `eval/3` clause is written with the form itself hold by construction.
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
   raises, and what `raise_like/2` builds, around any original AST,
   lowers back to the term it was given. Elixir's printer and parser are
@@ -68,8 +74,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   with `rule/3`: what `name?/1` computes, and `same_of_eq`.
 - `test/laws/semantics` is a postlude shared by the groups that reason
   about `Burnish.Core`: each form stated with `andThen` (go on from an
-  operand that returned, pass a raise on), evaluation never exhausts,
-  the analyses are sound, and `replace_congr`.
+  operand that returned, pass a raise on), and evaluation never
+  exhausts. `test/laws/analyses` adds that the analyses are sound, for
+  the groups that reach them: Lynx translates only what a group
+  reaches, and a postlude may mention nothing else.
 
 Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:
 add to it whenever Lynx gets in the way of a proof. What the system
