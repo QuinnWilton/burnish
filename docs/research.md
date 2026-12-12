@@ -60,6 +60,13 @@ Each item is a law in `test/laws`, checked by Lean through Lynx.
 - **The union-find** (`union_find_test.exs`): `find/2` returns from every
   id and is idempotent; `union/3` joins its two classes, keeps every
   class it had joined, and joins nothing else.
+- **Lowering** (`lower_test.exs`, `meaning_test.exs`): each form
+  `lower/1` models lowers to a fixed core term, given what its parts
+  lower to; each form lowered to something other than itself (`unless`,
+  an `if` without `else`, a one-condition `cond`, `&&`, `||`) means that
+  term, run over any operands; a literal lowers to itself and a variable
+  to its name, if it is written in source; and code that lowers holds no
+  match (`=`) anywhere, so every variable it reads has one value.
 
 ## Questions answered
 
@@ -235,10 +242,17 @@ checked by a small proved function. The first attempt to translate
 `Enum` or `with ... else`, so the module is written in the shape the
 proofs need (`lynx-limitations.md`).
 
-What no law reaches is Elixir itself: that `Core.eval/3` means what the
-operators mean (it is a shallow embedding, evaluating each form with
-Elixir's own operator, so this holds by construction), and that the
-printer and parser keep the AST. The printer does not: Elixir prints
+What no law reaches is Elixir itself. `Core.eval/3` is a shallow
+embedding: it evaluates each operator with Elixir's own, a literal to
+itself and a variable by looking it up, so these hold by construction
+rather than by proof. That reading every variable from one environment
+is sound rests on Elixir's scoping: code with no match binds nothing
+outside the clauses of a `case`, `fn` or `with` inside it, as the
+`binds_nothing` law's premise; a macro the formatter cannot see past
+could still expand to a binding (`var!(x) = ...`). A call's result is
+assumed to depend only on its code, the environment and the calls made
+before it, which every world the proofs quantify over allows. And the
+printer and parser must keep the AST. The printer does not: Elixir prints
 `(!if c do a else b end) + 1` as `!if c do a else b end + 1`, which
 parses as `!((if ...) + 1)`. Elixir's own `mix format` does the same to
 hand-written `(!if c do a else b end) + 1`, changing what the program

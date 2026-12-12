@@ -4,6 +4,8 @@
 
 - `lower/1` refuses a variable with a context, one a macro built, which
   Elixir treats as another variable than the one written with its name.
+- Laws prove the leaves of lowering: a literal lowers to itself and a
+  variable to its name, and code that lowers holds no match anywhere.
 
 - The world a call runs in now answers it by its code and the calls
   made before it, not with the next result of a fixed list, so the

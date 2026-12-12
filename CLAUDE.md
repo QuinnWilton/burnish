@@ -68,8 +68,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `eval/3` clause is written with the form itself hold by construction.
 - `test/laws/lower_test.exs` proves `Burnish.Lower`: `lower/1` never
   raises, each form lowers to the core term the meaning laws start from
-  (its keys plain or wrapped), and what `raise_like/2` builds, around
-  any original AST, lowers back to the term it was given. Elixir's printer and parser are
+  (its keys plain or wrapped), literals and source variables lower to
+  themselves, code that lowers holds no match, and what `raise_like/2`
+  builds, around any original AST, lowers back to the term it was given. Elixir's printer and parser are
   outside Lynx; `Burnish.Formatter` parses back what it prints instead,
   and a property test holds the whole pipeline end to end.
 - `test/laws/sides` is a postlude shared by the groups that state rules

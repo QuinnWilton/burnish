@@ -113,6 +113,42 @@ defmodule Burnish.LowerLawsTest do
   def binary(:==, a, b), do: {:op, :eq, a, b}
   def binary(:!=, a, b), do: {:op, :ne, a, b}
 
+  # A literal lowers to itself, plain or as the formatter wraps it.
+  @doc false
+  def literal_lowers?(v, meta) do
+    Lower.lower(v) === {:ok, {:lit, v}} and
+      Lower.lower({:__block__, meta, [v]}) === {:ok, {:lit, v}}
+  end
+
+  # A variable lowers to its name if it is written in source, without a
+  # context, and readable; a macro's variable is another one, refused.
+  @doc false
+  def variable_lowers?(name, meta, context) do
+    case {context, Lower.readable?(name)} do
+      {nil, true} -> Lower.lower({name, meta, context}) === {:ok, {:var, name}}
+      _other -> Lower.lower({name, meta, context}) === :error
+    end
+  end
+
+  # Whether a match, `left = right`, occurs anywhere in `code`, outside
+  # node metadata.
+  @doc false
+  def matches?({:=, _meta, [_left, _right]}), do: true
+  def matches?({form, _meta, args}), do: matches?(form) or matches?(args)
+  def matches?({a, b}), do: matches?(a) or matches?(b)
+  def matches?([head | tail]), do: matches?(head) or matches?(tail)
+  def matches?(_leaf), do: false
+
+  # Code that lowers binds nothing, so every variable it reads has the
+  # one value the environment gives it.
+  @doc false
+  def binds_nothing?(code) do
+    case Lower.lower(code) do
+      {:ok, _term} -> not matches?(code)
+      _error -> true
+    end
+  end
+
   laws "lowering and raising" do
     postlude ["lower"]
 
@@ -154,6 +190,20 @@ defmodule Burnish.LowerLawsTest do
       requires: key?(kd, :do) and key?(last, true),
       ensures: cond_lowers?(c, t, e, meta, m1, m2, kd, last),
       proof: ~LEAN"exact LowerLaws.cond_shape _ _ _ _ _ _ _ _ requires"
+
+    law literal_shape(v, meta),
+      requires: is_integer(v) or is_atom(v),
+      ensures: literal_lowers?(v, meta),
+      proof: ~LEAN"exact LowerLaws.literal_shape _ _ requires"
+
+    law variable_shape(name, meta, context),
+      requires: is_atom(name) and is_atom(context),
+      ensures: variable_lowers?(name, meta, context),
+      proof: ~LEAN"exact LowerLaws.variable_shape _ _ _ requires"
+
+    law binds_nothing(code),
+      ensures: binds_nothing?(code),
+      proof: ~LEAN"exact LowerLaws.binds_nothing _"
 
     law not_shape(a, meta),
       ensures: not_lowers?(a, meta),

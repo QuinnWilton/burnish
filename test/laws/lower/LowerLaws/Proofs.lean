@@ -92,6 +92,18 @@ theorem readable_returns (s : String) : Returns («readable?/1» (.atom s)) := b
     · simp
   · simp
 
+theorem readable_bool (s : String) : IsBool («readable?/1» (.atom s)) := by
+  unfold «readable?/1»
+  simp only [Erlang.erlang.«atom_to_binary/1», Erlang.erlang.«atom_to_binary/2»,
+    Lynx.Except.ok_bind]
+  unfold Term.Bitstring.extract
+  split
+  · dsimp only
+    split
+    · split <;> simp [IsBool]
+    · simp [IsBool]
+  · simp [IsBool]
+
 theorem ret_guard {c : Except Exception Term} {b n : Unit → Except Exception α}
     (hc : Returns c) (hb : c = .ok (.atom "true") → Returns (b ())) (hn : Returns (n ())) :
     Returns (Lynx.Except.guard c b n) := by
@@ -496,6 +508,216 @@ theorem binary_shape (form a b md : Term)
     shape_node
   exfalso
   simp [h1, h2, h3, h4, h5, h6, h7] at hf
+
+/-! The leaves: literals and variables. -/
+
+theorem lower_block (md v : Term) :
+    «lower/1» (.tuple #[.atom "__block__", md, Term.list [v]]) = «lower/1» v := by
+  rw [«lower/1».eq_def]
+  simp [Term.list]
+
+theorem literal_shape (v md : Term)
+    (requires : «literal_shape:requires/2» v md = .ok Term.true) :
+    «literal_shape:ensures/2» v md = .ok Term.true := by
+  simp only [«literal_shape:requires/2»] at requires
+  simp only [«literal_shape:ensures/2», «literal_lowers?/2»]
+  rw [lower_block]
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at requires <;>
+    simp [lower_integer, lower_atom, Erlang.erlang.«=:=/2»]
+
+theorem lower_variable (s c : String) (md : Term) :
+    «lower/1» (.tuple #[.atom s, md, .atom c]) = «variable/2» (.atom s) (.atom c) := by
+  rw [«lower/1».eq_def]
+  simp [Erlang.erlang.«is_atom/1»]
+
+theorem variable_shape (n md ctx : Term)
+    (requires : «variable_shape:requires/3» n md ctx = .ok Term.true) :
+    «variable_shape:ensures/3» n md ctx = .ok Term.true := by
+  obtain ⟨s, rfl⟩ := atoms_true requires
+  obtain ⟨c, rfl⟩ : ∃ c, ctx = .atom c := by
+    cases ctx <;> simp [«variable_shape:requires/3», Erlang.erlang.«is_atom/1»] at requires ⊢
+  simp only [«variable_shape:ensures/3», «variable_lowers?/3», lower_variable]
+  rcases readable_bool s with hr | hr <;> by_cases hc : c = "nil" <;>
+    simp [hr, hc, «variable/2», Erlang.erlang.«=:=/2», Term.isMember]
+
+/-! Code that lowers binds nothing. -/
+
+theorem matches_atom (s : String) : «matches?/1» (.atom s) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all [Term.false])
+
+theorem matches_integer (n : Int) : «matches?/1» (.integer n) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all [Term.false])
+
+theorem matches_nil : «matches?/1» .nil = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all [Term.false])
+
+theorem matches_cons (a b : Term) :
+    «matches?/1» (.cons a b) = Lynx.Except.orElse («matches?/1» a) («matches?/1» b) true := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all)
+
+theorem matches_pair (a b : Term) :
+    «matches?/1» (.tuple ⟨[a, b]⟩) = Lynx.Except.orElse («matches?/1» a) («matches?/1» b) true := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all)
+
+/-- A node whose form is not a match's is a match only where its
+arguments hold one. -/
+theorem matches_node {s : String} (hs : s ≠ "=") (md args : Term) :
+    «matches?/1» (.tuple ⟨[.atom s, md, args]⟩) = «matches?/1» args := by
+  rw [«matches?/1».eq_def]
+  split <;> rename_i heq <;>
+    (try simp only [Term.tuple.injEq, Array.mk.injEq, List.cons.injEq, and_true, reduceCtorEq]
+      at heq) <;>
+    (try obtain ⟨h1, h2, h3⟩ := heq) <;> (try subst_vars) <;>
+    simp_all [matches_atom, Term.false]
+
+/-- A variable, its name and context atoms, holds no match. -/
+theorem matches_variable (s c : String) (md : Term) :
+    «matches?/1» (.tuple ⟨[.atom s, md, .atom c]⟩) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  split <;> rename_i heq <;>
+    (try simp only [Term.tuple.injEq, Array.mk.injEq, List.cons.injEq, and_true, reduceCtorEq]
+      at heq) <;>
+    (try obtain ⟨h1, h2, h3⟩ := heq) <;> (try subst_vars) <;>
+    simp_all [matches_atom, Term.false]
+
+theorem orElse_false_both {a b : Except Exception Term} (ha : IsBool a)
+    (h : Lynx.Except.orElse a b true = .ok Term.false) : a = .ok Term.false ∧ b = .ok Term.false := by
+  rcases ha with rfl | rfl <;> simp_all [Term.false]
+
+/-- Where `binds?/1` finds no match, `matches?/1` finds none: it looks
+for fewer, only those with two operands. -/
+theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
+    «matches?/1» x = .ok Term.false := by
+  induction x using «binds?/1».induct with
+  | case1 => simp [«binds?/1», Term.false] at h
+  | case2 form md args nq ihf iha =>
+    have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
+        Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
+      rw [«binds?/1».eq_def]
+      split <;> simp_all
+    rw [e] at h
+    obtain ⟨hf, ha⟩ := orElse_false_both (binds_bool form) h
+    have e' : «matches?/1» (.tuple ⟨[form, md, args]⟩) =
+        Lynx.Except.orElse («matches?/1» form) («matches?/1» args) true := by
+      rw [«matches?/1».eq_def]
+      split <;> simp_all
+    rw [e', ihf hf, iha ha]
+    simp [Term.false]
+  | case3 a b iha ihb =>
+    simp only [«binds?/1»] at h
+    obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
+    rw [matches_pair, iha h1, ihb h2]
+    simp [Term.false]
+  | case4 a b iha ihb =>
+    simp only [«binds?/1»] at h
+    obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
+    rw [matches_cons, iha h1, ihb h2]
+    simp [Term.false]
+  | case5 x n1 n2 n3 n4 =>
+    rw [«matches?/1».eq_def]
+    split <;> simp_all
+
+theorem opaque_ok {x t : Term} (h : «opaque/1» x = .ok (.tuple #[.atom "ok", t])) :
+    «matches?/1» x = .ok Term.false := by
+  unfold «opaque/1» at h
+  rcases binds_bool x with hb | hb
+  · simp [hb] at h
+  · exact matches_of_binds x hb
+
+theorem literal_ok {x t : Term} (h : «literal/1» x = .ok (.tuple #[.atom "ok", t])) :
+    «matches?/1» x = .ok Term.false := by
+  unfold «literal/1» at h
+  cases x <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»] at h <;>
+    first | exact opaque_ok h | exact matches_atom _ | exact matches_integer _
+
+/-- A key `lower/1` reads holds no match. -/
+theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
+    «matches?/1» k = .ok Term.false := by
+  unfold «key/1» at h
+  split at h
+  · simp at h
+    subst h
+    rw [matches_node (by decide), matches_cons, matches_atom, matches_nil]
+    simp [Term.false]
+  · simp at h
+    subst h
+    exact matches_atom _
+
+theorem key_do {k : Term} (h : «key/1» k = .ok (.atom "do")) : «matches?/1» k = .ok Term.false :=
+  key_ok h
+
+theorem key_else {k : Term} (h : «key/1» k = .ok (.atom "else")) :
+    «matches?/1» k = .ok Term.false :=
+  key_ok h
+
+theorem key_true {k : Term} (h : «key/1» k = .ok (.atom "true")) :
+    «matches?/1» k = .ok Term.false :=
+  key_ok h
+
+theorem atoms_both {x y : Term}
+    (h : Lynx.Except.andAlso (Erlang.erlang.«is_atom/1» x) (Erlang.erlang.«is_atom/1» y) =
+      .ok (.atom "true")) : (∃ s, x = .atom s) ∧ ∃ c, y = .atom c := by
+  cases x <;> cases y <;> simp [Erlang.erlang.«is_atom/1»] at h ⊢
+
+/-- A clause of `lower/1` that returned: each part it lowered returned
+too, and by `ih` holds no match; a part read as a key holds none either. -/
+macro "no_match_clause" h:ident : tactic => `(tactic| (
+  try simp only [bind, Except.bind, pure, Except.pure] at $h:ident
+  repeat' split at $h:ident
+  all_goals first
+    | exact opaque_ok $h
+    | exact literal_ok $h
+    | (simp at $h:ident; done)
+    | (simp_all [matches_node, matches_cons, matches_pair, matches_nil, matches_atom, key_do, key_else,
+        key_true, Term.false])))
+
+theorem lower_block' (md v : Term) :
+    «lower/1» (.tuple ⟨[.atom "__block__", md, .cons v .nil]⟩) = «lower/1» v := by
+  rw [«lower/1».eq_def]
+  all_goals first | rfl | simp
+
+theorem lower_binds_nothing (x : Term) :
+    (∃ t, «lower/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) → «matches?/1» x = .ok Term.false := by
+  induction x using «lower/1».induct with
+  | case1 m v ih =>
+    rintro ⟨t, h⟩
+    rw [lower_block'] at h
+    rw [matches_node (by decide), matches_cons, ih ⟨t, h⟩, matches_nil]
+    simp [Term.false]
+  | case2 x nb ih =>
+    rintro ⟨t, h⟩
+    rw [«lower/1».eq_def] at h
+    split at h
+    · exact (nb _ _ rfl).elim
+    · dsimp only at h
+      split at h
+      · next n md c _ =>
+        obtain ⟨v, hv⟩ := atoms_returns n c
+        rw [hv, Lynx.Except.guard_ok] at h
+        split at h
+        · obtain ⟨⟨s, rfl⟩, ⟨c', rfl⟩⟩ := atoms_both hv
+          exact matches_variable s c' md
+        · clear hv
+          try dsimp only at h
+          split at h <;> (try injections) <;> (try injections) <;> (try subst_vars) <;>
+            (try simp only at ih) <;> no_match_clause h
+      · try dsimp only at h
+        split at h <;> (try subst_vars) <;> (try simp only at ih) <;> no_match_clause h
+
+theorem binds_nothing (code : Term) : «binds_nothing:ensures/1» code = .ok Term.true := by
+  simp only [«binds_nothing:ensures/1», «binds_nothing?/1»]
+  obtain ⟨r, hr⟩ := lower_returns code
+  rw [hr, Lynx.Except.ok_bind]
+  split
+  · next t =>
+    rw [lower_binds_nothing code ⟨t, hr⟩]
+    simp [Erlang.erlang.«not/1», Term.false, Term.true]
+  · rfl
 
 /-! The law. -/
 
