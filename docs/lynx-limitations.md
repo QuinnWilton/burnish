@@ -584,3 +584,18 @@ standard library declares the default as any other.
   `GenServer.start_link/3` are left out of `Burnish.Defaults`.
 - Would help: the model's entry points translated as functions too,
   each the call of the next with its default, as the source has them.
+
+## A cutoff ignores its arguments, so `rfl` equates its calls
+
+`cutoff &M.f/n` translates `M.f/n` as a constant that ignores its
+arguments (`Lynx.Except.cutoff "M.f/n"`). A theorem relating two calls
+of it is then true whatever the arguments: `Float.round/1 x =
+Float.round/2 x 7` holds by `rfl`, though Elixir's default is `0`.
+burnish's defaults equations had been proved by `rfl`, so where the
+longer function was cut off they said nothing about the default (all of
+them turned out right). They are now proved by `rw` with the shorter
+function's definition, which leaves its translated call on the left and
+closes only by reducible `rfl`, which does not unfold the cutoff.
+A cutoff as an `opaque` constant, or one taking its arguments into an
+uninterpreted function, would let such a statement be false where it is
+false.

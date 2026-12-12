@@ -20,15 +20,18 @@ defmodule Burnish.DefaultsLawsTest do
 
   # One theorem per entry of `Burnish.Defaults.defaults/0`, named by its
   # module and function (`map_get`), stating the shorter function equal
-  # to the longer one with the default.
+  # to the longer one with the default, and proved by rewriting with the
+  # shorter one's definition: `rfl` proves any default where the longer
+  # function is cut off, as a cutoff ignores its arguments.
   for {module, name, arity, _index, _default} <- Burnish.Defaults.defaults() do
     theorem = "#{Macro.underscore(Atom.to_string(module))}_#{name}"
     short = "Elixir.#{module}.«#{name}/#{arity - 1}»"
     long = "Elixir.#{module}.«#{name}/#{arity}»"
 
     unless File.read!(@postlude) =~
-             ~r/theorem #{theorem}\b[^\n]*:\n\s*#{Regex.escape(short)}[^=\n]*= #{Regex.escape(long)}/ do
-      raise "#{@postlude} states no equation #{theorem} between #{short} and #{long}"
+             ~r/theorem #{theorem}\b[^\n]*:\n\s*#{Regex.escape(short)}[^=\n]*= #{Regex.escape(long)}[^\n]*:= by rw \[#{Regex.escape(short)}\]\n/ do
+      raise "#{@postlude} states no equation #{theorem} between #{short} and #{long}, " <>
+              "proved by rewriting with #{short}"
     end
   end
 

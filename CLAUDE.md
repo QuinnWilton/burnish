@@ -97,7 +97,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   (`test/laws/defaults`) that the shorter function is the longer one
   applied to the default, so the two calls do the same whatever their
   arguments do (the file does not compile unless the equations name
-  exactly `Defaults.defaults/0`). One law reaches every pair, as Lynx
+  exactly `Defaults.defaults/0`, each proved by rewriting with the
+  shorter function: `rfl` equates any default where Lynx cuts the
+  longer function off, as a cutoff ignores its arguments). One law reaches every pair, as Lynx
   translates only what a law reaches; an equation between functions is
   not a law's shape, which compares two runs that must end.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
