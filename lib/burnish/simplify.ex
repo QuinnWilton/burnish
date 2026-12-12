@@ -23,10 +23,11 @@ defmodule Burnish.Simplify do
   @spec simplify(Core.t(), [option()]) :: result()
   def simplify(term, opts \\ []) do
     {g, root} = EGraph.add(EGraph.new(), term)
+    written = g.next
     rules = Keyword.get(opts, :rules, @rules)
     budget = Keyword.get(opts, :nodes, 2_000)
     g = saturate(g, Keyword.get(opts, :iterations, 6), budget, rules)
-    best = extract(g, EGraph.find(g, root))
+    best = extract(g, EGraph.find(g, root), written)
 
     if EGraph.size(best) < EGraph.size(term) do
       {g, best_id} = EGraph.add(g, best)
@@ -128,28 +129,39 @@ defmodule Burnish.Simplify do
   defp matches(_g, _node, _w, _lits), do: []
 
   # The smallest term in the class of `root`.
-  defp extract(g, root) do
-    best = best(g, %{})
-    Map.fetch!(best, root)
+  # The smallest term in each class. Among terms of one size it prefers
+  # the one with fewest nodes the rules made, those with ids from
+  # `written` on: without that, `add_comm` could hand back `b + a` where
+  # the author wrote `a + b`, for nothing.
+  defp extract(g, root, written) do
+    {term, _cost} = Map.fetch!(best(g, %{}, written), root)
+    term
   end
 
-  defp best(g, known) do
+  defp best(g, known, written) do
     next =
       Enum.reduce(g.nodes, known, fn {id, node}, acc ->
-        kids = EGraph.children(node)
+        kids = Enum.map(EGraph.children(node), &EGraph.find(g, &1))
 
-        if Enum.all?(kids, &Map.has_key?(acc, EGraph.find(g, &1))) do
-          term = rebuild_term(node, Enum.map(kids, &Map.fetch!(acc, EGraph.find(g, &1))))
+        if Enum.all?(kids, &Map.has_key?(acc, &1)) do
+          picked = Enum.map(kids, &Map.fetch!(acc, &1))
+          term = rebuild_term(node, Enum.map(picked, &elem(&1, 0)))
+          made = if id >= written, do: 1, else: 0
 
-          Map.update(acc, EGraph.find(g, id), term, fn old ->
-            if EGraph.size(term) < EGraph.size(old), do: term, else: old
+          cost =
+            Enum.reduce(picked, {1, made}, fn {_, {size, novel}}, {s, n} ->
+              {s + size, n + novel}
+            end)
+
+          Map.update(acc, EGraph.find(g, id), {term, cost}, fn {_, old} = kept ->
+            if cost < old, do: {term, cost}, else: kept
           end)
         else
           acc
         end
       end)
 
-    if next == known, do: known, else: best(g, next)
+    if next == known, do: known, else: best(g, next, written)
   end
 
   defp rebuild_term({:lit, _} = node, []), do: node
