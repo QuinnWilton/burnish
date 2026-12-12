@@ -281,9 +281,10 @@ defmodule Burnish.Simplify do
         do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
         else: []
 
-    # `if a, do: a, else: b → a || b`, and `&&` the other way round.
+    # `if a, do: a, else: b → a || b`, and `&&` the other way round. Not
+    # for an `if` without an `else`: `a || nil` says no more than it.
     if_or =
-      if EGraph.find(g, c) == EGraph.find(g, t) and wc[:total],
+      if EGraph.find(g, c) == EGraph.find(g, t) and nil not in lits(g, m, e) and wc[:total],
         do: [{:if_or, {:if, wc[:total], wc[:total], e_any}, {:or, wc[:total], e_any}}],
         else: []
 

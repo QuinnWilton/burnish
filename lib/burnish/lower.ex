@@ -262,6 +262,10 @@ defmodule Burnish.Lower do
   def raise_ast({:and, a, b}, meta), do: {:&&, meta, [raise_ast(a, meta), raise_ast(b, meta)]}
   def raise_ast({:or, a, b}, meta), do: {:||, meta, [raise_ast(a, meta), raise_ast(b, meta)]}
 
+  # An `else` of `nil` is the one `if` gives without one.
+  def raise_ast({:if, c, t, {:lit, nil}}, meta),
+    do: {:if, meta, [raise_ast(c, meta), [do: raise_ast(t, meta)]]}
+
   def raise_ast({:if, c, t, e}, meta),
     do: {:if, meta, [raise_ast(c, meta), [do: raise_ast(t, meta), else: raise_ast(e, meta)]]}
 

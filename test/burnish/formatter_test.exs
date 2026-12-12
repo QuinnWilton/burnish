@@ -60,6 +60,31 @@ defmodule Burnish.FormatterTest do
     assert format("def f(a, b), do: if(a, do: a, else: b)\n") == "def f(a, b), do: a || b\n"
     assert format("def f(a, b), do: if(a, do: b, else: a)\n") == "def f(a, b), do: a && b\n"
 
+    # Without an `else`, `a || nil` would say no more.
+    assert format("def f(a), do: if(a, do: a)\n") == "def f(a), do: if(a, do: a)\n"
+
+    # What the rewrite builds afresh keeps an `if` without an `else`.
+    source = """
+    def f(a, b) do
+      if a do
+        a
+      else
+        if b do
+          g(b)
+        end
+      end
+    end
+    """
+
+    assert format(source) == """
+           def f(a, b) do
+             a ||
+               if b do
+                 g(b)
+               end
+           end
+           """
+
     # `if` calls `a.()` twice, and `||` would call it once.
     assert format("def f(a, b), do: if(a.(), do: a.(), else: b)\n") ==
              "def f(a, b), do: if(a.(), do: a.(), else: b)\n"

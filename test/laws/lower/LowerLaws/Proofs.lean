@@ -242,9 +242,15 @@ theorem raise_ast_lowers (e : Term) :
     obtain ⟨rc, hrc, hlc⟩ := ihc hc m
     obtain ⟨rt, hrt, hlt⟩ := iht ht m
     obtain ⟨re, hre, hle⟩ := ihe he m
-    simp only [«raise_ast/2», hrc, hrt, hre, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
-      Except.ok.injEq, exists_eq_left']
-    lower_node
+    -- An `else` of `nil` is raised as an `if` without one.
+    by_cases hn : e = .tuple ⟨[.atom "lit", .atom "nil"]⟩
+    · subst hn
+      simp only [«raise_ast/2», hrc, hrt, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
+        Except.ok.injEq, exists_eq_left']
+      lower_node
+    · simp only [«raise_ast/2», hn, hrc, hrt, hre, Lynx.Except.ok_bind, Lynx.Except.pure_eq_ok,
+        Except.ok.injEq, exists_eq_left', not_false_eq_true, implies_true]
+      lower_node
   | case8 x n1 n2 n3 n4 n5 n6 n7 =>
     intro h
     unfold «printable?/1» at h
