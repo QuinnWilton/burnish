@@ -494,7 +494,7 @@ value, so comparing with one is `total?/1` and `case s do "a" -> x; _
 -> x end` is `x`. Over the workspace it rewrites a handful of `case`s
 whose bodies are `true` and `false` into the comparison
 (`case type do "ERC-20" -> true; _ -> false end` is `type ==
-"ERC-20"`), and changes nothing else.
+"ERC-20"`), and changes nothing else; over the corpus, nothing.
 
 A `cond` of several conditions, ending in `true`, is a chain of `if`s
 as exactly, and lowering it so was tried against the workspace. What
