@@ -549,13 +549,25 @@ whose bodies are `true` and `false` into the comparison
 "ERC-20"`), and changes nothing else; over the corpus, nothing.
 
 A `cond` of several conditions, ending in `true`, is a chain of `if`s
-as exactly, and lowering it so was tried against the workspace. What
-the rules then do to it is merge clauses with the same body into one
-condition (`a -> 3; b -> 3` into `a || b -> 3`) and turn a clause whose
-body is a boolean into an operand (`p1 > p2 -> true; p1 < p2 -> false`
-into `p1 > p2 || ...`), undoing a layout the author chose clause by
-clause. It was left out, and a `cond` of several conditions stays a
-call.
+as exactly, and `Lower` lowers it so; a meaning law runs Elixir's own
+`cond` of three clauses against the chain. What the rules do to it,
+left alone, is merge clauses with the same body into one condition
+(`a -> 3; b -> 3` into `a || b -> 3`), fold a `cond` into `||`s, and
+turn it around on a negated first condition, which nests the rest
+under it: over the workspace and the corpus that touched some hundred
+and sixty more files, and about one rewritten `cond` in three came out
+nested. The two formatter refusals above take the nesting and the
+`if` operands; merging clauses undoes a layout the author chose clause
+by clause, so the formatter rewrites a `cond` of several conditions
+only into a `cond` of as many clauses (`keeps_clauses?/2`). What is
+left is a negated last condition turned around with the `true` clause
+(`!same_actor -> error; true -> cng` into `same_actor -> cng; true ->
+error`) and a nested `if` in a clause merged into its condition: a
+dozen files in the workspace and four in the corpus. Allowing merges is
+that one check, and would take the rest. `raise_like/2` prints the
+chain back as a `cond`, each clause with its original meta and its
+parts as written wherever they lower as before, so the blank lines
+between clauses stay.
 
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,

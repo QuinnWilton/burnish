@@ -370,16 +370,51 @@ theorem printable_if_cond {c t e : Term}
     | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp h).1
     | exact ((Lynx.Except.andAlso_eq_true _ _ _).mp ((Lynx.Except.andAlso_eq_true _ _ _).mp h).1).1
 
+/-- `chain/3` prints an `if` chain as a `cond`'s clauses: the original's
+where they lower as before, and otherwise each part as `moved/2` prints
+it. -/
+theorem chain_returns (e cl o : Term) :
+    «printable?/1» e = .ok Term.true → Returns («chain/3» e cl o) := by
+  induction e, cl using «chain/3».induct with
+  | case1 c t el m oc ot rest ih =>
+    intro h
+    have hc := printable_if_cond h
+    printable_parts
+    obtain ⟨⟨_, ht⟩, he⟩ := h
+    rw [«chain/3».eq_1]
+    exact ret_bind (moved_returns _ _ hc) fun _ => ret_bind (kept_returns _ _ _) fun _ =>
+      ret_bind (moved_returns _ _ ht) fun _ => ret_bind (kept_returns _ _ _) fun _ =>
+      ret_bind (returns_ok _) fun _ => ret_bind (ih he) fun _ => returns_ok _
+  | case2 c t el cl n ih =>
+    intro h
+    have hc := printable_if_cond h
+    printable_parts
+    obtain ⟨⟨_, ht⟩, he⟩ := h
+    rw [«chain/3».eq_2 _ _ _ _ _ n]
+    exact ret_bind (line_returns _) fun _ => ret_bind (moved_returns _ _ hc) fun _ =>
+      ret_bind (moved_returns _ _ ht) fun _ => ret_bind (ih he) fun _ => returns_ok _
+  | case3 e m last oe n =>
+    intro h
+    rw [«chain/3».eq_3 _ _ _ _ _ n]
+    exact ret_bind (moved_returns _ _ h) fun _ => ret_bind (kept_returns _ _ _) fun _ =>
+      returns_ok _
+  | case4 e cl n1 n2 n3 =>
+    intro h
+    rw [«chain/3».eq_4]
+    · exact ret_bind (line_returns _) fun _ => ret_bind (moved_returns _ _ h) fun _ => returns_ok _
+    all_goals assumption
+
 -- Each branch of `respell/2`'s case, more than Lean's default budget.
 set_option maxHeartbeats 800000 in
-/-- `respell/2` prints a `cond` of one condition as an `if`, and a
-`case` on a boolean as a `case`, reusing their parts, and leaves
-everything else to `reuse/2`. -/
+/-- `respell/2` prints a `cond` of one condition as an `if`, one of
+more as a `cond`, and a `case` on a boolean as a `case`, reusing their
+parts, and leaves everything else to `reuse/2`. -/
 theorem respell_returns (e o : Term) (h : «printable?/1» e = .ok Term.true) :
     Returns («respell/2» e o) := by
   unfold «respell/2»
   split
-  case h_3 => exact reuse_returns _ _ h
+  case h_2 => exact ret_bind (chain_returns _ _ _ h) fun _ => returns_ok _
+  case h_4 => exact reuse_returns _ _ h
   all_goals repeat' (first
     | exact returns_ok _
     | exact reuse_returns _ _ h
@@ -485,6 +520,19 @@ theorem unless_else_shape (c t e md kd ke : Term)
     Except.bind]
   shape_node
 
+/-- A `cond`'s last two clauses, the last on `true`, lower to the `if`
+of the first's condition and the two bodies. -/
+theorem lower_last_clauses {c t e m1 m2 last c1 t1 e1 : Term}
+    (hkl : «key/1» last = .ok (.atom "true"))
+    (hc : «lower/1» c = .ok (.tuple ⟨[.atom "ok", c1]⟩))
+    (ht : «lower/1» t = .ok (.tuple ⟨[.atom "ok", t1]⟩))
+    (he : «lower/1» e = .ok (.tuple ⟨[.atom "ok", e1]⟩)) :
+    «lower/1» ((Term.tuple #[.atom "->", m1, (c.cons .nil).cons (t.cons .nil)]).cons
+        ((Term.tuple #[.atom "->", m2, (last.cons .nil).cons (e.cons .nil)]).cons .nil)) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "if", c1, t1, e1]]) := by
+  rw [«lower/1».eq_def]
+  simp_all [Term.list, scope_ok, bind, Except.bind, pure, Except.pure]
+
 theorem cond_shape (c t e md m1 m2 kd last : Term)
     (requires : «cond_shape:requires/8» c t e md m1 m2 kd last = .ok Term.true) :
     «cond_shape:ensures/8» c t e md m1 m2 kd last = .ok Term.true := by
@@ -495,7 +543,12 @@ theorem cond_shape (c t e md m1 m2 kd last : Term)
   obtain ⟨lt, ht⟩ := lower_returns t
   obtain ⟨le, he⟩ := lower_returns e
   simp only [«cond_shape:ensures/8», «cond_lowers?/8», hc, ht, he, bind, Except.bind]
-  shape_node
+  split
+  · have hl2 := lower_last_clauses (m1 := m1) (m2 := m2) hkl hc ht he
+    try simp only [pure, Except.pure, bind, Except.bind]
+    rw [«lower/1».eq_def]
+    simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«=:=/2»]
+  · rfl
 
 /-- A `case` node, its two clauses as given. -/
 abbrev caseNode (md s kd m1 p1 b1 m2 p2 b2 : Term) : Term :=

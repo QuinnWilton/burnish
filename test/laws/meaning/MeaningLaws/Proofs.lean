@@ -144,6 +144,65 @@ theorem cond_true_lowers (c t e env s : Term) :
   obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c, t, e]) env s
   simp [«cond_true_lowers:ensures/5», h, hv]
 
+/-- What the `cond` of more conditions picks the second clause by: a
+result whose value is truthy. -/
+theorem picks_R (y s : Term) :
+    «picks?/1» (R y s) = .ok (if truthy y then Term.true else Term.false) := by
+  unfold «picks?/1»
+  by_cases hn : y = .atom "nil"
+  · subst hn
+    simp [Lynx.Except.guard_eq, truthy, Term.isMember, Term.true, Term.false, pure, Except.pure]
+  · by_cases hf : y = .atom "false"
+    · subst hf
+      simp [Lynx.Except.guard_eq, truthy, Term.isMember, Term.true, Term.false, pure, Except.pure]
+    · simp [Lynx.Except.guard_eq, truthy, Term.isMember, Term.true, Term.false, pure, Except.pure,
+        hn, hf]
+
+theorem picks_other {o : Term} (n : ∀ v s, o ≠ R v s) : «picks?/1» o = .ok Term.false := by
+  unfold «picks?/1»
+  split
+  · next y s => exact absurd rfl (n y s)
+  · rfl
+
+theorem returned_R (y s : Term) : «returned?/1» (R y s) = .ok Term.true := rfl
+
+theorem returned_other {o : Term} (n : ∀ v s, o ≠ R v s) : «returned?/1» o = .ok Term.false := by
+  unfold «returned?/1»
+  split
+  · next y s => exact absurd rfl (n y s)
+  · rfl
+
+theorem cond_three_lowers (c1 t1 c2 t2 e env s : Term) :
+    «cond_three_lowers:ensures/7» c1 t1 c2 t2 e env s = .ok Term.true := by
+  have h : «cond_three/7» c1 t1 c2 t2 e env s =
+      «outcome/3» (.tuple #[.atom "if", c1, t1, .tuple #[.atom "if", c2, t2, e]]) env s := by
+    rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
+    simp only [«cond_three/7», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next x s1 =>
+      obtain ⟨o, ho⟩ := outcome_ret c2 env s1
+      rw [outcome_eq] at ho
+      simp only [cond_test, Lynx.Except.guard_eq]
+      cases hx : truthy x
+      · simp only [Bool.false_eq_true, ite_false]
+        rw [eval_if, caught_andThen (eval_nx _ _ _)]
+        rcases returned_or_not (caught («eval/3» c2 env s1)) with ⟨y, s2, hy⟩ | n
+        · simp only [hy, andThen_R, bind, Except.bind, Lynx.Except.tryWith_ok, Term.false]
+          simp only [picks_R, returned_R]
+          cases hy' : truthy y <;>
+            simp [hy', Term.true, Term.false, bind, Except.bind, pure, Except.pure,
+              Lynx.Except.tryWith_ok, Erlang.erlang.«element/2»]
+        · have n' : ∀ v s, o ≠ R v s := fun v s h => n v s (by rw [ho, h])
+          rw [andThen_pass n, ho]
+          simp [picks_other n', returned_other n', Term.false, bind, Except.bind, pure,
+            Except.pure, Lynx.Except.tryWith_ok]
+      · simp [Term.true, ho, bind, Except.bind]
+    · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "if", c1, t1, .tuple #[.atom "if", c2, t2, e]]) env s
+  simp [«cond_three_lowers:ensures/7», h, hv]
+
 /-- A `case` on a boolean picks the branch the `if` does. -/
 theorem case_true_false_lowers (c t e env s : Term)
     (requires : «case_true_false_lowers:requires/5» c t e env s = .ok Term.true) :

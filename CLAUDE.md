@@ -43,7 +43,10 @@ engine is proved correct as far as Lynx allows. Research stage.
   `and`, `or` and `not` to `&&`, `||` and `!`, when `Core.boolean?/1`
   holds of the subject or left operand. `raise_like/2` reuses the
   original AST wherever the rewrite left it alone, prints a `cond` of
-  one condition as the `if` it lowers to, such a `case` as a `case`
+  one condition as the `if` it lowers to, one of more (a chain of
+  `if`s, lowered by `lower/1` on the clause list itself so the
+  recursion stays structural) as a `cond` with the original's clauses
+  where they lower as before (`chain/3`), such a `case` as a `case`
   (one on an atom while the condition still compares with the atom),
   and each strict operator as itself (`respell/2`, kept apart from
   `reuse/2`, whose equations Lean struggles to state, and `reuse/2`'s
@@ -73,7 +76,11 @@ engine is proved correct as far as Lynx allows. Research stage.
 - `Burnish.Formatter` — the `mix format` plugin. Tries each position
   `Burnish.Positions` gives, outermost first, and replaces one only if
   it is still a position of the code as rewritten so far, and never one
-  calling a module by a name the file aliases elsewhere. Normalizes
+  calling a module by a name the file aliases elsewhere. Takes a
+  rewrite only if it weighs less (`weight/1`, an `if` nested in an
+  `if`'s `do` one more) and does not make a block or an `if` an
+  operand, nor a `cond` of several conditions anything but a `cond` of
+  as many clauses (`keeps_clauses?/2`). Normalizes
   only the code a rewrite built before printing, so the rest prints as
   `mix format` prints it. Parses back
   what it prints, as Elixir's printer can change code, and retries with
@@ -125,7 +132,7 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   classes, keeps every class joined before and joins nothing else.
 - `test/laws/meaning_test.exs` proves that each Elixir form `Lower`
   gives a core term other than itself (`unless`, an `if` or `unless`
-  without `else`, a `cond` of one condition, `&&`, `||`, a `case` on
+  without `else`, a `cond` of one condition or (three clauses) more, `&&`, `||`, a `case` on
   an atom or a string and a wildcard, and a `case` on a boolean (`true` and `false`,
   or one and a wildcard) and `and`, `or` and `not`, for a subject whose
   values are booleans) means that term: Elixir's own form, run over its operands' outcomes in Elixir's

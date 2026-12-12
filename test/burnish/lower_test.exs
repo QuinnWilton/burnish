@@ -54,6 +54,26 @@ defmodule Burnish.LowerTest do
 
     assert Lower.lower(one_condition) == {:ok, {:if, {:var, :x}, {:lit, 1}, {:lit, 2}}}
 
+    more_conditions =
+      Code.string_to_quoted!("""
+      cond do
+        x -> 1
+        y -> 2
+        true -> 3
+      end
+      """)
+
+    assert Lower.lower(more_conditions) ==
+             {:ok, {:if, {:var, :x}, {:lit, 1}, {:if, {:var, :y}, {:lit, 2}, {:lit, 3}}}}
+
+    # Without a final `true` it raises when no condition holds: a call.
+    no_default = Code.string_to_quoted!("cond do\n  x -> 1\n  y -> 2\n  z -> 3\nend")
+    assert Lower.lower(no_default) == {:ok, {:call, no_default}}
+
+    # A condition's binding reaches its body, so a match there is refused.
+    binding = Code.string_to_quoted!("cond do\n  x -> 1\n  (z = y) -> z\n  true -> 3\nend")
+    assert Lower.lower(binding) == :error
+
     # `y` would be bound for the code after the match.
     assert Lower.lower(quote(do: f(y = 1) + y)) == :error
   end

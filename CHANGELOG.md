@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A `cond` of several conditions ending in `true` lowers to a chain of
+  `if`s and is printed back as a `cond` of as many clauses: `!c -> x;
+  true -> y` at its end becomes `c -> y; true -> x`. A law proves a
+  three-clause `cond` means the chain. Clauses with one body are not
+  merged.
 - The formatter no longer makes an `if` block an operand (`a || if b do
   ... end`), nor turns an `if` around when that nests the `if` that was
   its `else` under it: either reads no simpler than what it replaces.

@@ -261,6 +261,7 @@ defmodule Burnish.Formatter do
          {:ok, raised} <- Rewrite.rewrite(ast, steps),
          false <- statement_operand?(raised),
          true <- if_operands(raised) <= if_operands(ast),
+         true <- keeps_clauses?(ast, raised),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
     else
@@ -299,6 +300,22 @@ defmodule Burnish.Formatter do
 
   defp statements?({:__block__, _meta, [_first, _second | _rest]}), do: true
   defp statements?(_ast), do: false
+
+  # Whether a `cond` of several conditions is printed as a `cond` of as
+  # many clauses: merging clauses with one body (`a -> 3; b -> 3` into
+  # `a || b -> 3`), or a `cond` into `||`s, undoes a layout the author
+  # chose clause by clause.
+  defp keeps_clauses?({:cond, _meta, [[{_k, [_, _, _ | _] = clauses}]]}, raised) do
+    case raised do
+      {:cond, _raised_meta, [[{_rk, raised_clauses}]]} ->
+        length(raised_clauses) == length(clauses)
+
+      _other ->
+        false
+    end
+  end
+
+  defp keeps_clauses?(_ast, _raised), do: true
 
   # How many `if`s and `unless`es `ast` has as an operator's operand. Each
   # prints as a block in the middle of an expression (`a || if b do ...

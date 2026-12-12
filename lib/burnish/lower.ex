@@ -176,19 +176,13 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A `cond` of one condition and a final `true` is an `if`: `true` is
-  # truthy, so the last clause runs whenever the first does not. Any
-  # other `cond` stays a call.
-  def lower({:cond, _meta, [[{k, [{:->, _m1, [[c], t]}, {:->, _m2, [[last], e]}]}]]} = code) do
-    case {key(k), key(last)} do
-      {:do, true} ->
-        with {:ok, c} <- lower(c),
-             {:ok, t} <- scope(lower(t), t),
-             {:ok, e} <- scope(lower(e), e),
-             do: {:ok, {:if, c, t, e}}
-
-      _ ->
-        opaque(code)
+  # A `cond` whose last clause is `true` is a chain of `if`s, one per
+  # condition: `true` is truthy, so the last clause runs whenever none
+  # before it does. Any other `cond` stays a call.
+  def lower({:cond, _meta, [[{k, clauses}]]} = code) do
+    case {key(k), lower(clauses)} do
+      {:do, {:ok, term}} -> {:ok, term}
+      _other -> opaque(code)
     end
   end
 
@@ -236,6 +230,38 @@ defmodule Burnish.Lower do
       end
     end
   end
+
+  # A `cond`'s clauses, which no expression is (`[c -> t]` does not
+  # parse): the `if` for the first, whose `else` is the rest. Lowered by
+  # `lower/1` itself, on the list's tail as matched (not rebuilt, nor
+  # bound by `=`), so that Lean can derive the function's induction
+  # principle (`docs/lynx-limitations.md`).
+  def lower([{:->, _m1, [[c], t]}, {:->, _m2, [[last], e]}]) do
+    case key(last) do
+      true ->
+        with {:ok, c} <- lower(c),
+             {:ok, t} <- scope(lower(t), t),
+             {:ok, e} <- scope(lower(e), e),
+             do: {:ok, {:if, c, t, e}}
+
+      _other ->
+        :error
+    end
+  end
+
+  # One clause alone, which no `cond` that lowers ends with.
+  def lower([{:->, _m, _args}]), do: :error
+
+  def lower([{:->, _m, [[c], t]} | rest]) do
+    with {:ok, c} <- lower(c),
+         {:ok, t} <- scope(lower(t), t),
+         {:ok, e} <- lower(rest),
+         do: {:ok, {:if, c, t, e}}
+  end
+
+  # Any other clauses (a head of two expressions, a last clause other
+  # than `true`) are refused, so that the `cond` stays a call.
+  def lower([{:->, _m, _args} | _rest]), do: :error
 
   def lower(value), do: literal(value)
 
@@ -514,6 +540,16 @@ defmodule Burnish.Lower do
     {:if, meta, [reuse(c, oc), branches]}
   end
 
+  # A `cond` of more conditions stays a `cond` while the rewrite leaves
+  # it two or more: each `if` down the `else` chain is a clause, and the
+  # last `else` the body of a final `true`. Each part is printed as the
+  # original wrote it wherever a part of the original lowers to it.
+  defp respell(
+         {:if, _c1, _t1, {:if, _c2, _t2, _e}} = expr,
+         {:cond, meta, [[{k, [_first, _second, _third | _rest] = clauses}]]} = original
+       ),
+       do: {:cond, meta, [[{k, chain(expr, clauses, original)}]]}
+
   # A `case` on a boolean stays a `case`, written as its author chose,
   # its clauses in their order, each body the branch for its boolean.
   # Were the condition no longer known to be a boolean, the result would
@@ -544,6 +580,24 @@ defmodule Burnish.Lower do
   end
 
   defp respell(expr, original), do: reuse(expr, original)
+
+  # The clauses of the `if` chain, beside the original's in order, each
+  # with its meta, so the blank lines between clauses stay, and its
+  # condition and body as written wherever they lower as before.
+  defp chain({:if, c, t, e}, [{:->, m, [[oc], ot]} | rest], original) do
+    clause = [[kept(c, oc, moved(c, original))], kept(t, ot, moved(t, original))]
+    [{:->, m, clause} | chain(e, rest, original)]
+  end
+
+  defp chain({:if, c, t, e}, _clauses, original),
+    do: [
+      {:->, line(original), [[moved(c, original)], moved(t, original)]} | chain(e, [], original)
+    ]
+
+  defp chain(e, [{:->, m, [[last], oe]}], original),
+    do: [{:->, m, [[last], kept(e, oe, moved(e, original))]}]
+
+  defp chain(e, _clauses, original), do: [{:->, line(original), [[true], moved(e, original)]}]
 
   defp kept(expr, original, built) do
     case lower(original) do

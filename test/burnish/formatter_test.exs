@@ -214,6 +214,104 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "rewrites a cond of more conditions, keeping its clauses" do
+    # The last condition is turned around, and the rest kept as written.
+    source = """
+    def f(x, y) do
+      cond do
+        ready?(x) ->
+          1
+
+        !done?(y) ->
+          2
+
+        true ->
+          3
+      end
+    end
+    """
+
+    assert format(source) == """
+           def f(x, y) do
+             cond do
+               ready?(x) ->
+                 1
+
+               done?(y) ->
+                 3
+
+               true ->
+                 2
+             end
+           end
+           """
+
+    # Two clauses with one body stay two, as the author laid them out:
+    # neither `y || z -> 2` nor an `if` with one condition.
+    for source <- [
+          """
+          def f(x, y, z) do
+            cond do
+              ready?(x) -> 1
+              y -> 2
+              z -> 2
+              true -> 3
+            end
+          end
+          """,
+          """
+          def f(x, y) do
+            cond do
+              x -> 1
+              y -> 1
+              true -> 2
+            end
+          end
+          """
+        ] do
+      assert format(source) == source
+    end
+
+    # Turning it around for a negated first condition would nest the rest
+    # under it, and leaving an `if` as an operand of `||` would put a
+    # block in an expression: either stays as it is.
+    for source <- [
+          """
+          def f(x, y) do
+            cond do
+              !ready?(x) -> {:error, x}
+              y -> 1
+              true -> 2
+            end
+          end
+          """,
+          """
+          def f(a, b) do
+            cond do
+              a > b -> true
+              a < b -> false
+              true -> g(a, b)
+            end
+          end
+          """
+        ] do
+      assert format(source) == source
+    end
+
+    # Without a final `true` a `cond` raises when no condition holds, and
+    # it stays as it is.
+    source = """
+    def f(x, y) do
+      cond do
+        x -> 1
+        y -> 1
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "leaves an if alone that turning around would nest" do
     # `if c` with the `if` that was the `else` as its `do` nests one
     # deeper, for the negation it saves.
@@ -1030,12 +1128,18 @@ defmodule Burnish.FormatterTest do
   # The code as `raise_ast/2` prints it, with each operator and `if`
   # written, at random, as another form Elixir has for it: a strict
   # operator or a `case` on `true` and `false` where the operand is a
-  # boolean, `unless`, a `cond`, and an `if` on `==` with an atom as a
+  # boolean, `unless`, a `cond` (of more conditions where the `else` is
+  # an `if`), and an `if` on `==` with an atom as a
   # `case` on the atom and a wildcard. Each lowers to the same term. On an
   # operand that may not be a boolean a strict operator or `case` would
   # be a call, whose parts the formatter rewrites in place, by Elixir's
   # evaluation rather than the core's, so the comparison here could not
   # follow it.
+  # The rest of a `cond` whose `else` is `e`: a nested `if` with an
+  # `else`, as another clause, so the `cond` has more conditions.
+  defp cond_rest({:if, _meta, [c, [do: t, else: e]]}), do: [{:->, [], [[c], t]} | cond_rest(e)]
+  defp cond_rest(e), do: [{:->, [], [[true], e]}]
+
   defp respell(ast) do
     Macro.postwalk(ast, fn
       {op, meta, [a | _] = args} = node when op in [:&&, :||, :!] ->
@@ -1058,7 +1162,7 @@ defmodule Burnish.FormatterTest do
               else: node
 
           2 ->
-            {:cond, meta, [[do: [{:->, [], [[c], t]}, {:->, [], [[true], e]}]]]}
+            {:cond, meta, [[do: [{:->, [], [[c], t]} | cond_rest(e)]]]}
 
           3 ->
             {:unless, meta, [{:!, [], [c]}, [do: t, else: e]]}

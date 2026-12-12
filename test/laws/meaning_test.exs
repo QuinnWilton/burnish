@@ -74,6 +74,40 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `cond do c1 -> t1; c2 -> t2; true -> e end`, a `cond` of more
+  # conditions: Elixir tries each in turn and runs the body of the first
+  # truthy one, which `Lower` gives as an `if` whose `else` is the `if`
+  # for the rest. Outcomes are values, so the second condition's is
+  # computed before the `cond`, which runs nothing early, and the `cond`
+  # picks by it: its body if it returned a truthy value, the last body
+  # if it returned another, and the outcome itself if it raised. A
+  # `cond` of any more conditions peels off one at a time the same way.
+  @doc false
+  def cond_three(c1, t1, c2, t2, e, env, s) do
+    case outcome(c1, env, s) do
+      {{:ok, x}, s1} ->
+        second = outcome(c2, env, s1)
+
+        cond do
+          x -> outcome(t1, env, s1)
+          picks?(second) -> outcome(t2, env, elem(second, 1))
+          returned?(second) -> outcome(e, env, elem(second, 1))
+          true -> second
+        end
+
+      other ->
+        other
+    end
+  end
+
+  @doc false
+  def picks?({{:ok, y}, _s}), do: if(y, do: true, else: false)
+  def picks?(_outcome), do: false
+
+  @doc false
+  def returned?({{:ok, _y}, _s}), do: true
+  def returned?(_outcome), do: false
+
   # `case c do true -> t; false -> e end`, the one `case` that lowers,
   # and the same with its clauses the other way round. `Lower` lowers it
   # only on a subject `Core.boolean?/1` holds of, every value of which is
@@ -256,6 +290,12 @@ defmodule Burnish.MeaningLawsTest do
     law cond_true_lowers(c, t, e, env, s),
       ensures: cond_true(c, t, e, env, s) === outcome({:if, c, t, e}, env, s),
       proof: ~LEAN"exact MeaningLaws.cond_true_lowers _ _ _ _ _"
+
+    law cond_three_lowers(c1, t1, c2, t2, e, env, s),
+      ensures:
+        cond_three(c1, t1, c2, t2, e, env, s) ===
+          outcome({:if, c1, t1, {:if, c2, t2, e}}, env, s),
+      proof: ~LEAN"exact MeaningLaws.cond_three_lowers _ _ _ _ _ _ _"
 
     law case_true_false_lowers(c, t, e, env, s),
       requires: boolean_outcome?(c, env, s),

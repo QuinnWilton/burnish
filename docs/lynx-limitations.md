@@ -638,3 +638,37 @@ closes only by reducible `rfl`, which does not unfold the cutoff.
 A cutoff as an `opaque` constant, or one taking its arguments into an
 uninterpreted function, would let such a statement be false where it is
 false.
+
+## Recursion on a term the function builds has no induction principle
+
+`lower/1` lowers a `cond` of several clauses by lowering the `cond` of
+the rest, `lower({:cond, meta, [[{k, rest}]]})`. Under its `termination_by
+sizeOf` that call terminates, and Lean defines the function, but it
+cannot derive `«lower/1».induct`: "Cannot derive functional induction
+principle … Cannot reduce application of `«lower/1»._proof_45`", the
+proof that the built argument is smaller. Every proof by induction on
+`lower/1` then fails. Recursing on a variable bound with `=`
+(`[first | [_, _ | _] = rest]`, then `lower(rest)`) fails the same way,
+through the pattern's equation, and so does `lower([second, third |
+more])`, which Lynx builds afresh rather than reusing the matched tail.
+
+- Instead: `lower/1` takes the clause list itself, which no expression
+  is, and recurses on the tail exactly as matched,
+  `lower([{:->, _, [[c], t]} | rest])` then `lower(rest)`, with a clause
+  for one clause alone before it so the tail is never empty.
+- Would help: a decreasing proof functional induction can unfold, or a
+  translation of `x = pattern` and of a rebuilt matched tail as the
+  matched subterm itself.
+
+## `and` in a `case` subject leaves a match Lean's `split` cannot reach
+
+`case a === x and b === y do true -> ...; false -> ... end` translates
+to a match on `Lynx.Except.andAlso`, whose own match on the `if` that
+`=:=/2` gives is inside the subject. `split` takes the outer match on
+the `Except` first, `split_ifs` needs Mathlib, and `simp` with a
+hypothesis `compareExact … = .eq` stated by hand does not rewrite the
+goal's `if`. Proving that such a function returns needed the
+comparisons in a helper already proved to return (`kept/3`).
+
+- Instead: a helper whose returning is already proved, or one `===` per
+  `case`.
