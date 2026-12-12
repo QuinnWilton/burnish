@@ -47,7 +47,11 @@ defmodule Burnish.Simplify do
     :if_true,
     :if_false,
     :if_not_and,
-    :if_not_or
+    :if_not_or,
+    :nested_and,
+    :nested_or,
+    :and_assoc,
+    :or_assoc
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -83,13 +87,16 @@ defmodule Burnish.Simplify do
   end
 
   @doc """
-  The size of `term` as code: its nodes, and one for an `if`'s `else`
-  key, but an `else` of `nil` costs nothing, as the code leaves it out.
+  The size of `term` as code: its nodes, and one for each of an `if`'s
+  keys, but an `else` of `nil` costs nothing, as the code leaves it out;
+  and one for the parentheses around a `&&` that is the right operand of
+  a `&&`, or a `||` of a `||`.
   Simplification looks for the term that costs least.
   """
   @spec cost(Core.t()) :: non_neg_integer()
-  def cost({:if, c, t, {:lit, nil}}), do: 1 + cost(c) + cost(t)
-  def cost({:if, c, t, e}), do: 2 + cost(c) + cost(t) + cost(e)
+  def cost({:if, c, t, {:lit, nil}}), do: 2 + cost(c) + cost(t)
+  def cost({:if, c, t, e}), do: 3 + cost(c) + cost(t) + cost(e)
+  def cost({tag, a, {tag, _, _} = b}) when tag in [:and, :or], do: 2 + cost(a) + cost(b)
   def cost(term), do: term |> EGraph.children() |> Enum.map(&cost/1) |> Enum.sum() |> Kernel.+(1)
 
   defp saturate(g, 0, _budget, _rules), do: g
@@ -131,6 +138,10 @@ defmodule Burnish.Simplify do
 
   defp nots(g, members, id) do
     for {:not, a} <- Map.get(members, EGraph.find(g, id), []), do: a
+  end
+
+  defp ifs(g, members, id) do
+    for {:if, c, t, e} <- Map.get(members, EGraph.find(g, id), []), do: {c, t, e}
   end
 
   defp compares(g, members, id, op) do
@@ -302,7 +313,7 @@ defmodule Burnish.Simplify do
       if_bool ++
       repeats(g, {c, t, e}, w, m) ++
       else_only(g, {c, t, e}, w, m) ++
-      one_literal(g, {c, t, e}, w, m)
+      one_literal(g, {c, t, e}, w, m) ++ nested(g, {c, t, e}, w, m)
   end
 
   defp matches(g, {tag, a, b}, w, m) when tag in [:and, :or] do
@@ -328,10 +339,41 @@ defmodule Burnish.Simplify do
         do: [{if(neutral, do: :and_true, else: :or_false), {tag, wa, {:lit, neutral}}, wa}],
         else: []
 
-    lit ++ same ++ unit
+    assoc =
+      for {^tag, b1, b2} <- Map.get(m, EGraph.find(g, b), []),
+          a_any = witness(g, w, a)[:any],
+          {b1_any, b2_any} = {witness(g, w, b1)[:any], witness(g, w, b2)[:any]},
+          do:
+            {:"#{tag}_assoc", {tag, a_any, {tag, b1_any, b2_any}},
+             {tag, {tag, a_any, b1_any}, b2_any}}
+
+    lit ++ same ++ unit ++ assoc
   end
 
   defp matches(_g, _node, _w, _m), do: []
+
+  # An `if` in the `do` of one with the same `else` is `if a && b`; in
+  # the `else` of one with the same `do`, `if a || b`.
+  defp nested(g, {c, t, e}, w, m) do
+    any = fn id -> witness(g, w, id)[:any] end
+    {a, t_any, e_any} = {any.(c), any.(t), any.(e)}
+
+    ands =
+      for {b, x, e1} <- ifs(g, m, t),
+          EGraph.find(g, e1) == EGraph.find(g, e),
+          do:
+            {:nested_and, {:if, a, {:if, any.(b), any.(x), e_any}, e_any},
+             {:if, {:and, a, any.(b)}, any.(x), e_any}}
+
+    ors =
+      for {b, x, e1} <- ifs(g, m, e),
+          EGraph.find(g, x) == EGraph.find(g, t),
+          do:
+            {:nested_or, {:if, a, t_any, {:if, any.(b), t_any, any.(e1)}},
+             {:if, {:or, a, any.(b)}, t_any, any.(e1)}}
+
+    ands ++ ors
+  end
 
   # An `if` with one boolean literal branch is `&&` or `||`: over `c` if
   # it is a boolean, as those give `c` itself, and over `!c` always.
@@ -402,10 +444,12 @@ defmodule Burnish.Simplify do
   # `written` on: without that, `add_comm` could hand back `b + a` where
   # the author wrote `a + b`, for nothing.
   # What a node adds to its children's cost, as `cost/1` counts it: an
-  # `else` of `nil` is left out of the code, so the node takes back the
-  # one it cost; any other `else` adds its key.
-  defp own({:if, _c, _t, {:lit, nil}}), do: 0
-  defp own({:if, _c, _t, _e}), do: 2
+  # `if` adds its `do` key, and its `else` key unless the `else` is
+  # `nil`, which the code leaves out, so the node takes back the one the
+  # `nil` cost.
+  defp own({:if, _c, _t, {:lit, nil}}), do: 1
+  defp own({:if, _c, _t, _e}), do: 3
+  defp own({tag, _a, {tag, _, _}}) when tag in [:and, :or], do: 2
   defp own(_term), do: 1
 
   defp extract(g, root, written) do

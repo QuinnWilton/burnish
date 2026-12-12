@@ -773,6 +773,64 @@ theorem if_not_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not_or/
     cases hv : truthy v <;> simp [hv]
   · left; rfl
 
+/-- if a, do: (if b, do: x, else: e), else: e → if a && b, do: x, else: e -/
+theorem nested_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («nested_and/1» s) := by
+  unfold «nested_and/1»
+  split
+  · rename_i a b x e1 e2
+    rcases exact_bool e1 e2 with h | h
+    · right
+      have same : e1 = e2 := same_of_exact (by simp_all) (by simp_all) h
+      subst same
+      refine ⟨.tuple #[.atom "if", .tuple #[.atom "and", a, b], x, e1], by simp [h, pure, Except.pure, Term.true], by simp_all, fun env _ st => ?_⟩
+      rw [eval_if, eval_if, eval_and, andThen_assoc]
+      apply andThen_congr
+      intro v s1 _
+      cases hv : truthy v <;> simp [hv, eval_if]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- if a, do: x, else: (if b, do: x, else: e) → if a || b, do: x, else: e -/
+theorem nested_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («nested_or/1» s) := by
+  unfold «nested_or/1»
+  split
+  · rename_i a x1 b x2 e
+    rcases exact_bool x1 x2 with h | h
+    · right
+      have same : x1 = x2 := same_of_exact (by simp_all) (by simp_all) h
+      subst same
+      refine ⟨.tuple #[.atom "if", .tuple #[.atom "or", a, b], x1, e], by simp [h, pure, Except.pure, Term.true], by simp_all, fun env _ st => ?_⟩
+      rw [eval_if, eval_if, eval_or, andThen_assoc]
+      apply andThen_congr
+      intro v s1 _
+      cases hv : truthy v <;> simp [hv, eval_if]
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- a && (b && c) → (a && b) && c -/
+theorem and_assoc_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_assoc/1» s) := by
+  unfold «and_assoc/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+    simp only [eval_and]
+    rw [andThen_assoc]
+    apply andThen_congr
+    intro v s1 _
+    cases hv : truthy v <;> simp [hv]
+  · left; rfl
+
+/-- a || (b || c) → (a || b) || c -/
+theorem or_assoc_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_assoc/1» s) := by
+  unfold «or_assoc/1»
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+    simp only [eval_or]
+    rw [andThen_assoc]
+    apply andThen_congr
+    intro v s1 _
+    cases hv : truthy v <;> simp [hv]
+  · left; rfl
+
 theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
   unfold «rewrite/2»
   split
@@ -811,6 +869,10 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact if_false_spec _ hc
     | exact if_not_and_spec _ hc
     | exact if_not_or_spec _ hc
+    | exact nested_and_spec _ hc
+    | exact nested_or_spec _ hc
+    | exact and_assoc_spec _ hc
+    | exact or_assoc_spec _ hc
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 

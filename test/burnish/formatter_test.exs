@@ -136,6 +136,38 @@ defmodule Burnish.FormatterTest do
              "def f(a, b), do: if(a, do: true, else: b)\n"
   end
 
+  test "merges an if nested in another with the same else" do
+    source = """
+    if ready?(a) do
+      if valid?(a) do
+        run(a)
+      end
+    end
+    """
+
+    assert format(source) == """
+           if ready?(a) && valid?(a) do
+             run(a)
+           end
+           """
+  end
+
+  test "regroups a nested && without parentheses" do
+    source = """
+    if ready?(a) do
+      if valid?(a) && run?(a) do
+        run(a)
+      end
+    end
+    """
+
+    assert format(source) == """
+           if ready?(a) && valid?(a) && run?(a) do
+             run(a)
+           end
+           """
+  end
+
   test "drops what a boolean already says" do
     assert format("def f(x, y), do: if(x == y, do: true, else: false)\n") ==
              "def f(x, y), do: x == y\n"

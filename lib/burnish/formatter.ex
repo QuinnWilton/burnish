@@ -58,7 +58,11 @@ defmodule Burnish.Formatter do
     :ne_true,
     :ne_false,
     :if_true,
-    :if_false
+    :if_false,
+    :nested_and,
+    :nested_or,
+    :and_assoc,
+    :or_assoc
   ]
 
   # The operators the core models, whose operands a rewrite may build.

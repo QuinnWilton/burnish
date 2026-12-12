@@ -19,6 +19,7 @@ defmodule Burnish.SimplifyTest do
     test "applies each rule where its side condition holds" do
       x = {:var, :x}
       n = {:op, :add, {:lit, 1}, {:var, :y}}
+      y = {:var, :y}
       int = {:op, :mul, {:lit, 2}, {:lit, 3}}
 
       for {term, simplified} <- [
@@ -51,6 +52,11 @@ defmodule Burnish.SimplifyTest do
             {{:if, {:op, :eq, x, n}, x, {:lit, false}}, {:and, {:op, :eq, x, n}, x}},
             {{:if, x, {:lit, false}, n}, {:and, {:not, x}, n}},
             {{:if, x, n, {:lit, true}}, {:or, {:not, x}, n}},
+            {{:if, x, {:if, y, n, {:lit, nil}}, {:lit, nil}},
+             {:if, {:and, x, y}, n, {:lit, nil}}},
+            {{:if, x, n, {:if, y, n, x}}, {:if, {:or, x, y}, n, x}},
+            {{:and, x, {:and, y, n}}, {:and, {:and, x, y}, n}},
+            {{:or, x, {:or, y, n}}, {:or, {:or, x, y}, n}},
             {{:not, {:op, :eq, x, n}}, {:op, :ne, x, n}},
             {{:not, {:op, :ne, x, n}}, {:op, :eq, x, n}},
             {{:op, :ne, x, x}, {:lit, false}},

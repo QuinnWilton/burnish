@@ -53,6 +53,10 @@ defmodule Burnish.Check do
           | :if_false
           | :if_not_and
           | :if_not_or
+          | :nested_and
+          | :nested_or
+          | :and_assoc
+          | :or_assoc
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -201,6 +205,10 @@ defmodule Burnish.Check do
   def rewrite(:if_false, expr), do: if_false(expr)
   def rewrite(:if_not_and, expr), do: if_not_and(expr)
   def rewrite(:if_not_or, expr), do: if_not_or(expr)
+  def rewrite(:nested_and, expr), do: nested_and(expr)
+  def rewrite(:nested_or, expr), do: nested_or(expr)
+  def rewrite(:and_assoc, expr), do: and_assoc(expr)
+  def rewrite(:or_assoc, expr), do: or_assoc(expr)
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do
@@ -450,4 +458,34 @@ defmodule Burnish.Check do
 
   defp if_not_or({:if, c, t, {:lit, true}}), do: {:ok, {:or, {:not, c}, t}}
   defp if_not_or(_expr), do: :error
+
+  # An `if` in the `do` of one with the same `else` runs its `do` when
+  # both conditions hold: `a && b` gives `a` itself when `a` is falsy, so
+  # the `else` runs as before, and evaluates `b` only when `a` is truthy.
+  defp nested_and({:if, a, {:if, b, x, e1}, e2}) do
+    case e1 === e2 do
+      true -> {:ok, {:if, {:and, a, b}, x, e2}}
+      false -> :error
+    end
+  end
+
+  defp nested_and(_expr), do: :error
+
+  # And an `if` in the `else` of one with the same `do`, when either does.
+  defp nested_or({:if, a, x1, {:if, b, x2, e}}) do
+    case x1 === x2 do
+      true -> {:ok, {:if, {:or, a, b}, x1, e}}
+      false -> :error
+    end
+  end
+
+  defp nested_or(_expr), do: :error
+
+  # `&&` and `||` regroup leftwards, as they print without parentheses:
+  # either way each operand is evaluated, in order, until one decides.
+  defp and_assoc({:and, a, {:and, b, c}}), do: {:ok, {:and, {:and, a, b}, c}}
+  defp and_assoc(_expr), do: :error
+
+  defp or_assoc({:or, a, {:or, b, c}}), do: {:ok, {:or, {:or, a, b}, c}}
+  defp or_assoc(_expr), do: :error
 end

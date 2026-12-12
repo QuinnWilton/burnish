@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- An `if` nested in the `do` of an `if` with the same `else` merges
+  into one over `a && b`; one nested in the `else` with the same `do`,
+  over `a || b`. `a && (b && c)` regroups to `a && b && c`, and `||`
+  likewise, where that saves the parentheses. Simplification counts an
+  `if`'s `do` key, so a merged `if` weighs less than two.
+
 - `if c, do: true, else: x` becomes `c || x`, and `if c, do: x, else:
   false` becomes `c && x`, when `c` is a boolean. `if c, do: false,
   else: x` to `!c && x` and `if c, do: x, else: true` to `!c || x` are
