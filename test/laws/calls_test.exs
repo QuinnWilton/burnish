@@ -20,6 +20,7 @@ defmodule Burnish.CallsLawsTest do
   rule keyword_true({kw, k}), Keyword.has_key?(kw, k) == true, Keyword.has_key?(kw, k)
 
   # length(xs) == 0 → xs == []
+  # credo:disable-for-next-line Credo.Check.Warning.ExpensiveEmptyEnumCheck
   rule length_zero(xs), length(xs) == 0, xs == []
 
   # Whether `xs` is a proper list: no guard can say so.
