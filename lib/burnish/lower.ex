@@ -285,24 +285,25 @@ defmodule Burnish.Lower do
     do: kept(e, o, {:>=, meta, [reuse(a, oa), reuse(b, ob)]})
 
   # `!`, `&&` and `||` keep the operator they were written with, strict
-  # or not: one clause each, deciding in its body, as another clause
-  # would cost Lean more than it allows to state the equations.
+  # or not, where it still prints the term: one clause each, deciding in
+  # its body, as another clause would cost Lean more than it allows to
+  # state the equations.
   defp reuse({:not, a} = e, {op, meta, [oa]} = o) do
-    case op === :! or op === :not do
+    case keeps?(op, :!, :not, a) do
       true -> kept(e, o, {op, meta, [reuse(a, oa)]})
       _false -> moved(e, o)
     end
   end
 
   defp reuse({:and, a, b} = e, {op, meta, [oa, ob]} = o) do
-    case op === :&& or op === :and do
+    case keeps?(op, :&&, :and, a) do
       true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
       _false -> moved(e, o)
     end
   end
 
   defp reuse({:or, a, b} = e, {op, meta, [oa, ob]} = o) do
-    case op === :|| or op === :or do
+    case keeps?(op, :||, :or, a) do
       true -> kept(e, o, {op, meta, [reuse(a, oa), reuse(b, ob)]})
       _false -> moved(e, o)
     end
@@ -362,6 +363,11 @@ defmodule Burnish.Lower do
   end
 
   defp reuse(e, o), do: moved(e, o)
+
+  # Whether the original's operator `op` can print the rewritten term:
+  # the lazy one always, the strict one only on a left operand known to
+  # be a boolean, as on any other it lowers to a call, not the term.
+  defp keeps?(op, lazy, strict, a), do: op === lazy || (op === strict and Core.boolean?(a))
 
   # A term the rewrite built anew, or moved: a part of the original that
   # lowers to it, printed as written, wherever it sat (an `or` moved

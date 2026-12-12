@@ -444,6 +444,14 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "prints a strict operator only where its left operand is a boolean" do
+    assert format("""
+           def f(a, b, c), do: if(is_atom(a) and b, do: if(c, do: 1, else: 2), else: 2)
+           """) == """
+           def f(a, b, c), do: if((is_atom(a) and b) && c, do: 1, else: 2)
+           """
+  end
+
   test "leaves alone and, or and not on what may not be a boolean" do
     # Each raises on an `x` that is not a boolean, where its simplified
     # form would not.

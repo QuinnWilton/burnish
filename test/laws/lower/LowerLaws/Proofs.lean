@@ -257,10 +257,21 @@ theorem moved_returns (e o : Term) :
     exact ret_bind (line_returns _) fun _ => ret_bind (raise_ast_returns h _) fun _ =>
       found_returns _ _ _
 
+/-- Whether `reuse/2` keeps the original's operator: a test that returns. -/
+theorem keeps_returns (op l s a : Term) : Returns («keeps?/4» op l s a) := by
+  unfold «keeps?/4»
+  simp only [Erlang.erlang.«=:=/2»]
+  split
+  all_goals simp [Term.isMember, Term.true, Term.false]
+  split
+  · exact boolean_returns a
+  · simp
+
 /-- A clause of `reuse/2` returns: each recursive call does, by an
 induction hypothesis whose premise `printable?/1` gives. -/
 macro "reuse_clause" : tactic => `(tactic| repeat' (first
   | exact returns_ok _
+  | (apply ret_bind (keeps_returns _ _ _ _))
   | exact kept_returns _ _ _
   | exact moved_returns _ _ (by assumption)
   | (apply ret_bind (key_returns _))
