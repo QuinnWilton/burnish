@@ -58,6 +58,46 @@ defmodule Burnish.LowerTest do
     assert Lower.lower(quote(do: f(y = 1) + y)) == :error
   end
 
+  # Whether Elixir compiles `code`, which reads `y` after it, with `y`
+  # still bound.
+  defp sees_binding?(code) do
+    ExUnit.CaptureIO.capture_io(:stderr, fn ->
+      send(self(), {:compiled, match?({_, _}, Code.eval_string("c = true\n#{code}\ny"))})
+    end)
+
+    receive do
+      {:compiled, compiled?} -> compiled?
+    end
+  rescue
+    CompileError -> false
+  end
+
+  test "takes as a scope only what Elixir keeps a binding to" do
+    # Each scope `Lower` lowers code that binds in as a call: a binding
+    # there is not seen after it.
+    for code <- [
+          "if c, do: (y = 1), else: (y = 2)",
+          "unless c, do: (y = 1), else: (y = 2)",
+          "case c do\n  true -> y = 1\n  _ -> y = 2\nend",
+          "cond do\n  c -> y = 1\n  true -> y = 2\nend",
+          "c && (y = 1)",
+          "c || (y = 1)",
+          "c and (y = 1)",
+          "c or (y = 1)"
+        ] do
+      refute sees_binding?(code), code
+      assert {:ok, _term} = Lower.lower(ast(code)), code
+    end
+
+    # A case's subject is no such scope, and `Lower` refuses a match there.
+    assert sees_binding?("case (y = c) do\n  _ -> :ok\nend")
+    assert Lower.lower(ast("case (y = c) do\n  true -> 1\n  false -> 2\nend")) == :error
+
+    # A cond's condition binds for its clause's body, so `Lower` refuses
+    # a match there too, though it is not seen after the cond.
+    assert Lower.lower(ast("cond do\n  (y = c) -> y\n  true -> 2\nend")) == :error
+  end
+
   property "lowering what raise_ast/2 builds gives back the expression" do
     check all(expr <- CoreGen.expr(), max_runs: 300) do
       assert Lower.lower(Lower.raise_ast(expr, [])) == {:ok, expr}
