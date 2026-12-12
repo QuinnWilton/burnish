@@ -5,7 +5,8 @@ defmodule Burnish.Test.CoreGen do
 
   # Core expressions over a few variables and small literals, with
   # zeroes, ones and repeated subterms common enough for the rules to
-  # fire.
+  # fire, and `if`s on `==` with an atom, the form a `case` on an atom
+  # lowers to.
   @spec expr() :: StreamData.t(Burnish.Core.t())
   def expr do
     leaf =
@@ -28,6 +29,9 @@ defmodule Burnish.Test.CoreGen do
         map({member_of([:and, :or]), child, child}, fn {tag, a, b} -> {tag, a, b} end),
         map({child, child, child}, fn {c, t, e} -> {:if, c, t, e} end),
         map({child, child}, fn {c, t} -> {:if, c, t, t} end),
+        map({child, member_of([true, false, nil, :a]), child, child}, fn {s, a, t, e} ->
+          {:if, {:op, :eq, s, {:lit, a}}, t, e}
+        end),
         map({member_of([:sub, :eq, :ne, :lt, :ge]), child}, fn {op, a} -> {:op, op, a, a} end),
         map({member_of([:and, :or]), child}, fn {tag, a} -> {tag, a, a} end)
       ])

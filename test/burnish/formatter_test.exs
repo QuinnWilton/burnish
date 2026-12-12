@@ -742,7 +742,8 @@ defmodule Burnish.FormatterTest do
   # The code as `raise_ast/2` prints it, with each operator and `if`
   # written, at random, as another form Elixir has for it: a strict
   # operator or a `case` on `true` and `false` where the operand is a
-  # boolean, `unless`, a `cond`. Each lowers to the same term. On an
+  # boolean, `unless`, a `cond`, and an `if` on `==` with an atom as a
+  # `case` on the atom and a wildcard. Each lowers to the same term. On an
   # operand that may not be a boolean a strict operator or `case` would
   # be a call, whose parts the formatter rewrites in place, by Elixir's
   # evaluation rather than the core's, so the comparison here could not
@@ -751,6 +752,15 @@ defmodule Burnish.FormatterTest do
     Macro.postwalk(ast, fn
       {op, meta, [a | _] = args} = node when op in [:&&, :||, :!] ->
         if boolean?(a) and :rand.uniform(2) == 1, do: {strict(op), meta, args}, else: node
+
+      {:if, meta, [{:==, _m, [subject, a]}, [do: t, else: e]]} = node when is_atom(a) ->
+        case :rand.uniform(2) do
+          1 ->
+            {:case, meta, [subject, [do: [{:->, [], [[a], t]}, {:->, [], [[{:_, [], nil}], e]}]]]}
+
+          2 ->
+            node
+        end
 
       {:if, meta, [c, [do: t, else: e]]} = node ->
         case :rand.uniform(4) do
