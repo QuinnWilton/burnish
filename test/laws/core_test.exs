@@ -41,19 +41,6 @@ defmodule Burnish.CoreLawsTest do
       ensures: returns?(expr, env, state),
       proof: ~LEAN"exact CoreLaws.total_sound _ _ _ requires"
 
-    # Rules over expressions, each with the analyses its guard needs:
-    # `x + 0 → x` keeps the outcome when `x` gives only integers, and
-    # `x * 0 → 0` also needs `x` never to raise, as it drops `x`.
-    law add_zero(expr, env, state),
-      requires: is_map(env) and Core.integer?(expr),
-      ensures: outcome({:op, :add, expr, {:lit, 0}}, env, state) === outcome(expr, env, state),
-      proof: ~LEAN"exact CoreLaws.add_zero _ _ _ requires"
-
-    law mul_zero(expr, env, state),
-      requires: is_map(env) and Core.integer?(expr) and Core.total?(expr),
-      ensures: outcome({:op, :mul, expr, {:lit, 0}}, env, state) === {{:ok, 0}, state},
-      proof: ~LEAN"exact CoreLaws.mul_zero _ _ _ requires"
-
     # Anchors `Core.replace/3` for the congruence theorem in the proofs.
     law replace_root(expr, new),
       ensures: Core.replace(expr, [], new) === new,

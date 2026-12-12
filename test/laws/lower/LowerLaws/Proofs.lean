@@ -405,7 +405,7 @@ theorem key_of {k : Term} {n : String} (h : «key?/2» k (.atom n) = .ok Term.tr
 /-- Lowers a form's node, given what its parts lower to. -/
 macro "shape_node" : tactic => `(tactic| (
   split
-  · try simp only [pure, Except.pure, «binary/3», bind, Except.bind]
+  · try simp only [pure, Except.pure, bind, Except.bind]
     rw [«lower/1».eq_def]
     simp_all [Term.list, Erlang.erlang.«is_atom/1», Erlang.erlang.«=:=/2»]
   · rfl))
@@ -464,50 +464,6 @@ theorem cond_shape (c t e md m1 m2 kd last : Term)
   obtain ⟨le, he⟩ := lower_returns e
   simp only [«cond_shape:ensures/8», «cond_lowers?/8», hc, ht, he, bind, Except.bind]
   shape_node
-
-theorem not_shape (a md : Term) : «not_shape:ensures/2» a md = .ok Term.true := by
-  obtain ⟨la, ha⟩ := lower_returns a
-  simp only [«not_shape:ensures/2», «not_lowers?/2», ha, bind, Except.bind]
-  shape_node
-
-theorem binary_shape (form a b md : Term)
-    (requires : «binary_shape:requires/4» form a b md = .ok Term.true) :
-    «binary_shape:ensures/4» form a b md = .ok Term.true := by
-  have hf := requires
-  simp only [«binary_shape:requires/4», Term.isMember, Term.equalExact_eq_decide,
-    Term.compareExact_eq_atom] at hf
-  obtain ⟨la, ha⟩ := lower_returns a
-  obtain ⟨lb, hb⟩ := lower_returns b
-  by_cases h1 : form = .atom "&&"
-  · subst h1
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h2 : form = .atom "||"
-  · subst h2
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h3 : form = .atom "+"
-  · subst h3
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h4 : form = .atom "-"
-  · subst h4
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h5 : form = .atom "*"
-  · subst h5
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h6 : form = .atom "=="
-  · subst h6
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  by_cases h7 : form = .atom "!="
-  · subst h7
-    simp only [«binary_shape:ensures/4», «binary_lowers?/4», ha, hb, bind, Except.bind]
-    shape_node
-  exfalso
-  simp [h1, h2, h3, h4, h5, h6, h7] at hf
 
 /-! The leaves: literals and variables. -/
 

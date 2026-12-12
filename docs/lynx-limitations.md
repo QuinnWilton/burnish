@@ -11,7 +11,8 @@ so the kernel cannot unfold them from another module: neither `rfl` nor
 `cbv` evaluates `-0.0 + 0` to `0.0`, even on constants, and Lynx
 exports no lemmas about adding or subtracting zero.
 
-- Hit in: `test/laws/rules/RulesLaws/Proofs.lean`, the counterexamples
+- Hit in: the plain-Elixir rules group (since removed, its rules proved
+  over the core by the checker's theorems), the counterexamples
   showing `x + 0 → x` and `x - x → 0` wrong on floats.
 - Instead: the counterexamples are comments, checked on the BEAM.
 - Would help: exposed float operations, or a `cbv` simproc that
@@ -89,7 +90,7 @@ side is shown never to exhaust, which for a structurally recursive
 function such as `Burnish.Core.eval/3` is true but needs an induction
 of its own, through every operator and library call it makes.
 
-- Hit in: `test/laws/rules/RulesLaws/Proofs.lean` (`same_of_eq`) and
+- Hit in: `test/laws/sides/Sides.lean` (`same_of_eq`) and
   `test/laws/semantics/Semantics/Core.lean` (`eval_nx`).
 - Would help: Lynx proving, for each translated function that neither
   is cut off nor has a termination suffix, that it never returns

@@ -42,20 +42,14 @@ check what it found.
 
 Each item is a law in `test/laws`, checked by Lean through Lynx.
 
-- **Rules over plain Elixir** (`rules_test.exs`): `x + 0 → x`,
-  `x - x → 0`, `x && false → false` hold for integers or booleans, and
-  `if x, do: false, else: true → !x` and others hold unguarded. Each
-  unguarded arithmetic or boolean rule is refuted by a term on which
-  its two sides differ.
 - **The core's analyses** (`core_test.exs`): `integer?/1` is sound
   (every value is an integer) and `total?/1` is sound (evaluation
   returns), by induction over the expression.
-- **Rules over the core**: `x + 0 → x` keeps the outcome exactly, and
-  `x * 0 → 0` does for total integer `x`.
 - **Congruence** (`semantics` postlude, `replace_congr`): replacing a
   subexpression with one that evaluates alike leaves the whole
   evaluating alike. A rule proved at the root holds anywhere.
-- **The checker** (`check_test.exs`): for any steps at all, what
+- **The checker** (`check_test.exs`), with one theorem per rule: for
+  any steps at all, what
   `check/2` accepts evaluates as the original does.
 - **The union-find** (`union_find_test.exs`): `find/2` returns from every
   id and is idempotent; `union/3` joins its two classes, keeps every

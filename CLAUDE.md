@@ -44,16 +44,13 @@ engine is proved correct as far as Lynx allows. Research stage.
 proves the laws in `test/laws` in Lean with Lynx (needs elan:
 `export PATH=$HOME/.elan/bin:$PATH`; built in `_build/laws`).
 
-- `test/laws/rules_test.exs` proves rules over plain Elixir (the
-  `Burnish.Test.Rule.rule/3` macro): a rule's two sides give the same
-  value or raise the same exception. Unguarded rules that are wrong on
-  some term are refuted in `Proofs.lean` by a concrete counterexample.
-- `test/laws/calls_test.exs` proves rules about calls the corpus holds
+- `test/laws/calls_test.exs` proves rules over plain Elixir (the
+  `Burnish.Test.Rule.rule/3` macro) about calls the corpus holds
   (`Map.has_key?/2 == true`, `Keyword.has_key?/2 == true`, `!!`) from
   what the called function returns, whatever its arguments; and
   `length(xs) == 0 → xs == []` for proper lists only.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
-  `total?/1` analyses sound, and rules over the core. (`boolean?/1` is
+  `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)
 - `test/laws/check_test.exs` proves `Burnish.Check.check/2` sound: for
   any steps at all, what it accepts evaluates as the original does.
@@ -73,8 +70,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   builds, around any original AST, lowers back to the term it was given. Elixir's printer and parser are
   outside Lynx; `Burnish.Formatter` parses back what it prints instead,
   and a property test holds the whole pipeline end to end.
-- `test/laws/sides` is a postlude shared by the groups that state rules
-  with `rule/3`: what `name?/1` computes, and `same_of_eq`.
+- `test/laws/sides` is the postlude of the groups that state rules with
+  `rule/3`: what `name?/1` computes, and `same_of_eq`.
 - `test/laws/semantics` is a postlude shared by the groups that reason
   about `Burnish.Core`: each form stated with `andThen` (go on from an
   operand that returned, pass a raise on), and evaluation never

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Dropped laws the checker's per-rule theorems supersede (the rules over
+  plain Elixir, `x + 0` and `x * 0` over the core) and the shape laws for
+  `!` and the binary operators, whose specs restated `lower/1`'s table.
+
 - `lower/1` refuses a variable with a context, one a macro built, which
   Elixir treats as another variable than the one written with its name.
 - Laws prove the leaves of lowering: a literal lowers to itself and a

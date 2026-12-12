@@ -87,32 +87,6 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
-  @doc false
-  def not_lowers?(a, meta) do
-    case Lower.lower(a) do
-      {:ok, a1} -> Lower.lower({:!, meta, [a]}) === {:ok, {:not, a1}}
-      _part -> true
-    end
-  end
-
-  # `&&`, `||` and the operators the core models.
-  @doc false
-  def binary_lowers?(form, a, b, meta) do
-    case {Lower.lower(a), Lower.lower(b)} do
-      {{:ok, a1}, {:ok, b1}} -> Lower.lower({form, meta, [a, b]}) === {:ok, binary(form, a1, b1)}
-      _parts -> true
-    end
-  end
-
-  @doc false
-  def binary(:&&, a, b), do: {:and, a, b}
-  def binary(:||, a, b), do: {:or, a, b}
-  def binary(:+, a, b), do: {:op, :add, a, b}
-  def binary(:-, a, b), do: {:op, :sub, a, b}
-  def binary(:*, a, b), do: {:op, :mul, a, b}
-  def binary(:==, a, b), do: {:op, :eq, a, b}
-  def binary(:!=, a, b), do: {:op, :ne, a, b}
-
   # A literal lowers to itself, plain or as the formatter wraps it.
   @doc false
   def literal_lowers?(v, meta) do
@@ -204,14 +178,5 @@ defmodule Burnish.LowerLawsTest do
     law binds_nothing(code),
       ensures: binds_nothing?(code),
       proof: ~LEAN"exact LowerLaws.binds_nothing _"
-
-    law not_shape(a, meta),
-      ensures: not_lowers?(a, meta),
-      proof: ~LEAN"exact LowerLaws.not_shape _ _"
-
-    law binary_shape(form, a, b, meta),
-      requires: form in [:&&, :||, :+, :-, :*, :==, :!=],
-      ensures: binary_lowers?(form, a, b, meta),
-      proof: ~LEAN"exact LowerLaws.binary_shape _ _ _ _ requires"
   end
 end
