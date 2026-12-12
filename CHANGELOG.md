@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The formatter rewrites code in a `defimpl` body and in the operands of
+  `<>`.
 - The formatter rewrites code a rewrite keeps within it in the same run,
   where a second run did before: `Enum.map_join(xs, "", fn ys ->
   Enum.join(ys, "") end)` drops both defaults at once.

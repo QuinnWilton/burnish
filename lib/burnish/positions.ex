@@ -31,12 +31,15 @@ defmodule Burnish.Positions do
 
   # Kernel's functions evaluate their arguments, and so do the Kernel
   # macros and special forms below, which run the code in their
-  # arguments, blocks and clauses. Each is known by name and arity: a
+  # arguments, blocks and clauses: `defimpl`'s body is a module body, as
+  # `defmodule`'s is, and `<>` evaluates both operands wherever it is
+  # code, not a pattern, which no position is. Each is known by name and arity: a
   # name may be a macro at another arity (`put_in/3` is a function, but
   # `put_in/2` reads its first argument as a path), and an import may
   # bring in a macro with a function's name at another arity.
   @evaluating Kernel.__info__(:functions) ++
                 [if: 2, unless: 2, case: 2, cond: 1, try: 1, receive: 1, defmodule: 2] ++
+                [defimpl: 2, defimpl: 3, <>: 2] ++
                 [|>: 2, &&: 2, ||: 2, !: 1, and: 2, or: 2]
 
   # Every special form's name: no local function shadows one, at any

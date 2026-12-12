@@ -223,7 +223,13 @@ beside its struct) or call a function another module defines.
 The rest of the table holds, and errs on the side of not rewriting:
 a `cond` condition, a `receive` timeout and the code in `unquote` are
 evaluated but never rewritten, nor are the arguments of `in`, `is_nil`,
-`<>`, `..` or `then`, which are macros. What it cannot see is what a
+`..` or `then`, which are macros. Two such macros are now in it: `<>`,
+whose operands are code wherever it is (in a pattern, where it is not,
+no position reaches), and `defimpl`, whose body is a module body as
+`defmodule`'s is. Code in an implementation beside its struct, and in
+a string concatenation, was out of reach: eight more files of the
+workspace and the corpus (`if(path, do: path, else: [])` is `path ||
+[]` inside `URI`'s `String.Chars` implementation). What it cannot see is what a
 macro injects: a `use` that imports a macro with a Kernel function's
 name at another arity, aliases a standard module's name, or overrides
 `Kernel` would go unnoticed. Without expanding macros the formatter
