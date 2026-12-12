@@ -91,6 +91,8 @@ defmodule Burnish.LowerLawsTest do
   # subject that lowers to a boolean, lowers to the `if` that runs the
   # `true` clause's body when the subject is `true`.
   @doc false
+  # A law's variables are its function's parameters, one per part of the form.
+  # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
   def case_lowers?(s, t, e, meta, m1, m2, kd, pt, pf) do
     case {Lower.lower(s), Lower.lower(t), Lower.lower(e)} do
       {{:ok, s1}, {:ok, t1}, {:ok, e1}} ->
