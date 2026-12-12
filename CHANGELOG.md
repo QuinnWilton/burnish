@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Code a rewrite leaves alone prints as `mix format` prints it. A file
+  with a rewrite was printed through `Code.quoted_to_algebra/2`, whose
+  normalizer brackets a keyword argument before a do-block when a
+  comment sits among the arguments (`for x <- xs, # ..., [uniq: true]
+  do`), so formatting the file again changed it back. Only the code a
+  rewrite built is normalized now.
 - Seven more standard functions have their literal default left out:
   `Access.key/2`, `Application.get_env/3`, `Module.get_attribute/3` and
   `System.get_env/2` (`nil`), `Exception.format_banner/3` and

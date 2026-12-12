@@ -95,16 +95,16 @@ defmodule Burnish.Formatter do
 
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
 
-    {rewritten, changed?} =
-      if opaque_calls?(forms), do: {forms, false}, else: rewrite(forms, rules, comments)
+    {rewritten, done} =
+      if opaque_calls?(forms), do: {forms, []}, else: rewrite(forms, rules, comments)
 
     original = fn ->
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
     end
 
-    with true <- changed?,
+    with [_ | _] <- done,
          {:ok, printed} <-
-           print(rewritten, [comments: comments, escape: false] ++ opts, line_length),
+           print(rewritten, done, [comments: comments, escape: false] ++ opts, line_length),
          true <- printed_as?(printed, rewritten, to_quoted_opts) do
       printed
     else
@@ -119,17 +119,31 @@ defmodule Burnish.Formatter do
   # `do:`, so the printer is tried with them before the file is left as
   # Elixir alone formats it. They print a do-block as `do:` elsewhere
   # too, which is why they are the second try.
-  defp print(ast, opts, line_length) do
-    case printed(ast, opts, line_length) do
+  defp print(ast, done, opts, line_length) do
+    case printed(ast, done, opts, line_length) do
       {:ok, printed} -> {:ok, printed}
-      :error -> printed(keyword_keys(ast), opts, line_length)
+      :error -> printed(keyword_keys(ast), done, opts, line_length)
     end
   end
 
-  defp printed(ast, opts, line_length) do
-    {:ok, ast |> Code.quoted_to_algebra(opts) |> render(line_length)}
+  # Only the code a rewrite built is normalized, as `Code.quoted_to_algebra/2`
+  # would the whole file: the rest is the parser's, which Elixir's printer
+  # takes as it is, as `Code.format_string!/2` does. Normalizing the
+  # parser's code changes how it prints: a keyword argument before a
+  # do-block, `for x <- xs, uniq: true do`, comes back wrapped as a
+  # literal list and prints as `[uniq: true] do` when a comment sits among
+  # the arguments, and so the next run prints it back.
+  defp printed(ast, done, opts, line_length) do
+    ast = Enum.reduce(done, ast, &normalize_at(&2, &1, opts))
+    {:ok, ast |> Code.Formatter.to_algebra(opts) |> render(line_length)}
   rescue
     _printer_error -> :error
+  end
+
+  defp normalize_at(ast, position, opts) do
+    {:ok, code} = Positions.at(ast, position)
+    {:ok, ast} = Positions.put(ast, position, Code.Normalizer.normalize(code, opts))
+    ast
   end
 
   defp keyword_keys(ast) do
@@ -175,7 +189,7 @@ defmodule Burnish.Formatter do
   defp shape(other), do: other
 
   @doc false
-  @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), boolean()}
+  @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), [Positions.position()]}
   def rewrite(forms, rules \\ @rules, comments \\ []) do
     # Each position comes before those within it, so an expression is
     # tried whole before its parts, and once rewritten its old parts'
@@ -205,7 +219,7 @@ defmodule Burnish.Formatter do
         end
       end)
 
-    {rewritten, done != []}
+    {rewritten, done}
   end
 
   # A rewrite is kept only when the code it prints is smaller, as the

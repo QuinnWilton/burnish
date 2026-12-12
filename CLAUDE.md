@@ -69,7 +69,9 @@ engine is proved correct as far as Lynx allows. Research stage.
 - `Burnish.Formatter` — the `mix format` plugin. Tries each position
   `Burnish.Positions` gives, outermost first, and replaces one only if
   it is still a position of the code as rewritten so far, and never one
-  calling a module by a name the file aliases elsewhere. Parses back
+  calling a module by a name the file aliases elsewhere. Normalizes
+  only the code a rewrite built before printing, so the rest prints as
+  `mix format` prints it. Parses back
   what it prints, as Elixir's printer can change code, and retries with
   parser-style keyword keys where the printer raises on built ones.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)

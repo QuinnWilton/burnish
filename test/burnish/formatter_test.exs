@@ -657,6 +657,36 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "prints the code it did not rewrite as Elixir does" do
+    # Normalizing the whole file, as `Code.quoted_to_algebra/2` does,
+    # printed the keyword below as `[uniq: true] do`.
+    source = """
+    def f(xs) do
+      for x <- xs,
+          # A comment.
+          x > 1,
+          uniq: true do
+        x
+      end
+    end
+
+    def g(x), do: if(x > 1, do: nil, else: x)
+    """
+
+    assert format(source) == """
+           def f(xs) do
+             for x <- xs,
+                 # A comment.
+                 x > 1,
+                 uniq: true do
+               x
+             end
+           end
+
+           def g(x), do: if(x <= 1, do: x)
+           """
+  end
+
   test "keeps a default passed to a module whose name the file aliases" do
     # `My.Exception` need not define `format/2`.
     source = """
