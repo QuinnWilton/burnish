@@ -274,6 +274,9 @@ defmodule Burnish.Formatter do
   defp inner_line(_meta, acc), do: acc
 
   # The nodes of `ast` as written, without the formatter's literal wrappers.
+  # An empty list written as a literal weighs as any literal does, not as
+  # the empty list of arguments it would otherwise be counted as.
+  defp weight({:__block__, _meta, [[]]}), do: 1
   defp weight({:__block__, _meta, [single]}), do: weight(single)
   # `unless` is an `if` over a negation, and weighs as one.
   defp weight({:unless, meta, args}), do: 1 + weight({:if, meta, args})
