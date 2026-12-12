@@ -65,8 +65,12 @@ defmodule Burnish.MixProject do
 
       _ ->
         [
+          # upstream: {:lynx, github: "josevalim/lynx", ref: "fc77a1e01ff6b2d2d3083dc29565ba83684805c0", only: :test}
           {:lynx,
-           github: "josevalim/lynx", ref: "fc77a1e01ff6b2d2d3083dc29565ba83684805c0", only: :test}
+           github: "quinnwilton/lynx",
+           branch: "fix/beam-box/import-options",
+           only: :test,
+           override: true}
         ]
     end
   end
