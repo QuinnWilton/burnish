@@ -205,6 +205,13 @@ Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:
 add to it whenever Lynx gets in the way of a proof. What the system
 needs, and the questions answered and open, are in `docs/research.md`.
 
+## Toolchains
+
+burnish requires Elixir ~> 1.18 and develops on 1.20.4 / OTP 29. CI
+runs the unit tests on 1.18 / OTP 27 and 1.19 / OTP 28 too, naming
+`test/burnish`, as 1.18 has no `test_load_filters` and would load the
+laws. The laws run only on the development toolchain.
+
 ## Development commands
 
 ```bash
