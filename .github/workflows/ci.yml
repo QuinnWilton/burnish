@@ -162,4 +162,8 @@ jobs:
           key: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'lean-toolchain') }}-${{ hashFiles('lib/**', 'test/laws/**') }}
           restore-keys: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'lean-toolchain') }}-
       - run: mix deps.get
-      - run: mix test --only laws
+      # Each law file checks its proofs in a Lean process of its own, which
+      # can take 4 GB. ExUnit runs twice as many files at once as there are
+      # cores, which outgrows the runner's 16 GB and leaves the job
+      # swapping for hours; two at a time peaks near 8 GB.
+      - run: mix test --only laws --max-cases 2
