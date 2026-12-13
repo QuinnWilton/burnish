@@ -65,8 +65,14 @@ defmodule Burnish.MixProject do
 
       _ ->
         [
+          # upstream: {:lynx, github: "josevalim/lynx", ref: "2c7da1134dc7a65e4a5852935328cd0fa873d22a", only: :test}
+          # The fork cuts off calls into a module that cannot be loaded,
+          # which a law reaching `Enum.group_by/3` needs (`grouped_test.exs`).
           {:lynx,
-           github: "josevalim/lynx", ref: "2c7da1134dc7a65e4a5852935328cd0fa873d22a", only: :test}
+           github: "quinnwilton/lynx",
+           ref: "16a028e5658b0df6d78a1cc6d653805550f69fbe",
+           only: :test,
+           override: true}
         ]
     end
   end
