@@ -64,105 +64,149 @@ These all come from real projects.
 
 Nested `if`s:
 
-```diff
-- if name in Normal.vars(left) or name in Normal.vars(right) do
--   if holds_as_improved?(op, left, right, directions),
--     do: nil,
--     else: {path, name, {:compared, op}}
-- end
-+ if (name in Normal.vars(left) or name in Normal.vars(right)) &&
-+      !holds_as_improved?(op, left, right, directions) do
-+   {path, name, {:compared, op}}
-+ end
+```elixir
+if name in Normal.vars(left) or name in Normal.vars(right) do
+  if holds_as_improved?(op, left, right, directions),
+    do: nil,
+    else: {path, name, {:compared, op}}
+end
+
+# becomes
+
+if (name in Normal.vars(left) or name in Normal.vars(right)) &&
+     !holds_as_improved?(op, left, right, directions) do
+  {path, name, {:compared, op}}
+end
 ```
 
 `unless`:
 
-```diff
-- unless :ets.info(table, :size) == 0 do
-+ if :ets.info(table, :size) != 0 do
+```elixir
+unless :ets.info(table, :size) == 0 do
+  raise ArgumentError, "bulk restore requires an empty memo table"
+end
+
+# becomes
+
+if :ets.info(table, :size) != 0 do
+  raise ArgumentError, "bulk restore requires an empty memo table"
+end
 ```
 
 A `case` on one atom:
 
-```diff
-- case mode do
--   :new -> nil
--   _replace_or_reload -> prior_state(db, query_key)
-- end
-+ if mode != :new do
-+   prior_state(db, query_key)
-+ end
+```elixir
+case mode do
+  :new -> nil
+  _replace_or_reload -> prior_state(db, query_key)
+end
+
+# becomes
+
+if mode != :new do
+  prior_state(db, query_key)
+end
 ```
 
 A `with` that gives back what it matched:
 
-```diff
-- with {:ok, object, meta} <- Pipeline.common_pipeline(object, meta) do
--   {:ok, object, meta}
-- end
-+ Pipeline.common_pipeline(object, meta)
+```elixir
+with {:ok, object, meta} <- Pipeline.common_pipeline(object, meta) do
+  {:ok, object, meta}
+end
+
+# becomes
+
+Pipeline.common_pipeline(object, meta)
 ```
 
 `Map.fetch/2` with a fallback:
 
-```diff
-- case Map.fetch(carrier, key) do
--   {:ok, value} -> value
--   :error -> :undefined
-- end
-+ Map.get(carrier, key, :undefined)
+```elixir
+case Map.fetch(carrier, key) do
+  {:ok, value} -> value
+  :error -> :undefined
+end
+
+# becomes
+
+Map.get(carrier, key, :undefined)
 ```
 
 A reduce that builds a list and reverses it:
 
-```diff
-- Enum.reduce(out_of_office.enabled_days, [], fn x, acc ->
--   if x.enabled, do: [x.id | acc], else: acc
-- end)
-- |> Enum.reverse()
-+ for x <- out_of_office.enabled_days, x.enabled do
-+   x.id
-+ end
+```elixir
+Enum.reduce(out_of_office.enabled_days, [], fn x, acc ->
+  if x.enabled, do: [x.id | acc], else: acc
+end)
+|> Enum.reverse()
+
+# becomes
+
+for x <- out_of_office.enabled_days, x.enabled do
+  x.id
+end
 ```
 
 Counting with `Map.update/4`:
 
-```diff
-  results
-- |> Enum.map(fn {_k, v} ->
-+ |> Enum.frequencies_by(fn {_k, v} ->
-    if is_binary(v["input"]), do: String.downcase(v["input"]), else: ""
-  end)
-- |> Enum.reduce(%{}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 1)) end)
+```elixir
+results
+|> Enum.map(fn {_k, v} ->
+  if is_binary(v["input"]), do: String.downcase(v["input"]), else: ""
+end)
+|> Enum.reduce(%{}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 1)) end)
+
+# becomes
+
+results
+|> Enum.frequencies_by(fn {_k, v} ->
+  if is_binary(v["input"]), do: String.downcase(v["input"]), else: ""
+end)
 ```
 
 `Enum.map/2` into `Map.new/1`:
 
-```diff
-  source_names
-- |> Enum.map(fn name -> {name, source} end)
-- |> Map.new()
-+ |> Map.new(fn name -> {name, source} end)
+```elixir
+source_names
+|> Enum.map(fn name -> {name, source} end)
+|> Map.new()
+
+# becomes
+
+source_names
+|> Map.new(fn name -> {name, source} end)
 ```
 
 Grouping with `Map.update/4`, under `relation: :raises`:
 
-```diff
-  |> Enum.zip(partitions)
-- |> Enum.reduce(%{}, fn {member, partition}, assignments ->
--   Map.update(assignments, member, [partition], &(&1 ++ [partition]))
-- end)
-+ |> Enum.group_by(fn {member, _} -> member end, fn {_, partition} -> partition end)
+```elixir
+members
+|> Stream.cycle()
+|> Enum.zip(partitions)
+|> Enum.reduce(%{}, fn {member, partition}, assignments ->
+  Map.update(assignments, member, [partition], &(&1 ++ [partition]))
+end)
+
+# becomes
+
+members
+|> Stream.cycle()
+|> Enum.zip(partitions)
+|> Enum.group_by(fn {member, _} -> member end, fn {_, partition} -> partition end)
 ```
 
 `Enum.with_index/1` into `Enum.map/2`, also under `:raises`:
 
-```diff
-  statements
-- |> Enum.with_index()
-- |> Enum.map(fn {statement, index} -> lower(statement, [index], ctx) end)
-+ |> Enum.with_index(fn statement, index -> lower(statement, [index], ctx) end)
+```elixir
+statements
+|> Enum.with_index()
+|> Enum.map(fn {statement, index} -> lower(statement, [index], ctx) end)
+
+# becomes
+
+statements
+|> Enum.with_index(fn statement, index -> lower(statement, [index], ctx) end)
 ```
 
 burnish never touches patterns, guards, quoted code or the arguments of anything that might be a macro. It only rewrites when the result is smaller and still reads well.
