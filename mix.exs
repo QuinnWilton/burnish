@@ -81,7 +81,31 @@ defmodule Burnish.MixProject do
 
   defp docs do
     [
-      main: "Burnish",
+      main: "readme",
+      extras: [
+        "README.md",
+        "docs/how-it-works.md",
+        "docs/research.md",
+        "docs/lynx-limitations.md",
+        "CHANGELOG.md"
+      ],
+      groups_for_extras: [
+        Guides: ["docs/how-it-works.md"],
+        Research: ["docs/research.md", "docs/lynx-limitations.md"]
+      ],
+      groups_for_modules: [
+        Plugin: [Burnish.Formatter],
+        "Proved path": [
+          Burnish.Core,
+          Burnish.Check,
+          Burnish.Lower,
+          Burnish.Rewrite,
+          Burnish.Fusion,
+          Burnish.Defaults,
+          Burnish.Positions
+        ],
+        Search: [Burnish.Simplify, Burnish.EGraph, Burnish.UnionFind]
+      ],
       source_ref: "v#{@version}",
       source_url: @source_url
     ]

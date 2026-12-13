@@ -17,7 +17,7 @@ defmodule Burnish.Positions do
   A position is a path from the root: each step indexes a tuple, and a
   list cell counts as a pair of head (0) and tail (1), so no step needs
   arithmetic. `test/laws/positions_test.exs` proves that every position
-  `positions/1` gives is evaluated, by a table the law states of which
+  `positions/2` gives is evaluated, by a table the law states of which
   parts of each form Elixir evaluates, and that `put/3` puts its code
   where `at/2` then finds it and leaves every other position as it was.
 

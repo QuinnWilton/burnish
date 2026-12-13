@@ -74,7 +74,7 @@ literal patterns and structural recursion.
   proper list (`list_calls/0`, list literals), as elsewhere the calls
   interleave with the enumeration's; under `:raises` on any subject. The formatter fuses by the
   `:relation` option before lowering; `Burnish.Lower` keeps `:same`.
-- `Burnish.Positions`: where the formatter may rewrite. `positions/1`
+- `Burnish.Positions`: where the formatter may rewrite. `positions/2`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments); `at/2` and
   `put/3` read and replace one. Which calls evaluate their arguments
@@ -188,7 +188,7 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   builds lowers back to the term it was given. Elixir's printer and
   parser are outside Lynx; `Burnish.Formatter` parses back what it
   prints instead, and a property test holds the pipeline end to end.
-- `test/laws/positions_test.exs`: every position `Positions.positions/1`
+- `test/laws/positions_test.exs`: every position `Positions.positions/2`
   gives is evaluated, by a table the law states (`evaluated?/3`),
   whatever the file aliases. `Positions.put/3` puts its code where
   `at/2` finds it and leaves every other position as it was.

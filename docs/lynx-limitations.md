@@ -128,7 +128,7 @@ reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
   standard library (`Enum` → `Kernel.inspect` → `Inspect` → `Enum`,
   `Enum` → `IO` → `Enum`, and `String.Chars` →
   `Protocol.UndefinedError` → `Kernel` → `String.Chars`) and for
-  `Enum.take_every_list/3`, whose termination Lean cannot show.
+  `Enum`'s private `take_every_list/3`, whose termination Lean cannot show.
 - Would help: a declaration that translates a function without a law,
   and a way to state an equation between functions in the law
   language.
@@ -434,7 +434,7 @@ standard library declares the default as any other.
 
 ## A mutual pair that passes a computed value has no induction principle
 
-`Burnish.Positions.positions/1` hands a call to `call/3` as
+`Burnish.Positions.positions/2` hands a call to `call/3` as
 `call(class(form), form, args)`. The translation binds `class(form)`
 with `let` and passes it on, and Lean fails to derive
 `«positions/1».induct` ("Cannot derive functional induction principle
@@ -454,7 +454,7 @@ as `call/3` passes its `args` on unchanged.
 
 ## Overlapping clauses outgrow the budget for stating equations
 
-`Burnish.Lower.reuse/2` matches a core term against the AST it came
+`reuse/2` in `Burnish.Lower` matches a core term against the AST it came
 from, one clause per pair of forms. Two more clauses for an `if` whose
 new `else` is `nil`, overlapping the two-branch `if` clause, made Lean
 time out stating the function's equations (a `whnf` timeout at the
@@ -510,14 +510,14 @@ to generate `«lower/1».eq_def` for the structural definition ("failed to
 generate equational theorem … no progress at goal"), so the function
 cannot be unfolded at all.
 
-The same happened in `Burnish.Positions.positions/1`, whose clauses
+The same happened in `Burnish.Positions.positions/2`, whose clauses
 `{def, _, [_, body]} when def in @defs` came before literal ones such as
 `{:quote, _, _}`.
 
 - Instead: `termination_suffix &Lower.lower/1, ~LEAN"termination_by
   sizeOf _0"`. Lean proves well-founded definitions' equations from
   `WellFounded.fix_eq`, which always works, and the decreasing proofs
-  went through unaided. In `positions/1`, mutually recursive with a
+  went through unaided. In `positions/2`, mutually recursive with a
   helper, clauses with literal atoms were cheaper, written once with
   `for form <- @defs do def positions({unquote(form), ...})`.
 - Would help: emitting `termination_by sizeOf` whenever a function has

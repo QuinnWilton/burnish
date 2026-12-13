@@ -60,7 +60,7 @@ Each item is a law in `test/laws`, checked by Lean through Lynx.
   every id and is idempotent; `union/3` joins its two classes, keeps
   every class it had joined, and joins nothing else.
 - **Where the formatter rewrites** (`positions_test.exs`): every
-  position `Burnish.Positions.positions/1` gives is evaluated, by a
+  position `Burnish.Positions.positions/2` gives is evaluated, by a
   table the law states of which parts of each form Elixir evaluates (a
   function's body and not its head, a match's right and not its pattern,
   nothing in `quote`, a call's arguments only if it evaluates them).
@@ -547,7 +547,7 @@ does not model; `MapSet.member?/2` and `Enum.any?/2` ten, held back by
 **Can the strict operators join the core?** The same way; they are the
 commonest boolean forms the workspace writes. `a and b`, `a or b` and
 `not a` raise on a non-boolean left operand (`BadBooleanError`, or
-`ArgumentError` from `:erlang.not/1`), where `&&`, `||` and `!` take it
+`ArgumentError` from Erlang's `not`), where `&&`, `||` and `!` take it
 as truthy or falsy, and on a boolean the two agree. So `Lower` lowers
 them to the core's `and`, `or` and `not` only when `Core.boolean?/1`
 holds of the left operand, as each meaning law assumes; once `a` is
@@ -736,6 +736,20 @@ Writing the law found a gap. Lynx audits the axioms of each law's proof,
 but a postlude theorem no law uses, like the equations `Defaults` and
 `Fusion` rest on, is only elaborated, where `sorry` is a warning. None
 had one; `test/burnish/postludes_test.exs` now refuses one.
+
+**What does burnish do to a project that adopts it? (2026-12-13)** Run
+as the plugin, under `:raises`, in seven of my projects (heddle,
+presubmit, pentiment, beam_spy, roux, quail, argus), then compiled with
+warnings as errors and tested: every project kept the tests it passed,
+and a second run changed nothing. A forced `mix format` took 0.1 to
+0.4 s longer on the small projects and 0.7 s longer on argus's 1,611
+files, on a loaded machine. The one wrong-looking change was in argus's
+`test/fixtures`, which are written in a shape on purpose for argus's own
+tests: `Enum.find(xs, nil, f)` lost its default, and with it the
+`Enum.find/3` the fixture tests. That needs no proof to refuse, only a
+way to say "not here": the `:exclude` option, matched against the
+`:file` `mix format` hands the plugin. `mix format` caches by mtime, so
+a project adding burnish runs `mix format --force` once.
 
 ## Questions open
 
