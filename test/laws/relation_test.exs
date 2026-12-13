@@ -5,11 +5,11 @@ defmodule Burnish.RelationLawsTest do
   @moduletag timeout: :infinity
 
   # Why burnish keeps the strict relation (`docs/research.md`): a
-  # formatter rewrites one expression at a time, so the relation it
-  # keeps must hold in every context the expression may sit in. "Raises
-  # iff the original raises" does not. The two expressions below both
-  # raise, so it relates them, but in a context that catches one
-  # exception and not the other, one returns and the other raises.
+  # formatter rewrites one expression at a time, so the relation must
+  # hold in every context the expression may sit in. "Raises iff the
+  # original raises" does not: both expressions below raise, but in a
+  # context that catches one exception and not the other, one returns and
+  # the other raises.
 
   # `:a + 1`, written so the compiler does not reject it.
   @doc false

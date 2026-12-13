@@ -52,18 +52,15 @@ defmodule Burnish.CheckLawsTest do
     # the operator clauses its pattern overlaps.
     termination_suffix &Lower.lower/1, ~LEAN"termination_by sizeOf _0"
 
-    # Whatever steps the engine hands back, an expression the checker
-    # accepts evaluates as the original does, in every world: the same
-    # value or exception, after the same calls.
+    # For any steps the engine hands back: the same value or exception,
+    # after the same calls, in every world.
     law check_sound(expr, steps, env, state),
       requires: is_map(env),
       ensures: kept?(expr, steps, env, state),
       proof: ~LEAN"exact CheckLaws.check_sound _ _ _ _ canonical_expr canonical_steps requires"
 
-    # The whole trusted path, from the AST read to the AST printed: any
-    # AST the validator accepts in place of the original, however it was
-    # built, lowers to a term that evaluates as the original's does, in
-    # every environment and every world.
+    # The whole trusted path, from the AST read to the AST printed, for
+    # any AST however it was built.
     law valid_sound(ast, steps, printed, env, state),
       requires: is_map(env),
       ensures: replaces?(ast, steps, printed, env, state),

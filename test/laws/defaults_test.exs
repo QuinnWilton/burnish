@@ -5,23 +5,19 @@ defmodule Burnish.DefaultsLawsTest do
   @moduletag timeout: :infinity
 
   # `Burnish.Defaults.drop/1` writes `Map.get(m, k, nil)` as
-  # `Map.get(m, k)`. The claim is an equation between two functions, so
-  # it is stated as one, in Lean (`test/laws/defaults`): for any
-  # arguments, the shorter function is the longer one applied to the
-  # default. Equal functions do the same whatever their arguments make
-  # them do, returning, raising or calling a function value, which a
-  # law comparing two runs could not say where a run does not end.
-  #
-  # Lynx translates what a law reaches, so one law reaches every pair;
-  # it holds trivially, and the equations are what the group proves.
+  # `Map.get(m, k)`. The claim is an equation between functions, stated
+  # in Lean (`test/laws/defaults`): the shorter function is the longer one
+  # applied to the default. A law compares two runs, so it could not say
+  # this where a run does not end. Lynx translates only what a law
+  # reaches, so trivial laws reach every pair and the postlude proves the
+  # equations.
 
   @postlude Path.expand("defaults/DefaultsLaws/Proofs.lean", __DIR__)
   @external_resource @postlude
 
-  # One theorem per entry of `Burnish.Defaults.defaults/0`, named by its
-  # module and function (`map_get`), stating the shorter function equal
-  # to the longer one with the default, and proved by rewriting with the
-  # shorter one's definition: `rfl` proves any default where the longer
+  # One theorem per entry of `Burnish.Defaults.defaults/0`, named by
+  # module and function (`map_get`), proved by rewriting with the shorter
+  # function's definition: `rfl` proves any default where the longer
   # function is cut off, as a cutoff ignores its arguments.
   for {module, name, arity, _index, _default} <- Burnish.Defaults.defaults() do
     theorem = "#{Macro.underscore(Atom.to_string(module))}_#{name}"

@@ -5,20 +5,20 @@ public import Elixir.Burnish.DefaultsLawsTest
 @[expose] public section
 
 /-!
-A function declared with a default argument is compiled as two, the
-shorter one calling the longer with the default, so a call passing the
+A function declared with a default argument compiles to two, the
+shorter calling the longer with the default, so a call passing the
 default explicitly runs the same code as one leaving it out. Each
-theorem states that of one entry of `Burnish.Defaults.defaults/0`, as an
-equation between the two functions Lynx translates: whatever the
-arguments, and whatever calling them does, the shorter function is the
-longer one applied to the default.
+theorem states this of one entry of `Burnish.Defaults.defaults/0` as an
+equation between the two translated functions: whatever the arguments
+and whatever calling them does, the shorter function is the longer one
+applied to the default.
 
-Each is proved by rewriting with the shorter function's definition, never
-by `rfl`: Lynx translates a longer function it cuts off as a constant
-that ignores its arguments, and `rfl` would equate it applied to any
-default at all. Rewriting leaves the longer function applied to the
-translated default on the left, which closes the goal only when it is
-the same term as the one stated.
+Each is proved by rewriting with the shorter function's definition,
+never by `rfl`. Lynx translates a longer function it cuts off as a
+constant that ignores its arguments, so `rfl` would equate it applied to
+any default. Rewriting leaves the longer function applied to the
+translated default, which closes the goal only when that default is the
+stated term.
 -/
 
 namespace DefaultsLaws

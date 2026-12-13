@@ -9,23 +9,23 @@ public import Erlang.program
 Under the `:raises` relation, `Burnish.Fusion` writes
 `Enum.join(Enum.map(xs, f), joiner)` as `Enum.map_join(xs, joiner, f)`,
 for a literal string `joiner` and an `f` of one argument. The two are
-not equal: the pipeline calls `f` on every element before it turns any
-result into a string, and `Enum.map_join/3` turns each result into a
+not equal. The pipeline calls `f` on every element before it turns any
+result into a string, while `Enum.map_join/3` turns each result into a
 string as `f` returns it, so when both fail they may fail differently.
 What holds is `Same`: whenever either returns a value, the other returns
-that value too (`mapM_fuse` is the heart of it).
+that value too (mainly `mapM_fuse`).
 
 This is proved from `Enum`'s own code for anything `is_list/1` accepts,
 proper or not (`joined_list`), and for a map that is no struct
-(`joined_map`), whose pairs both functions fold over in the order
-`:maps.to_list/1` gives. Both call `f` through closures `Enum` builds,
+(`joined_map`), whose pairs both functions fold over in
+`:maps.to_list/1` order. Both call `f` through closures `Enum` builds,
 at different depths of the dispatcher, so the relation is stated for an
 `f` whose calls stop depending on the depth past some `k`, at a depth a
-little past `k`: every closure that returns on the BEAM, which has no
-depth, is such an `f`. A range, a struct and any other enumerable go
-through code the laws do not cover: `Enum`'s recursions over a range,
-which Lynx bounds by the depth, and the `Enumerable` protocol, which
-this group cuts off.
+little past `k`. Every closure that returns on the BEAM, which has no
+depth, is such an `f`. The laws do not cover a range, a struct or any
+other enumerable, which go through `Enum`'s recursions over a range
+(bounded by the depth in Lynx) and the `Enumerable` protocol (cut off
+in this group).
 -/
 
 namespace JoinLaws

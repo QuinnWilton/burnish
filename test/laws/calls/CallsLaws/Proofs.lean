@@ -363,9 +363,9 @@ theorem is_odd_boolean (x : Term) : «is_odd_boolean:ensures/1» x = .ok Term.tr
 literal string as their pattern: for a binary pattern, each returns a
 boolean or raises, whatever its subject. `starts_with?/2` and
 `ends_with?/2` compare the pattern with a part of the subject, which
-`binary_part/3` takes in range or raises `badarg` for; `contains?/2`
-asks `:binary.match/2`, which answers a binary pattern, raising
-`badarg` for an empty one, which `"" == contents` keeps it from. -/
+`binary_part/3` takes in range or raises `badarg` for. `contains?/2`
+asks `:binary.match/2`, which answers a binary pattern and raises
+`badarg` for an empty one; `"" == contents` rules that out. -/
 
 theorem starts_with_shape (d : Dispatcher) (s p : Term)
     (hp : Erlang.erlang.«is_binary/1» p = .ok Term.true) :

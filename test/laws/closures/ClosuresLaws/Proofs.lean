@@ -11,27 +11,26 @@ public import Analyses
 A closure's body as a core binder, `{:map, xs, {:fn, x, body}}`, would
 mean what Elixir's enumeration of a list with a closure gives: the
 body's outcome for each element in turn, with `x` bound to it and the
-state threaded through, the first raise ending the map. The closure
-Lynx translates is a pure Lean function the dispatcher calls (the
-`.pure` lemma Lynx generates for it), so `:lists.mapfoldl/3` over a
-proper list runs it once per element, in order, and the law holds for
-any body at all, by induction on the list (`mapfoldl_core`).
+state threaded through, the first raise ending the map. Lynx translates
+the closure as a pure Lean function the dispatcher calls (its generated
+`.pure` lemma), so `:lists.mapfoldl/3` over a proper list runs it once
+per element, in order. The law holds for any body, by induction on the
+list (`mapfoldl_core`).
 
 Fusing `Enum.map(Enum.map(xs, f), g)` into one pass reorders the runs
 of the two bodies, which shows only if the first makes a call or
 raises. `total?/1` says it does neither, and its value is the same in
-every state (`Semantics.total_const`), so a total first body maps the
+every state (`Semantics.total_const`). So a total first body maps the
 list to a proper list whatever runs between (`map_total`), and the
-fused map is the two maps for any second body at all (`fusion`).
-The other way round, a total second body maps whatever list the first
-returns, which is proper (`core_map_proper`), in every state, so
-running it at once or after the first map shows nothing, for any first
-body at all (`fusion_second`).
+fused map is the two maps for any second body (`fusion`). Conversely, a
+total second body maps whatever list the first returns, which is proper
+(`core_map_proper`), in every state, so running it at once or after the
+first map shows nothing, for any first body (`fusion_second`).
 
-`fromCore` says what the enumeration returns for each result of the
-core's map: a map that returned gives its list and state, and an
-outcome that is no result (a caught raise, a term that is no
-expression) is thrown out of the closure and caught as itself.
+`fromCore` gives what the enumeration returns for each result of the
+core's map. A map that returned gives its list and state. An outcome
+that is no result (a caught raise, a term that is no expression) is
+thrown out of the closure and caught as itself.
 -/
 
 namespace ClosuresLaws

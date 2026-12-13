@@ -24,13 +24,12 @@ defmodule Burnish.PositionsLawsTest do
   def evaluated?(_ast, _position, _aliased), do: false
 
   # Whether the code at `position` in a call's arguments is evaluated. A
-  # function's body runs when it is called, and a clause's, a match's or a
-  # generator's right when it is reached; their heads and lefts are
-  # patterns. Quoted code is data. A pipe runs its left, and the arguments
-  # of the call on its right, but the call on its right is not an
-  # expression of its own; the pipe passes its left as that call's first
-  # argument. Any other call runs its arguments if it is a function, or a
-  # form that runs them.
+  # function's body runs when called, and a clause's, a match's or a
+  # generator's right when reached; their heads and lefts are patterns.
+  # Quoted code is data. A pipe runs its left and the arguments of the
+  # call on its right, passing its left as that call's first argument; the
+  # call itself is not an expression of its own. Any other call runs its
+  # arguments if it is a function, or a form that runs them.
   @doc false
   def argument?(:binder, _form, [_left, right], [1, 0 | rest], aliased),
     do: evaluated?(right, rest, aliased)
@@ -103,13 +102,10 @@ defmodule Burnish.PositionsLawsTest do
       ensures: all_evaluated?(ast, Positions.positions(ast, aliased), aliased),
       proof: ~LEAN"exact PositionsLaws.positions_evaluated ast aliased"
 
-    # Putting `new` where `at/2` finds something, `at/2` then finds `new`.
     law put_finds(ast, position, new),
       ensures: put_finds?(ast, position, new),
       proof: ~LEAN"exact PositionsLaws.put_finds ast position new"
 
-    # What `put/3` changes is what is at the position, and nothing apart
-    # from it.
     law put_keeps(ast, position, other, new),
       requires: apart?(position, other),
       ensures: put_keeps?(ast, position, other, new),

@@ -6,8 +6,7 @@ defmodule Burnish.JoinLawsTest do
 
   # Under the `:raises` relation, `Burnish.Fusion.fuse/2` writes
   # `Enum.join(Enum.map(xs, f), joiner)` as `Enum.map_join(xs, joiner,
-  # f)`. The claim relates two functions, stated in Lean
-  # (`test/laws/join`): one law reaches them, and the postlude proves
+  # f)`. One law reaches both, and the postlude (`test/laws/join`) proves
   # that whenever either returns a value the other returns it too, on a
   # list and on a map. A range, a struct and any other enumerable reach
   # code the postlude does not cover.

@@ -1,11 +1,9 @@
 defmodule Burnish.PostludesTest do
   use ExUnit.Case, async: true
 
-  # Lynx audits the axioms each law's proof depends on, but a postlude's
-  # theorem that no law uses, as the equations `Burnish.Defaults` and
-  # `Burnish.Fusion` rest on, is only elaborated, and there `sorry` is a
-  # warning. So no postlude may use it, nor anything else that proves
-  # without a proof.
+  # Lynx audits only the axioms a law's proof uses. A postlude theorem no
+  # law uses, such as the equations `Burnish.Defaults` and `Burnish.Fusion`
+  # rest on, is only elaborated, where `sorry` is just a warning.
   test "no postlude proves a theorem by sorry, admit or an axiom of its own" do
     paths = Path.wildcard(Path.expand("../laws/**/*.lean", __DIR__))
 

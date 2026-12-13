@@ -88,8 +88,8 @@ defmodule Burnish.FusionTest do
     end
   end
 
-  # Fusing changes no outcome: the subjects `Enum.map/2` takes, and some
-  # it raises on, through every shape `fuse/1` rewrites.
+  # On the subjects `Enum.map/2` takes and some it raises on, through
+  # every shape `fuse/1` rewrites.
   property "fused code evaluates as the original does" do
     check all(
             subject <-
@@ -186,8 +186,6 @@ defmodule Burnish.FusionTest do
     assert_raise Protocol.UndefinedError, fn -> Enum.map_join([1, 2], f) end
   end
 
-  # Joining keeps the relation `:raises` names: the same value where the
-  # original returns, a raise where it raises.
   property "joined code returns what the original returns, and raises where it raises" do
     check all(
             subject <-

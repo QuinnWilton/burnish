@@ -8,7 +8,7 @@ public import Lynx
 Facts about Lynx's terms the groups share, which Lynx states for atoms
 but not for bitstrings: only the same bitstring is equal, or exactly
 equal, to a bitstring. A `case` clause for a string matches what `==`
-with it accepts, and `Rewrite` compares what a string lowers to.
+with it accepts. `Rewrite` compares what a string lowers to.
 -/
 
 namespace Terms

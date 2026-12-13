@@ -8,20 +8,14 @@ defmodule Burnish.CallsLawsTest do
 
   require Integer
 
-  # The patterns the corpus holds, over the calls that produce them: a
-  # rule about a call is sound when the call's result has the type the
-  # rule needs, whatever its arguments.
-
-  # Map.has_key?(m, k) == true → Map.has_key?(m, k)
+  # Rules about calls the corpus holds: each is sound when the call's
+  # result has the type the rule needs, whatever its arguments.
   rule has_key_true({m, k}), Map.has_key?(m, k) == true, Map.has_key?(m, k)
 
-  # !!Map.has_key?(m, k) → Map.has_key?(m, k)
   rule has_key_not_not({m, k}), !!Map.has_key?(m, k), Map.has_key?(m, k)
 
-  # Keyword.has_key?(kw, k) == true → Keyword.has_key?(kw, k)
   rule keyword_true({kw, k}), Keyword.has_key?(kw, k) == true, Keyword.has_key?(kw, k)
 
-  # length(xs) == 0 → xs == []
   # credo:disable-for-next-line Credo.Check.Warning.ExpensiveEmptyEnumCheck
   rule length_zero(xs), length(xs) == 0, xs == []
 

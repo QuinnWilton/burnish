@@ -217,7 +217,6 @@ defmodule Burnish.FormatterTest do
   end
 
   test "rewrites a cond of more conditions, keeping its clauses" do
-    # The last condition is turned around, and the rest kept as written.
     source = """
     def f(x, y) do
       cond do
@@ -248,10 +247,10 @@ defmodule Burnish.FormatterTest do
            end
            """
 
-    # Two clauses with one body stay two, as the author laid them out:
-    # neither `y || z -> 2` nor an `if` with one condition. And `x == []
-    # -> nil; true -> g(x)` turned around is no simpler, though the `[]`
-    # a rewrite builds is bare, not wrapped as a parsed literal is.
+    # Two clauses with one body stay two, neither `y || z -> 2` nor an
+    # `if` of one condition. `x == [] -> nil; true -> g(x)` turned around
+    # is no simpler, though a rewrite builds a bare `[]` where the parser
+    # wraps it.
     for source <- [
           """
           def f(x, y) do
@@ -285,9 +284,9 @@ defmodule Burnish.FormatterTest do
       assert format(source) == source
     end
 
-    # Turning it around for a negated first condition would nest the rest
-    # under it, and leaving an `if` as an operand of `||` would put a
-    # block in an expression: either stays as it is.
+    # Turning a negated first condition around would nest the rest under
+    # it. Leaving an `if` as an operand of `||` would put a block in an
+    # expression.
     for source <- [
           """
           def f(x, y) do
@@ -311,8 +310,7 @@ defmodule Burnish.FormatterTest do
       assert format(source) == source
     end
 
-    # Without a final `true` a `cond` raises when no condition holds, and
-    # it stays as it is.
+    # Without a final `true`, a `cond` raises when no condition holds.
     source = """
     def f(x, y) do
       cond do
@@ -847,9 +845,9 @@ defmodule Burnish.FormatterTest do
   end
 
   test "prints an if it builds where Elixir's printer would raise" do
-    # The `if` a `cond` prints as, with keys as `quote` writes them, as a
-    # map's value inside a one-line `do:`: Elixir's printer raises on it,
-    # and prints it with the keys as the parser writes them.
+    # Elixir's printer raises on the `if` a `cond` prints as, with keys as
+    # `quote` writes them, as a map's value inside a one-line `do:`. The
+    # formatter prints it with the keys as the parser writes them.
     assert format("""
            def f(arity, name),
              do: %{
@@ -1253,10 +1251,9 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
-  # A call's code without its metadata: the log names the call, and a
-  # call printed on another line is the same call.
-  # A call's code as generated: without metadata, and without the
-  # parser's wrappers around literals, so that the world answers it.
+  # A call's code as generated, without metadata or the parser's wrappers
+  # around literals. The log names a call and the world answers it by this
+  # code, so a call printed on another line is the same call.
   defp unlined({:call, code}) do
     {:call,
      Macro.prewalk(code, fn
@@ -1271,9 +1268,9 @@ defmodule Burnish.FormatterTest do
   defp unlined({tag, a, b}) when tag in [:and, :or], do: {tag, unlined(a), unlined(b)}
   defp unlined(leaf), do: leaf
 
-  # Where the expression sits, as a template around it and the way back
-  # to it from the `def`'s body: a do-block can go in the first, and not
-  # in the others, which Elixir's printer prints otherwise.
+  # Where the expression sits: a template around it and the way back to
+  # it from the `def`'s body. A do-block can go in the first only, as
+  # Elixir's printer prints it otherwise in the others.
   defp context do
     StreamData.member_of([
       {&"def f(x, y) do\n#{&1}\nend\n", & &1},
@@ -1283,11 +1280,9 @@ defmodule Burnish.FormatterTest do
     ])
   end
 
-  # End to end: whatever burnish prints evaluates as the code it was
-  # given, through lowering, the e-graph, the checker, raising, Elixir's
-  # printer and its parser, wherever the code sits. The law in
-  # test/laws/lower_test.exs proves the raising step; this holds the
-  # steps Lynx cannot model.
+  # End to end, through lowering, the e-graph, the checker, raising,
+  # Elixir's printer and its parser. test/laws/lower_test.exs proves the
+  # raising step; this holds the steps Lynx cannot model.
   property "formatting keeps what the code evaluates to" do
     opts = [literal_encoder: &{:ok, {:__block__, &2, [&1]}}, token_metadata: true]
 
@@ -1306,9 +1301,9 @@ defmodule Burnish.FormatterTest do
       {:ok, printed} = formatted |> body(opts) |> back.() |> Lower.lower()
 
       # Elixir's printer can print a form that parses as another
-      # (`!if ... end and 0` as `!((if ... end) and 0)`), which may make
-      # it a call with parts the formatter rewrites in place; then the
-      # comparison cannot follow it, as with `respell/1`'s forms.
+      # (`!if ... end and 0` as `!((if ... end) and 0)`), possibly a call
+      # whose parts the formatter rewrites in place, which the comparison
+      # cannot follow.
       if generated_calls?(given) do
         assert outcome(unlined(printed), env, state) == outcome(unlined(given), env, state)
         assert Simplify.cost(printed) <= Simplify.cost(given)
@@ -1316,21 +1311,18 @@ defmodule Burnish.FormatterTest do
     end
   end
 
-  # The code as `raise_ast/2` prints it, with each operator and `if`
-  # written, at random, as another form Elixir has for it: a strict
-  # operator or a `case` on `true` and `false` where the operand is a
-  # boolean, `unless`, a `cond` (of more conditions where the `else` is
-  # an `if`), and an `if` on `==` with an atom as a
-  # `case` on the atom and a wildcard. Each lowers to the same term. On an
-  # operand that may not be a boolean a strict operator or `case` would
-  # be a call, whose parts the formatter rewrites in place, by Elixir's
-  # evaluation rather than the core's, so the comparison here could not
-  # follow it.
   # The rest of a `cond` whose `else` is `e`: a nested `if` with an
-  # `else`, as another clause, so the `cond` has more conditions.
+  # `else` becomes another clause.
   defp cond_rest({:if, _meta, [c, [do: t, else: e]]}), do: [{:->, [], [[c], t]} | cond_rest(e)]
   defp cond_rest(e), do: [{:->, [], [[true], e]}]
 
+  # Writes each operator and `if`, at random, as another form Elixir has
+  # for it that lowers to the same term: a strict operator or a `case` on
+  # `true` and `false` where the operand is a boolean, `unless`, a `cond`,
+  # and for an `if` on `==` with an atom, a `case` on the atom and a
+  # wildcard. On an operand that may not be a boolean, a strict operator
+  # or `case` would be a call whose parts the formatter rewrites in place
+  # by Elixir's evaluation, which the comparison could not follow.
   defp respell(ast) do
     Macro.postwalk(ast, fn
       {op, meta, [a | _] = args} = node when op in [:&&, :||, :!] ->
@@ -1367,7 +1359,7 @@ defmodule Burnish.FormatterTest do
     end)
   end
 
-  # Whether every call in `term` is one `CoreGen` makes, a leaf.
+  # Whether every call in `term` is a leaf `CoreGen` makes.
   defp generated_calls?(
          {:call, {{:., _dot, [{:__aliases__, _alias, [:String]}, :starts_with?]}, _meta, _args}}
        ),

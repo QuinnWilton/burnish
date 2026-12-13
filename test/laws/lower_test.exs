@@ -185,10 +185,9 @@ defmodule Burnish.LowerLawsTest do
   # to: an `if`'s or `unless`'s clauses, a clause's body (in a `case`,
   # `cond`, `fn` or any other form of clauses), and the right operand of
   # `&&`, `||`, `and` and `or`, which run in a `case` clause of their
-  # own. A binding
-  # there is not seen after the scope, so the core may take the scope
-  # for one opaque call. A clause's head is still looked in: a `cond`'s
-  # condition, which `lower/1` lowers.
+  # own. A binding there is not seen after the scope, so the core may
+  # take the scope for one opaque call. A `cond`'s condition, which
+  # `lower/1` lowers, is still looked in.
   @doc false
   def matches?({:=, _meta, [_left, _right]}), do: true
   def matches?({:if, _meta, [c, _clauses]}), do: matches?(c)

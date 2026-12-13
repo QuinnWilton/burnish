@@ -12,10 +12,10 @@ Elixir, what that term evaluates to: run over its operands' outcomes in
 Elixir's order, Elixir's own form gives the outcome of the term.
 
 `outcome/3` turns a raise into a value, a triple, which no form takes
-for a result: so a caught raise passes through the rest of an
+for a result, so a caught raise passes through the rest of an
 evaluation untouched, as the raise itself would (`caught_andThen`).
-That lets each law state its core term's evaluation with `andThen` and
-compare it with the form, branch by branch.
+Each law can then state its core term's evaluation with `andThen` and
+compare it with the form branch by branch.
 -/
 
 namespace MeaningLaws
@@ -233,9 +233,6 @@ theorem case_false_true_lowers (c t e env s : Term)
     rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
     simp only [«case_false_true_lowers:requires/5», «boolean_outcome?/3», outcome_eq] at requires
     simp only [«case_false_true/5», outcome_eq, andThen]
-    -- The subject's outcome, as both sides go on from it: a raise
-    -- passes, a boolean picks the same branch, and anything else falls
-    -- through on both.
     generalize caught («eval/3» c env s) = r at requires ⊢
     cases r with
     | error err => rfl
@@ -255,9 +252,6 @@ theorem case_true_wild_lowers (c t e env s : Term)
     rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
     simp only [«case_true_wild_lowers:requires/5», «boolean_outcome?/3», outcome_eq] at requires
     simp only [«case_true_wild/5», outcome_eq, andThen]
-    -- The subject's outcome, as both sides go on from it: a raise
-    -- passes, a boolean picks the same branch, and anything else falls
-    -- through on both.
     generalize caught («eval/3» c env s) = r at requires ⊢
     cases r with
     | error err => rfl
@@ -277,9 +271,6 @@ theorem case_false_wild_lowers (c t e env s : Term)
     rw [outcome_eq, eval_if, caught_andThen (eval_nx _ _ _)]
     simp only [«case_false_wild_lowers:requires/5», «boolean_outcome?/3», outcome_eq] at requires
     simp only [«case_false_wild/5», outcome_eq, andThen]
-    -- The subject's outcome, as both sides go on from it: a raise
-    -- passes, a boolean picks the same branch, and anything else falls
-    -- through on both.
     generalize caught («eval/3» c env s) = r at requires ⊢
     cases r with
     | error err => rfl

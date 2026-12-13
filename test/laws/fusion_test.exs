@@ -5,10 +5,9 @@ defmodule Burnish.FusionLawsTest do
   @moduletag timeout: :infinity
 
   # `Burnish.Fusion.fuse/1` writes `Enum.map(xs, f) |> Map.new()` and
-  # `Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`. Like the
-  # defaults, the claim is an equation between functions, stated in Lean
-  # (`test/laws/fusion`): one law reaches the functions, and the
-  # postlude proves the equations about them.
+  # `Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`. As with the
+  # defaults, one law reaches the functions and the postlude
+  # (`test/laws/fusion`) proves the equations between them.
 
   @postlude Path.expand("fusion/FusionLaws/Proofs.lean", __DIR__)
   @external_resource @postlude

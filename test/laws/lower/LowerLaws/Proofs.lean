@@ -70,8 +70,8 @@ macro "lower_node" : tactic => `(tactic| (
     «literal/1», lower_integer, lower_atom, lower_binary, lower_nil, scope_ok,
     Erlang.erlang.«=:=/2»]))
 
--- Each branch of the literal case uses only some of its simp lemmas,
--- and the literal case, of five kinds of literal, more than Lean's
+-- Each branch of the literal case uses only some of its simp lemmas.
+-- The literal case, of five kinds of literal, takes more than Lean's
 -- default budget.
 set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 800000 in

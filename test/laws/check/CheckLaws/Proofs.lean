@@ -13,11 +13,11 @@ public import Elixir.Burnish.Rewrite
 `Burnish.Check.check/2` is sound: whatever steps the untrusted engine
 hands it, an expression it accepts evaluates as the original does.
 
-Each rule is proved to keep evaluation where its side condition holds
-(`rewrite_spec`), `replace_congr` lifts that to the rule's place in the
+Each rule keeps evaluation where its side condition holds
+(`rewrite_spec`). `replace_congr` lifts that to the rule's place in the
 expression (`step_spec`), and induction over the steps finishes it
-(`check_spec`). Along the way every side condition is shown to return a
-boolean, so the checker never raises on what the engine sends.
+(`check_spec`). Every side condition is also shown to return a boolean,
+so the checker never raises on what the engine sends.
 
 `if_same` compares its branches with `===`, which is not equality of
 Lean terms: two maps with their keys in different orders are `=:=`.

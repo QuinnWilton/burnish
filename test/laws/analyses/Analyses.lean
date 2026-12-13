@@ -6,9 +6,9 @@ public import Semantics.Core
 
 /-!
 The analyses of `Burnish.Core` are sound: what `integer?/1` and
-`total?/1` claim of an expression holds in every environment. Apart
-from `Semantics.Core`, as only the groups that reach the analyses have
-them translated.
+`total?/1` claim of an expression holds in every environment. They
+sit apart from `Semantics.Core` because only the groups that reach the
+analyses have them translated.
 -/
 
 namespace Semantics
@@ -18,8 +18,6 @@ set_option linter.unusedSimpArgs false
 
 open Lynx
 open Elixir.Burnish.Core
-
-/-! The analyses are sound. -/
 
 /-- What `integer?` claims: every value of the expression is an integer. -/
 theorem integer_spec (x : Term) (h : «integer?/1» x = .ok Term.true) :

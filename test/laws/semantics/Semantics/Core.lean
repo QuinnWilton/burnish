@@ -8,18 +8,19 @@ public import Elixir.Burnish.Test.Outcome
 /-!
 What `Burnish.Core` means, as Lynx translates it.
 
-`eval/3` threads a state through evaluation and gives back the pair of
-a result and the state after it. Every compound form takes one shape:
+`eval/3` threads a state through evaluation and returns a result
+paired with the state after it. Every compound form takes one shape:
 evaluate an operand, go on with its value and the state after it if it
 returned, and pass anything else (a raise) on untouched. `andThen` is
-that shape, and the `eval_*` lemmas state each form with it, so no later
+that shape. The `eval_*` lemmas state each form with it, so no later
 proof takes the translation apart again.
 
-On them rests that evaluation never exhausts. The laws of every group
-that reasons about `Burnish.Core` build on these. The soundness of the
-analyses is in `Analyses`, and congruence with the checker: a group
-that does not reach `integer?/1`, `total?/1` or `replace/3` has no
-translation of them.
+The proof that evaluation never exhausts rests on them, and the laws of
+every group that reasons about `Burnish.Core` build on these. The
+soundness of the analyses (in `Analyses`) and congruence with the
+checker are proved outside this file, because a group that does not
+reach `integer?/1`, `total?/1` or `replace/3` has no translation of
+them.
 -/
 
 namespace Semantics
@@ -264,9 +265,9 @@ theorem op_result {o x y s v : Term} (h : «apply_op/3» o x y = .ok v) :
   simp [attempt_of_ok h, bind, Except.bind, pure, Except.pure]
 
 /-! Evaluation never exhausts: every operator and library call it makes
-returns or raises an exception, and `attempt` catches the exception.
-The laws catch what a term that is no expression raises, and `try` lets
-`exhausted` through, so they need this. -/
+returns or raises an exception, which `attempt` catches. The laws need
+this because they catch what a term that is no expression raises, and
+`try` lets `exhausted` through. -/
 
 /-- A computation that does not exhaust. -/
 abbrev NX (r : Except Exception Term) : Prop := r ≠ .error .exhausted

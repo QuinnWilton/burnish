@@ -6,12 +6,9 @@ defmodule Burnish.ClosuresLawsTest do
 
   @moduletag timeout: :infinity
 
-  # Whether a closure's body could join the core as a binder, as far as
-  # the proofs go (`docs/research.md`): the meaning a core form
-  # `{:map, xs, {:fn, x, body}}` would have, run against Elixir's own
-  # enumeration of a list with a closure, for any body at all. The
-  # engine has no such form; this group states only that its meaning law
-  # would hold.
+  # The meaning law a core binder `{:map, xs, {:fn, x, body}}` would
+  # have, against Elixir's own enumeration of a list with a closure, for
+  # any body at all. The engine has no such form (`docs/research.md`).
 
   # The body's outcome for each element of the list in turn, with `x`
   # bound to it and the state threaded through, the first raise ending
@@ -32,10 +29,9 @@ defmodule Burnish.ClosuresLawsTest do
     end
   end
 
-  # Elixir's enumeration of the list, the closure computing the body's
-  # outcome for each element: `Enum.map_reduce/3` threads the state, as
-  # the world threads it through the calls a real body makes, and a raise
-  # leaves the enumeration as an exception leaves `Enum.map/2`.
+  # `Enum.map_reduce/3` threads the state as the world threads it through
+  # a real body's calls. A raise leaves the enumeration as an exception
+  # leaves `Enum.map/2`.
   @doc false
   def elixir_map(xs, x, body, env, s) do
     {rs, s} =
@@ -110,8 +106,7 @@ defmodule Burnish.ClosuresLawsTest do
       proof: ~LEAN"exact ClosuresLaws.map_fusion _ _ _ _ _ _ _ requires"
 
     # The other way round: a second body that makes no call and never
-    # raises cannot show when it runs, so the fused map is the two maps
-    # for any first body.
+    # raises cannot show when it runs.
     law map_fusion_total_second(xs, x, b1, y, b2, env, s),
       requires: proper_list?(xs) and is_map(env) and Burnish.Core.total?(b2),
       ensures: core_map_map(xs, x, b1, y, b2, env, s) === core_fused(xs, x, b1, y, b2, env, s),

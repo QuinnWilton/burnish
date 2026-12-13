@@ -6,17 +6,14 @@ defmodule Burnish.MeaningLawsTest do
 
   @moduletag timeout: :infinity
 
-  # `Burnish.Lower` gives each Elixir form a core term, and the laws on
-  # the core say nothing of that step. Where `Core.eval/3` is written
-  # with the very form the term stands for (`if`, `!`, `+`, `-`, `*`,
-  # `==`, `!=`), the step holds by construction. The forms below lower to
-  # something else, so each law runs Elixir's own form over its
-  # operands' outcomes, in Elixir's order (the condition, then the
-  # branch it picks; or the first operand, then the second if it is
-  # needed), and finds the outcome of the term `Lower` builds (as the
-  # shape laws in `test/laws/lower_test.exs` prove it does). The operands
-  # are any terms at all, so the laws also show that a form runs an
-  # operand only when Elixir would.
+  # The core laws say nothing of the step from an Elixir form to the core
+  # term `Burnish.Lower` gives it. Where `Core.eval/3` is written with the
+  # form itself (`if`, `!`, `+`, `-`, `*`, `==`, `!=`), the step holds by
+  # construction. For the forms below, each law runs Elixir's own form
+  # over its operands' outcomes in Elixir's order and finds the outcome of
+  # the term `Lower` builds (the shape laws in `test/laws/lower_test.exs`
+  # prove it does). The operands are any terms at all, so the laws also
+  # show that a form runs an operand only when Elixir would.
 
   # `if c do t end`: no `else` gives `nil`.
   @doc false
@@ -74,14 +71,12 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
-  # `cond do c1 -> t1; c2 -> t2; true -> e end`, a `cond` of more
-  # conditions: Elixir tries each in turn and runs the body of the first
-  # truthy one, which `Lower` gives as an `if` whose `else` is the `if`
-  # for the rest. Outcomes are values, so the second condition's is
-  # computed before the `cond`, which runs nothing early, and the `cond`
-  # picks by it: its body if it returned a truthy value, the last body
-  # if it returned another, and the outcome itself if it raised. A
-  # `cond` of any more conditions peels off one at a time the same way.
+  # `cond do c1 -> t1; c2 -> t2; true -> e end`, which `Lower` gives as
+  # an `if` whose `else` is the `if` for the rest. Outcomes are values, so
+  # computing the second condition's before the `cond` runs nothing
+  # early. The `cond` picks by it: its body if it returned a truthy value,
+  # the last body if another, the outcome itself if it raised. A `cond`
+  # of more conditions peels off one at a time the same way.
   @doc false
   def cond_three(c1, t1, c2, t2, e, env, s) do
     case outcome(c1, env, s) do
@@ -108,11 +103,10 @@ defmodule Burnish.MeaningLawsTest do
   def returned?({{:ok, _y}, _s}), do: true
   def returned?(_outcome), do: false
 
-  # `case c do true -> t; false -> e end`, the one `case` that lowers,
-  # and the same with its clauses the other way round. `Lower` lowers it
-  # only on a subject `Core.boolean?/1` holds of, every value of which is
-  # a boolean (proved in `test/laws/check`), so the laws assume as much
-  # of the subject's outcome: on any other value the `case` raises
+  # `case c do true -> t; false -> e end`, and its clauses the other way
+  # round. `Lower` lowers it only on a subject `Core.boolean?/1` holds of,
+  # every value of which is a boolean (proved in `test/laws/check`), so
+  # the laws assume as much: on any other value the `case` raises
   # `CaseClauseError` and the `if` does not.
   @doc false
   def case_true_false(c, t, e, env, s) do
@@ -144,7 +138,7 @@ defmodule Burnish.MeaningLawsTest do
 
   # `case c do true -> t; _ -> e end` and `case c do false -> e; _ -> t
   # end`, which `Lower` lowers to the `if` on a subject whose values are
-  # booleans, as it does the `case` with a `true` and a `false` clause.
+  # booleans.
   @doc false
   def case_true_wild(c, t, e, env, s) do
     case outcome(c, env, s) do
@@ -175,9 +169,8 @@ defmodule Burnish.MeaningLawsTest do
 
   # `case c do a -> t; _ -> e end`, for an atom, a string or `[]` `a`:
   # the clause for `a` matches only `a` itself, which is what `==` with
-  # an atom, a binary or `[]` decides, and
-  # the wildcard takes every other value, so it never raises
-  # `CaseClauseError`, whatever the subject.
+  # such an `a` decides. The wildcard takes every other value, so the
+  # `case` never raises `CaseClauseError`, whatever the subject.
   @doc false
   def case_atom(c, a, t, e, env, s) do
     case outcome(c, env, s) do

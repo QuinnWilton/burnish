@@ -330,7 +330,7 @@ theorem called_spec (x : Term) : ∃ y, «called/1» x = .ok y ∧ (Term.Canonic
   exact ⟨y, by simp [hz, hy], fun h => hcy (hcz h)⟩
 
 /-! `Burnish.Core.boolean?/1`, which `lower/1` asks of a `case`'s
-subject: it answers with a boolean on any term. -/
+subject. -/
 
 section Core
 
@@ -381,8 +381,7 @@ theorem core_returns_bool (c : Term) : IsBool («returns_boolean?/1» c) := by
     exact core_member_bool _ _
   · simp [IsBool, pure, Except.pure]
 
-/-- `boolean?/1`, which lowering a `case` asks of its subject, answers
-with a boolean on any term. -/
+/-- `boolean?/1` answers with a boolean on any term. -/
 theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   induction x using «boolean?/1».induct with
   | case1 value =>

@@ -7,29 +7,29 @@ public import Erlang.program
 
 /-!
 `Burnish.Fusion` writes `Enum.map(xs, f) |> Map.new()` and
-`Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`, for an `f` that
-is a function of one argument. These are the equations that justify it,
-between the functions Lynx translates from Elixir's own `Map` and
-`Enum`: whatever `xs` is, and whatever calling `f` does.
+`Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`, for an `f` of
+one argument. These equations justify it, between the functions Lynx
+translates from Elixir's own `Map` and `Enum`, whatever `xs` is and
+whatever calling `f` does.
 
-`Enum.map/2` returns a list cell or the empty list whenever it returns
-(`map_cell`), and of such a term `Map.new/1` and `Enum.into(_, %{})`
-are both `:maps.from_list/1` (`new_cell`, `into_cell`): so the two
-pipelines are one (`new_eq_into`). On anything but a map
-(`fused_not_map`) and on a struct (`fused_struct`), `Map.new/2` is
-`Enum.map/2` and then `:maps.from_list/1`, by its own definition, for
-any dispatcher.
+`Enum.map/2` returns a list cell or the empty list (`map_cell`), on
+which `Map.new/1` and `Enum.into(_, %{})` are both `:maps.from_list/1`
+(`new_cell`, `into_cell`), so the two pipelines are one
+(`new_eq_into`). On anything but a map (`fused_not_map`) and on a
+struct (`fused_struct`), `Map.new/2` is by definition `Enum.map/2` and
+then `:maps.from_list/1`, for any dispatcher.
 
 On a map that is no struct, `Map.new/2` walks the map's iterator, which
-Lynx models as the pairs in the order `:maps.to_list/1` gives them, and
-`Enum.map/2` folds over those same pairs and reverses: both call `f` on
-each pair in turn and build the same list (`fused_plain`). The walk is
-not structural recursion, so Lynx bounds it by the dispatcher's depth,
-one level a pair, while the fold reaches `f` through two of `Enum`'s
-closures at a fixed depth: `f` is called at different depths on the two
-sides. The equation is stated for an `f` whose calls stop depending on
-the depth past some `k` (`hs`), at any depth past `k` and the map's
-size. A closure that returns on the BEAM, which has no depth, does that.
+Lynx models as the pairs in `:maps.to_list/1` order. `Enum.map/2` folds
+over those same pairs and reverses. Both call `f` on each pair in turn
+and build the same list (`fused_plain`). The walk is not structural
+recursion, so Lynx bounds it by the dispatcher's depth, one level a
+pair, while the fold reaches `f` through two of `Enum`'s closures at a
+fixed depth. Because `f` is called at different depths on the two
+sides, the equation assumes `f`'s calls stop depending on the depth
+past some `k` (`hs`) and holds at any depth past `k` and the map's
+size. A closure that returns on the BEAM, which has no depth, meets
+that.
 -/
 
 namespace FusionLaws
