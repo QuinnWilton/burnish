@@ -13,14 +13,18 @@ literal patterns and structural recursion.
 
 - `Burnish.Core`: the expressions burnish rewrites and `eval/3`, their
   meaning; every rule is proved against `eval/3`. A call is an opaque,
-  logged leaf that the world answers by its code and the calls made
-  before it, so equivalence keeps every call and its order in any world
-  that reacts to the program. A call `returns_boolean?/1` names is
-  answered with a boolean or a raise, so `boolean?/1` holds of it. `<`,
-  `>`, `<=` and `>=` are operators, not calls: the term order is total,
-  so they never raise and each is its complement negated. One clause per
-  form: Lean's functional induction gives the proofs one case per
-  clause.
+  logged leaf that the world answers by its code, the values of the
+  variables it names (`visible/2`) and the calls made before it, so
+  equivalence keeps every call and its order in any world that reacts to
+  the program. `{:case, s, clauses}` binds `s` as the subject, under
+  `0`, for a chain of `{:match, pattern, then, else}` ending in
+  `{:fail}` (a `case`'s `case_clause`) or `{:subject}` (a `with` giving
+  it back); `match/3` binds a pattern's variables in the environment,
+  always a map. A call `returns_boolean?/1` names is answered with a
+  boolean or a raise, so `boolean?/1` holds of it. `<`, `>`, `<=` and
+  `>=` are operators, not calls: the term order is total, so they never
+  raise and each is its complement negated. One clause per form: Lean's
+  functional induction gives the proofs one case per clause.
 - `Burnish.UnionFind`: the e-graph's classes. `find/2` follows only a
   smaller non-negative parent, so the id is its termination measure.
 - `Burnish.EGraph`: the untrusted search. A proof forest records why
@@ -36,21 +40,26 @@ literal patterns and structural recursion.
   model becomes a call, unless it binds a variable outside a scope of
   its own (an `if`'s or `unless`'s clause, a clause's body, the right
   operand of `&&`, `||`, `and` or `or`). Every call goes through
-  `Fusion.fuse/1` and then `Defaults.drop/1` (`called/1`). A `case`
-  with a `true` and a `false` clause, or one of them and a wildcard
+  `Fusion.fuse/1` and then `Defaults.drop/1` (`called/1`). A `case` with
+  a `true` and a `false` clause, or one of them and a wildcard
   (`wildcard?/1`), lowers to an `if`; a `case` on another atom, a string
   or `[]` and a wildcard to an `if` on `==`; and `and`, `or` and `not`
   to `&&`, `||` and `!` when `Core.boolean?/1` holds of the subject or
-  left operand. `is_nil(x)`, a macro, lowers as `x == nil`. A `cond`
-  lowers by `lower/1` on the clause list itself, so the recursion stays
-  structural. `raise_like/2` prints back: the original AST where the
-  rewrite left it alone, a moved or built term as the original part that
-  lowers to it (`moved/2`), a `cond` as the original's clauses
-  (`chain/3`), such a `case` as a `case` (on an atom, only while the
-  condition still compares with it), and each strict operator as itself
-  (`respell/2`). Keep `respell/2` apart from `reuse/2`, whose equations
-  Lean struggles to state, and from `reuse/2`'s operator clauses, which
-  match any operator and decide in their body.
+  left operand. `is_nil(x)`, a macro, lowers as `x == nil`. Any other
+  `case` of two clauses whose patterns `pattern/1` models (no pin, map,
+  guard, match or name bound twice; `_name` is a variable) lowers to a
+  match chain ending in `{:fail}`, and a `with` without `else` to nested
+  `case`s ending in `{:subject}`; the printer writes such a chain as a
+  `with` or a `case`. A `cond` lowers by `lower/1` on the clause list
+  itself, so the recursion stays structural. `raise_like/2` prints back:
+  the original AST where the rewrite left it alone, a moved or built
+  term as the original part that lowers to it (`moved/2`), a `cond` as
+  the original's clauses (`chain/3`), such a `case` as a `case` (on an
+  atom, only while the condition still compares with it), and each
+  strict operator as itself (`respell/2`). Keep `respell/2` apart from
+  `reuse/2`, whose equations Lean struggles to state, and from
+  `reuse/2`'s operator clauses, which match any operator and decide in
+  their body.
 - `Burnish.Rewrite`: the one trusted path from an AST and the engine's
   steps to the printed AST. It lowers, has `Burnish.Check` replay the
   steps, prints the result back with `Lower.raise_like/2`, and returns
@@ -86,25 +95,27 @@ literal patterns and structural recursion.
 - `Burnish.Formatter`: the `mix format` plugin. Tries each position
   outermost first, replacing one only if it is still a position of the
   rewritten code and does not call a module by a name the file aliases
-  elsewhere. Takes a rewrite only if it weighs less (`weight/1`) and does
-  not make a block or an `if` an operand, a junction of a boolean and a
-  value (`ok? && insert(x)`, `mixed_junctions/1`), a junction whose
-  operand prints over several lines, a `cond` of several conditions
-  anything but a `cond` of as many clauses (`keeps_clauses?/2`), or a
-  discarded conditional anything but a conditional
-  (`keeps_statement?/3`). Normalizes only the code a rewrite built, so
-  the rest prints as `mix format` prints it. Parses back what it prints,
-  as Elixir's printer can change code, and retries with parser-style
-  keyword keys where the printer raises. A `:relation` other than
-  `:same` or `:raises` raises. Files under an `:exclude` path (the
-  `:file` `mix format` passes, relative to the project root) are
-  formatted without rewriting.
+  elsewhere. Takes a rewrite only if it weighs less (`weight/1`) and
+  does not make a block or an `if` an operand, a `with` whose clauses
+  bind nothing (`bare_withs/1`), a junction of a boolean and a value
+  (`ok? && insert(x)`, `mixed_junctions/1`), a junction whose operand
+  prints over several lines, a `cond` of several conditions anything but
+  a `cond` of as many clauses (`keeps_clauses?/2`), or a discarded
+  conditional anything but a conditional (`keeps_statement?/3`).
+  Normalizes only the code a rewrite built, so the rest prints as `mix
+  format` prints it. Parses back what it prints, as Elixir's printer can
+  change code, and retries with parser-style keyword keys where the
+  printer raises. A `:relation` other than `:same` or `:raises` raises.
+  Files under an `:exclude` path (the `:file` `mix format` passes,
+  relative to the project root) are formatted without rewriting.
 - `Burnish.Check`: the trusted part. Replays the untrusted engine's
   steps, deciding each side condition itself, and refuses rather than
   raises on whatever it cannot replay. `rewrite/2` dispatches to one
   function per rule, each proved by its own theorem (`NAME_spec` in
   `test/laws/check`). Adding a rule means a function, a dispatch clause,
-  a theorem and a `Simplify` matcher.
+  a theorem and a `Simplify` matcher. The binder rules' side conditions
+  (`rebuilds?/2`: plain literals only, tuples of at most 255 elements)
+  are what their theorems could prove.
 
 ## Laws
 
@@ -165,7 +176,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   accepts evaluates as the original does. Any AST `Rewrite.valid?/3`
   accepts lowers to a term that evaluates as the original's does
   (`valid_sound`), and `Rewrite.rewrite/2` returns only such ASTs
-  (`rewrite_valid`).
+  (`rewrite_valid`). That `Core.match/3` matches as Elixir's `case`
+  does is checked by a property test in `test/burnish/lower_test.exs`,
+  as a law cannot range over patterns.
 - `test/laws/union_find_test.exs`: `find/2` returns from every id and is
   idempotent; a union joins its two classes, keeps every earlier join
   and joins nothing else.

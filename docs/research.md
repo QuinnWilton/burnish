@@ -45,9 +45,10 @@ Each item is a law in `test/laws`, checked by Lean through Lynx.
 - **The core's analyses** (`core_test.exs`): `integer?/1` (every value
   is an integer) and `total?/1` (evaluation returns) are sound, by
   induction over the expression.
-- **Congruence** (`semantics` postlude, `replace_congr`): replacing a
-  subexpression with one that evaluates alike leaves the whole
-  evaluating alike, so a rule proved at the root holds anywhere.
+- **Congruence** (`replace_congr`): replacing a subexpression with one
+  that evaluates alike, in every environment that is a map, leaves the
+  whole evaluating alike, so a rule proved at the root holds anywhere,
+  under a binder too: what a `case` binds keeps the environment a map.
 - **The whole trusted path** (`check_test.exs`, `valid_sound`): any AST
   the validator accepts in place of the original, however built, lowers
   to a term that evaluates as the original's does, in every environment
@@ -750,6 +751,70 @@ tests: `Enum.find(xs, nil, f)` lost its default, and with it the
 way to say "not here": the `:exclude` option, matched against the
 `:file` `mix format` hands the plugin. `mix format` caches by mtime, so
 a project adding burnish runs `mix format --force` once.
+
+**Can burnish rewrite code that binds variables? (2026-12-13)** Yes,
+for `case` and `with` over the patterns most code writes. The search for
+a rewrite worth showing in real code kept landing on the same shape:
+Ash's `Ash.Type.Union` casts with two nested `case`s that each hand back
+what they don't match, which is a two-clause `with`; Pleroma's
+`SideEffects` writes `with {:ok, o, m} <- f(o, m) do {:ok, o, m} end`,
+which is `f(o, m)`. Neither is a boolean rewrite, so the core needed
+binders.
+
+The core's `{:case, s, clauses}` evaluates `s` once and binds it as the
+subject, under the key `0`, which names no source variable. The clauses
+are a chain of `{:match, pattern, then, else}` ending in `{:fail}`,
+which raises the `case_clause` an unmatched `case` raises, or in
+`{:subject}`, which gives the subject back as a `with` does. So a `with`
+of `n` clauses and no `else` is `n` nested `case`s whose fallback is the
+subject, and the rewrite from nested `case`s to a `with` is the identity
+on the core: only the printer chooses. Patterns are variables, `_`,
+literals matched with `===`, list cells and tuples. A pattern that names
+a variable twice compares the two in Elixir and not in the core, so it
+doesn't lower; neither does a pin, a map, a guard or a match inside a
+pattern.
+
+Binders changed what a call is. A call's answer was keyed by its code
+and the calls before it, which was enough when nothing bound a variable:
+two evaluations of the same code saw the same variables. Under a binder
+the same code can run with different values (`case a do x -> g(x)
+end` against `case b do x -> g(x) end`), so the world now also sees the
+values of the variables the code names, or every binding where it
+calls `binding/0`.
+
+Four checker rules cover the two examples, each with its theorem:
+`match_var` (a clause `x -> x` gives back the subject), `match_self` (a
+clause whose body builds its pattern again gives back the subject),
+`match_same` (a clause whose body and fallback both give back the
+subject is the subject) and `case_subject` (a `case` whose clauses give
+back the subject is the subject). `match_self` holds only where the
+pattern binds each name once and never binds `0`, and where rebuilding
+gives back the very value matched. Proving it found two places where it
+doesn't. A literal pattern matches with `===`, which is not Lean's
+equality on terms Lynx's model leaves in a non-canonical form, so only
+atoms, integers and `[]` count as rebuilt by themselves. And
+`list_to_tuple/1` raises on a list too long for a tuple, so a tuple
+pattern counts only up to 255 elements, which the checker counts
+itself.
+
+Whether the core's `match/3` matches as Elixir's `case` does is a claim
+about Elixir, like which calls evaluate their arguments: the patterns
+are syntax, which a law cannot range over. A property test in
+`test/burnish/lower_test.exs` runs both on patterns and values from the
+same few leaves, with values built in each pattern's shape so most
+cases get past the shape and turn on the variables. Its first version
+drew values on their own, rarely matched a shape, and missed a real
+bug: `_name` lowered as `_`, but `{_z, _z}` matches only a pair of
+equal values. `_name` now lowers as a variable, so naming it twice is
+refused like any other.
+
+Which rewrites the formatter takes is taste, kept apart from the proofs.
+It takes a `case` to a `with` only when each clause binds something, as
+`with nil <- find(x)` reads as a test of values that the `case` showed
+better, and counts a `with` among the conditionals a discarded
+statement must stay. burnish's own Lynx-translated modules keep their
+`case`s, as their proofs follow each translation clause by clause; the
+test that formats burnish with itself runs without the binder rules.
 
 ## Questions open
 

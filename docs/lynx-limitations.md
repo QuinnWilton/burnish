@@ -335,6 +335,27 @@ have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
   boolean whatever the module. A model that answered some boolean for
   any other module (an unknown, not a fixed one) would let a law say
   exactly that and no more.
+- A function with an accumulator, like `Core.names/2`, gets a
+  functional induction principle whose hypotheses fix the accumulator
+  each recursive call receives, and come in the order the calls run
+  (`names(ph, names(pt, acc))` gives the hypothesis for `pt` first).
+  A lemma about any accumulator needs a statement quantified over it
+  inside the motive, proved by induction on a fixed one
+  (`names_acc_aux`).
+- `list_to_tuple/1` raises, as the BEAM does, on a list too long for a
+  tuple, so a proof that rebuilding a tuple pattern gives back the
+  tuple matched needs a bound on its elements. The checker counts them
+  (`elements/1`) and accepts at most 255. The model is right; the cost
+  lands on whoever builds a tuple from a list.
+- Inside `first | ... | ...`, a `rcases` or `have` whose term fails to
+  elaborate logs the error, stands in `sorry` and succeeds, so `first`
+  commits to it and the proof fails there. `refine (fun h => ?_)
+  (lemma args)` fails as a tactic and lets `first` try the next
+  alternative.
+- `simp_all` does not discharge a conditional simp lemma's hypothesis
+  from the context (`matches_cons_false`, which needs the clause not to
+  match), so the proofs over `matches?/1`'s clause lists apply such
+  lemmas in an explicit loop instead.
 - A private helper that calls back into a recursive function makes the
   two mutually recursive. Each needs its own termination hint, and
   Lean's functional induction then wants a motive per function, which
@@ -480,6 +501,11 @@ decide in their body which one the original used.
   grows with the clauses, not their interactions; or lemmas named by
   clause rather than by position.
 
+`lower/1` met it again with the clauses for `case` and `with`: the
+proofs that it returns and keeps terms canonical, and the lowering law,
+now take 4,000,000 heartbeats where the other proofs set 800,000,
+though no clause is harder than an `if`'s.
+
 ## One match over many two-argument clauses outgrows Lean's budget
 
 `Burnish.Check.rewrite/2` had one clause per rule, each matching the
@@ -512,7 +538,10 @@ cannot be unfolded at all.
 
 The same happened in `Burnish.Positions.positions/2`, whose clauses
 `{def, _, [_, body]} when def in @defs` came before literal ones such as
-`{:quote, _, _}`.
+`{:quote, _, _}`, and in `Lower.pattern/1`, whose variable clause
+`{name, _, nil} when is_atom(name)` overlaps the literal clause after
+it. `pattern/1` decides in the clause's body instead, and its `_` is a
+clause of its own with a literal pattern.
 
 - Instead: `termination_suffix &Lower.lower/1, ~LEAN"termination_by
   sizeOf _0"`. Lean proves well-founded definitions' equations from
