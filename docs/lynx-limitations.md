@@ -552,6 +552,31 @@ clause of its own with a literal pattern.
 - Would help: emitting `termination_by sizeOf` whenever a function has
   a guarded clause whose pattern overlaps a later one.
 
+A spike (local branch `spike/lower-unguarded`) took the guard out of
+`lower/1` instead: the variable, `with` and `{}` clauses decide in their
+bodies, after every operator clause. Lean then states the equations
+without the `termination_by`, one per clause, and the induction
+principle has a case per clause rather than two. `lower_returns`
+becomes one tactic per clause, its own equation (`lower_eq`), but the
+spike stopped short of `lower_canonical`: on the clauses that lower a
+part under `scope/2`, the cases' induction hypotheses are lost before
+`scope_canonical` can use them. What it met:
+
+- The principle and equations take about a minute and more than
+  Lean's default heartbeats to generate. They are generated on first
+  use, under that proof's `set_option maxHeartbeats`, so a proof that
+  sets less than its group starves them, and the error is "Unknown
+  constant `«lower/1».eq_36`".
+- The catch-alls' equations carry the patterns they missed: 25 for the
+  last three-element clause, 33 for the last clause.
+- A nested `case` on the form inside the catch-all splits its equation
+  in three while the induction keeps one case, so the case needs more
+  than one equation; `with` and `{}` as clauses of their own keep the
+  two one-to-one.
+- A tactic macro that names `«lower/1».eq_N` resolves the name where
+  the macro is defined, before Lean has generated it: the macro needs
+  `set_option hygiene false`.
+
 ## Unfolding the whole definition leaves matches `dsimp` cannot reduce
 
 After `rw [«reuse/2».eq_def]` on a call whose arguments match a known
@@ -568,14 +593,17 @@ clause, neither `dsimp` nor `simp only` reduces the generated `match`
 ## A function's catch-all clause costs a case per other clause
 
 Lean's functional induction gives a catch-all clause one hypothesis per
-earlier clause, each saying the arguments do not match it. Closing that
-case means re-splitting the match and refuting each arm by hand
-(`exact (n3 _ _ rfl).elim` for each), as `simp_all` on the hypotheses
+earlier clause, each saying the arguments do not match it. Re-splitting
+the match and refuting each arm by hand (`exact (n3 _ _ rfl).elim` for
+each) is quadratic in the clauses, and `simp_all` on the hypotheses
 times out at the default heartbeats for `total?/1`'s eleven clauses.
 
 - Hit in: every `case…` for a catch-all in burnish's proofs.
-- Would help: an equation lemma Lynx emits for the catch-all, or a
-  tactic that closes these arms.
+- Instead: the catch-all's own equation, `rw [«total?/1».eq_16 _ n1
+  … n15]`, which takes those hypotheses as premises. They can come in
+  another order than the case's (`match/3`'s `eq_6` takes `n5` before
+  `n4`).
+- Would help: naming the premises after the clauses they exclude.
 
 ## `and` in a `case` subject leaves a match Lean's `split` cannot reach
 
