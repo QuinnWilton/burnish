@@ -2,7 +2,7 @@
 
 burnish is a `mix format` plugin that changes code, which is an odd thing for a formatter to do. People run `mix format` from an editor hook or a pre-commit script and never look at the diff, because it has never changed what a program does. A plugin that rewrites code has to be held to the same standard, and most of burnish's design comes from trying to meet it.
 
-This guide begins with why the obvious rewrites are wrong. It then follows a couple of rewrites from source text to printed code, and ends with the results of running burnish on real projects.
+This guide begins with why the obvious rewrites are wrong. It then follows a couple of rewrites from source text to printed code, covers matches and loops, and ends with the results of running burnish on real projects.
 
 ## The obvious rewrites are wrong
 
@@ -33,9 +33,15 @@ Rewriting happens in a small language called `Burnish.Core`, never on Elixir's A
         | {:or, t(), t()}
         | {:if, t(), t(), t()}
         | {:call, term()}
+        | {:case, t(), t()}
+        | {:match, pattern(), t(), t()}
+        | {:subject}
+        | {:fail}
+        | {:cons, t(), t()}
+        | {:tuple, t()}
 ```
 
-It has literals, variables, the strict operators `+ - * == != < > <= >=`, and then `!`, `&&`, `||` and `if`. `Burnish.Lower` fits a good deal more of Elixir onto those forms. `unless c` becomes `if !c`, as `Kernel` defines it. A `cond` turns into a chain of `if`s, and a `case` that tests for one atom and otherwise falls through turns into an `if` on `==`. `and`, `or` and `not` become `&&`, `||` and `!` only when the left side is known to be a boolean, since they disagree on anything else. `is_nil(x)` is lowered as `x == nil`, the macro's own expansion.
+It has literals, variables, the strict operators `+ - * == != < > <= >=`, and then `!`, `&&`, `||` and `if`. The last six forms are for matching, which comes later. `Burnish.Lower` fits a good deal more of Elixir onto those forms. `unless c` becomes `if !c`, as `Kernel` defines it. A `cond` turns into a chain of `if`s, and a `case` that tests for one atom and otherwise falls through turns into an `if` on `==`. `and`, `or` and `not` become `&&`, `||` and `!` only when the left side is known to be a boolean, since they disagree on anything else. `is_nil(x)` is lowered as `x == nil`, the macro's own expansion.
 
 Anything left over becomes a `{:call, code}`, an opaque leaf holding the original Elixir. This `unless` comes from a parser, and its lowered form follows it:
 
@@ -62,6 +68,24 @@ def eval({:call, code}, _env, state), do: call(code, state)
 ```
 
 Nothing constrains a world, so one can react to every call the program has made so far. Because of this, "the rewrite makes the same calls in the same order" becomes a provable statement. If a rule skipped a call, repeated one or swapped two, some world would answer differently and the rule's proof would fail.
+
+## Matching
+
+A `case` binds variables, and so does a `with`, which is why burnish went without them for a long time. Its core now has both, in one shape. `{:case, s, chain}` evaluates `s` once and keeps it as the subject. The chain is a list of `{:match, pattern, then, else}`, each trying its pattern against the subject, binding the pattern's variables for `then`, and going on to `else` when the pattern doesn't match. A chain ends in `{:fail}`, the `CaseClauseError` a `case` raises when nothing matches, or in `{:subject}`, the subject itself, which is what a `with` gives back. A pattern is a variable, `_`, a literal, a list cell or a tuple.
+
+That makes Ash's nested `case`s from the README and the `with` they become the same term. The `other -> other` clause of each `case` lowers to a chain ending in `{:subject}`, since `other` binds the subject and returns it, and the checker's `match_var` rule says so. A chain ending in `{:subject}` prints as a `with`.
+
+The rule that removes code is `match_self`. When a clause's body builds exactly what its pattern matched, as in
+
+```elixir
+with {:ok, object, meta} <- Pipeline.common_pipeline(object, meta) do
+  {:ok, object, meta}
+end
+```
+
+the body can be the subject itself, and then the whole `with` is the call. "Builds exactly" carries the side condition. `Check.rebuilds?/2` accepts variables, atoms, integers and `[]`, and tuples of at most 255 elements. It rejects other literals, because a map whose keys are stored in another order is `===` to the one matched without being the same term, and the proof is of sameness.
+
+Patterns burnish doesn't model are left as written. That covers pins, maps, guards, a `=` inside a pattern and a variable named twice, which compares the two values.
 
 ## Finding a smaller program
 
@@ -179,6 +203,21 @@ It won't build an operator whose operand runs over several lines, since an `if` 
 
 It won't merge the clauses of a multi-clause `cond`. Nor will it turn a discarded conditional, one whose value is thrown away, into an operator expression.
 
+It writes a `with` only for clauses that match `{:ok, ...}`. roux has a `case` that throws on an error and passes everything else on:
+
+```elixir
+case query(db, query_name, key) do
+  {:error, reason} -> throw({:roux_query_error, reason})
+  result -> result
+end
+```
+
+As `with {:error, reason} <- query(db, query_name, key)` it reads backwards, a chain of successes that only goes on when something fails. The same goes for a `with` over a shape that isn't a result, like `{line, _column} <- :erl_scan.location(token)`.
+
+It won't leave out an `else: nil` by negating the condition with `!`. `if valid?(x), do: nil, else: reject(x)` puts the case that does nothing first, and `if !valid?(x), do: reject(x)` turns the condition round to drop it. A comparison turns round without a `!`, so `if status == :added, do: nil, else: old_path` still becomes `if status != :added, do: old_path`.
+
+It won't build a `for` whose generator is a pipe. In ex_doc the reduce comes at the end of a pipeline, and as a `for` the pipeline prints between `<-` and the filter, split over lines.
+
 These refusals need no proofs, as all they can do is turn a rewrite down.
 
 ## Where it's allowed to rewrite
@@ -205,6 +244,37 @@ xs |> Enum.with_index() |> Enum.map(fn {x, i} -> f(x, i) end)
 
 can become `Enum.with_index(xs, fn x, i -> f(x, i) end)`, though only on some subjects. On a list, both versions call the function on each element in order. A stream behaves differently: the first version runs the whole stream before calling the function once, and the second interleaves the two. A test can tell them apart if the stream and the function both send messages. By default, then, burnish fuses only where it can see that `xs` is a list, which means a list literal, `Tuple.to_list/1`, or `String.split/2` with a literal pattern. Each of those is proved to return a list or raise.
 
+## Loops
+
+Some of the code people write by hand has a library function for it. A reduce that conses onto `[]` and is then reversed is `Enum.map/2`, or a `for` with a filter when some steps skip the element:
+
+```elixir
+Enum.reduce(out_of_office.enabled_days, [], fn x, acc ->
+  if x.enabled, do: [x.id | acc], else: acc
+end)
+|> Enum.reverse()
+```
+
+```elixir
+for x <- out_of_office.enabled_days, x.enabled do
+  x.id
+end
+```
+
+A reduce counting with `Map.update(acc, key, 1, &(&1 + 1))` is `Enum.frequencies_by/2`, and `Enum.map/2` piped into `Enum.frequencies/1` is one call of `Enum.frequencies_by/2`, so in Glific a map and a count become one call. A `case` on `Map.fetch/2` with a literal fallback is `Map.get/3`.
+
+These rewrites need the closure's body, which the core still treats as an opaque call, so `Burnish.Fusion` makes them on the AST before lowering. Each decides by syntax that the step reads its accumulator nowhere but where it conses or counts. Each is proved in Lean from the library's own code, `Map.get/3` for any map, key and literal fallback, and the loops on a proper list, for any closures standing for the step's parts. The counting proof needed one invariant: every value in the accumulator is an integer count, and on such a map `Map.update/4` adding one is `Enum.frequencies/1`'s own step and never raises. Streams, ranges and other enumerables go through the `Enumerable` protocol, which Lynx stops at, so property tests cover them.
+
+Appending per key is the one loop that isn't the same as its library function. kafka_ex hands out partitions round robin like this:
+
+```elixir
+|> Enum.reduce(%{}, fn {member, partition}, assignments ->
+  Map.update(assignments, member, [partition], &(&1 ++ [partition]))
+end)
+```
+
+It's `Enum.group_by/3`, but the two maps hold their keys in different orders, so they're equal by `===` and not the same term. That needs the looser relation the next section describes. The proof also needed a change to Lynx. Elixir 1.20's `Enum.group_by/3` still has a clause for the deprecated `Dict`, which no longer exists, and Lynx refused to reach a function calling a module it couldn't load, even one the law cuts off. burnish depends on a fork that cuts such a call off until the fix is upstream.
+
 ## How strict to be
 
 Up to this point every rewrite keeps the code's value, its exception, and each call it makes, in order. burnish calls this relation `:same` and uses it by default. It is strict enough to rule out some rewrites people badly want.
@@ -213,7 +283,7 @@ Take `Enum.map/2` piped into `Enum.join/2`, which nearly everyone would sooner w
 
 That difference is observable in general, and a law in `test/laws/relation_test.exs` says so: `:a + 1` and `hd([])` both raise, but `catch :error, :badarith` returns for one and not the other. A `rescue` clause, a supervisor's crash log and a test's `assert_raise` can all tell exceptions apart.
 
-The choice is left to the user. With `relation: :raises` burnish keeps every value and whether the code raises, though not which exception or what was called before raising. Under `:raises` it fuses `map_join` and indexes any enumerable with `with_index/2`. `.formatter.exs` can differ per directory, so `lib/` can choose `:raises` while `test/` stays strict. Setting the option amounts to a claim that nothing depends on which exception comes out, and burnish has no means of checking it.
+The choice is left to the user. With `relation: :raises` burnish keeps every value and whether the code raises, though not which exception or what was called before raising. Under `:raises` it fuses `map_join`, indexes any enumerable with `with_index/2`, and writes lists appended per key as `Enum.group_by/3`, whose map equals the original by `===`. `.formatter.exs` can differ per directory, so `lib/` can choose `:raises` while `test/` stays strict. Setting the option amounts to a claim that nothing depends on which exception comes out, and burnish has no means of checking it.
 
 ## Running it on real code
 
@@ -290,12 +360,12 @@ You're trusting Elixir, the BEAM and Lean, and Lynx's translation of Elixir into
 
 Then there is the table of which arguments Elixir evaluates, reviewed but not proved, and Elixir's printer and parser, which burnish checks by parsing its output back.
 
-A few rewrites under `:raises` rest on tests where the others have proofs: `map_join` on ranges and structs, and `with_index/2` on streams. Lynx stops at Elixir's `Enumerable` protocol, so those depend on the protocol's contract and on property tests.
+A few rewrites rest on tests where the others have proofs: `map_join` on ranges and structs, `with_index/2` on streams, and the loop rewrites on anything but a list. Lynx stops at Elixir's `Enumerable` protocol, so those depend on the protocol's contract and on property tests. The library rewrites, fusions and loops alike, are made outside the checker and trusted by the laws of the functions they call, where the checker's rules are replayed step by step.
 
 The e-graph, the extraction, the cost function and the taste rules need no trust at all. If one of them is wrong, the worst outcome is a rewrite that reads badly or one that burnish misses. A rewrite that changes what the program does can't come out of them.
 
 ## Where it goes from here
 
-Closures are the largest open question. Fusing two `Enum.map/2` calls into one requires reasoning about the functions' bodies. That means binders in the core, which the e-graph was built to leave out. `test/laws/closures_test.exs` proves what the fused map would mean, so the semantics are ready, but it's unclear whether the engine work would pay for itself. Of roughly two hundred chains of two `Enum.map/2` calls counted in the corpus, not one had a body simple enough for the fusion to be sound.
+Closures are the largest open question. Fusing two `Enum.map/2` calls into one requires reasoning about the functions' bodies. The core binds variables in patterns now, for `case` and `with`, but not in a closure, and the loop rewrites get around that by working on the AST. `test/laws/closures_test.exs` proves what the fused map would mean, so the semantics are ready, but it's unclear whether the engine work would pay for itself. Of roughly two hundred chains of two `Enum.map/2` calls counted in the corpus, not one had a body simple enough for the fusion to be sound.
 
 Credo is the other direction. Many of its refactoring checks flag code that has an exact rewrite, and burnish could apply those fixes with a proof behind each. `docs/research.md` keeps the questions burnish has answered and those it hasn't. Reports of any rewrite it gets wrong are very welcome.
