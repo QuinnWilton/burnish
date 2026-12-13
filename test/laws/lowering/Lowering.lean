@@ -1,6 +1,7 @@
 module
 
 public import Elixir.Burnish.Lower
+public import Terms
 
 @[expose] public section
 
@@ -16,6 +17,8 @@ namespace Lowering
 open Lynx
 open Elixir.Burnish.Lower
 
+export Terms (IsBool andAlso_bool orElse_bool exact_bool)
+
 /-- A computation that returns, rather than raising. -/
 abbrev Returns {α} (r : Except Exception α) : Prop := ∃ v, r = .ok v
 
@@ -25,16 +28,6 @@ theorem ret_bind {α β} {a : Except Exception α} {k : α → Except Exception 
     (ha : Returns a) (hk : ∀ r, Returns (k r)) : Returns (a >>= k) := by
   obtain ⟨r, rfl⟩ := ha
   exact hk r
-
-/-- A computation that returns a boolean. -/
-abbrev IsBool (r : Except Exception Term) : Prop :=
-  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
-
-theorem orElse_bool {a b : Except Exception Term} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.orElse a b true) := by
-  rcases ha with rfl | rfl
-  · simp [IsBool]
-  · simpa using hb
 
 /-- A form that runs a part in a scope of its own binds only where its
 other parts do. -/
@@ -540,10 +533,6 @@ theorem orElse_any_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a
   rcases ha with rfl | rfl
   · simp [IsBool, Lynx.Except.orElse_eq]
   · simpa [Lynx.Except.orElse_eq] using hb
-
-theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
-  unfold Erlang.erlang.«=:=/2»
-  split <;> simp [IsBool, Term.true, Term.false]
 
 theorem member_bool' (n l : Term) : IsBool («member?/2» n l) := by
   induction l using «member?/2».induct with

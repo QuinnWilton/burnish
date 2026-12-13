@@ -217,8 +217,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   postlude: Lynx audits only the axioms a law's proof uses, and no law
   uses the theorems `Defaults`, `Fusion` and the join rest on.
 - `test/laws/core_test.exs`: the `integer?/1` and `total?/1` analyses
-  are sound. `boolean?/1` is proved with the checker, the only group
-  that reaches it.
+  are sound. That `boolean?/1` returns a boolean is proved in the
+  lowering postlude (`boolean_bool`), and that it is sound in the
+  check group (`boolean_spec`).
 - `test/laws/check_test.exs`: for any steps, what `Check.check/2`
   accepts evaluates as the original does. Any AST `Rewrite.valid?/3`
   accepts lowers to a term that evaluates as the original's does
@@ -255,7 +256,8 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   where `at/2` finds it and leaves every other position as it was.
 - Postludes: `test/laws/sides` (what `name?/1` computes, `same_of_eq`)
   for the groups that use `rule/3`; `test/laws/terms` (facts about
-  Lynx's terms alone); `test/laws/semantics` (each form stated with
+  Lynx's terms alone, and `IsBool` with its lemmas, which `Semantics`
+  and `Lowering` re-export); `test/laws/semantics` (each form stated with
   `andThen`, and evaluation never exhausts) for the groups that reason
   about `Burnish.Core`; `test/laws/lowering` (`lower/1` returns and
   keeps canonical terms canonical) for the groups that lower;

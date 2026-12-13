@@ -1,6 +1,7 @@
 module
 
 public import Lynx
+public import Lynx.Modules.Erlang.erlang
 
 @[expose] public section
 
@@ -8,7 +9,8 @@ public import Lynx
 Facts about Lynx's terms the groups share, which Lynx states for atoms
 but not for bitstrings: only the same bitstring is equal, or exactly
 equal, to a bitstring. A `case` clause for a string matches what `==`
-with it accepts. `Rewrite` compares what a string lowers to.
+with it accepts. `Rewrite` compares what a string lowers to. And
+`IsBool`: what returns a boolean, through `&&`, `||` and `=:=`.
 -/
 
 namespace Terms
@@ -37,5 +39,28 @@ theorem compareExact_eq_bitstring (a : Term) (bytes : ByteArray) (bits : Fin 8)
   constructor
   · exact Term.Bitstring.eq_of_toBits_eq otherValid valid
   · rintro ⟨rfl, rfl⟩; rfl
+
+/-! Computations that return a boolean, as the side conditions and the
+analyses do. -/
+
+/-- A computation that returns a boolean. -/
+abbrev IsBool (r : Except Exception Term) : Prop :=
+  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
+
+theorem andAlso_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.andAlso a b bb) := by
+  rcases ha with rfl | rfl
+  · simpa using hb
+  · simp [IsBool]
+
+theorem orElse_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.orElse a b bb) := by
+  rcases ha with rfl | rfl
+  · simp [IsBool]
+  · simpa using hb
+
+theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
+  unfold Erlang.erlang.«=:=/2»
+  split <;> simp [IsBool, Term.true, Term.false]
 
 end Terms

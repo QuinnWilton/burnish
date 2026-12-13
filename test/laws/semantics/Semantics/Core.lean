@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.Core
 public import Elixir.Burnish.Test.Outcome
+public import Terms
 
 @[expose] public section
 
@@ -379,14 +380,7 @@ theorem map_get3_nx (m k d : Term) : NX (Elixir.Map.«get/3» m k d) := by
 /-! A world answers a call `returns_boolean?/1` names with a boolean,
 or by raising. -/
 
-/-- A computation that returns a boolean. -/
-abbrev IsBool (r : Except Exception Term) : Prop := r = .ok Term.true ∨ r = .ok Term.false
-
-theorem andAlso_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.andAlso a b bb) := by
-  rcases ha with rfl | rfl
-  · simpa [Lynx.Except.andAlso_eq, bind, Except.bind, Term.true] using hb
-  · simp [IsBool, Lynx.Except.andAlso_eq, Term.true, Term.false]
+export Terms (IsBool andAlso_bool orElse_bool exact_bool)
 
 theorem is_boolean_bool (x : Term) : IsBool (Erlang.erlang.«is_boolean/1» x) := by
   unfold Erlang.erlang.«is_boolean/1»

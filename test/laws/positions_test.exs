@@ -90,7 +90,7 @@ defmodule Burnish.PositionsLawsTest do
   end
 
   laws "where the formatter rewrites" do
-    postlude ["positions"]
+    postlude ["terms", "positions"]
     termination_suffix &Positions.positions/2, ~LEAN"termination_by (sizeOf _0, 0)"
     termination_suffix &Positions.call/4, ~LEAN"termination_by (sizeOf _2, 1)"
 

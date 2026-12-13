@@ -45,7 +45,7 @@ defmodule Burnish.CheckLawsTest do
   # `lower/1`'s clauses take Lean more than its default budget to
   # translate (its equations), so the groups that reach it get more.
   laws "the checker", options: [maxHeartbeats: 2_000_000] do
-    postlude ["semantics", "analyses", "lowering", "check"]
+    postlude ["terms", "semantics", "analyses", "lowering", "check"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by
     # structural recursion: its variable clause's guard falls through to

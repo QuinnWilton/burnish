@@ -2,12 +2,14 @@ module
 
 public import Elixir.Burnish.Positions
 public import Elixir.Burnish.PositionsLawsTest
+public import Terms
 
 @[expose] public section
 
 namespace PositionsLaws
 
 open Lynx
+open Terms
 open Elixir.Burnish.Positions
 open Elixir.Burnish.PositionsLawsTest
 
@@ -99,22 +101,6 @@ theorem member_bool (v : Term) (l : List Term) :
   rw [Erlang.lists.«member/2_list»]
   split <;> simp [Term.true, Term.false]
 
-/-- A computation that returns a boolean. -/
-abbrev IsBool (r : Except Exception Term) : Prop :=
-  r = .ok (.atom "true") ∨ r = .ok (.atom "false")
-
-theorem orElse_bool {a b : Except Exception Term} {bad : Bool} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.orElse a b bad) := by
-  rcases ha with rfl | rfl
-  · simp [IsBool]
-  · simpa using hb
-
-theorem andAlso_bool {a b : Except Exception Term} {bad : Bool} (ha : IsBool a) (hb : IsBool b) :
-    IsBool (Lynx.Except.andAlso a b bad) := by
-  rcases ha with rfl | rfl
-  · simpa using hb
-  · simp [IsBool]
-
 theorem bind_bool {a : Except Exception Term} {k : Term → Except Exception Term}
     (ha : ∃ v, a = .ok v) (hk : ∀ v, IsBool (k v)) : IsBool (a >>= k) := by
   obtain ⟨v, rfl⟩ := ha
@@ -133,10 +119,6 @@ theorem arity_returns (l : Term) : ∃ i : Int, «arity/1» l = .ok (.integer i)
     split
     · exact (nc _ _ rfl).elim
     · rfl
-
-theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
-  unfold Erlang.erlang.«=:=/2»
-  split <;> simp [IsBool, Term.true, Term.false]
 
 theorem listed_bool (m l : Term) : IsBool («listed?/2» m l) := by
   induction l using «listed?/2».induct with

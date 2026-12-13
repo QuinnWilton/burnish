@@ -36,15 +36,12 @@ open Elixir.Burnish.Check
 open Elixir.Burnish.CheckLawsTest
 open Elixir.Burnish.Test.Outcome
 open Semantics
+open Lowering (boolean_bool)
 
 /-! Side conditions are booleans. -/
 
 theorem is_integer_bool (x : Term) : IsBool (Erlang.erlang.«is_integer/1» x) := by
   cases x <;> simp [IsBool, Erlang.erlang.«is_integer/1»]
-
-theorem exact_bool (x y : Term) : IsBool (Erlang.erlang.«=:=/2» x y) := by
-  simp only [IsBool, Erlang.erlang.«=:=/2»]
-  split <;> simp
 
 theorem integer_bool (x : Term) : IsBool («integer?/1» x) := by
   induction x using «integer?/1».induct with
@@ -75,20 +72,6 @@ theorem total_bool (x : Term) : IsBool («total?/1» x) := by
     simpa [«total?/1»] using andAlso_bool (bb := true) iha ihb
   | case16 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 =>
     rw [«total?/1».eq_16 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15]
-    simp [IsBool, pure, Except.pure, Term.false]
-
-theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
-  induction x using «boolean?/1».induct with
-  | case1 value => simpa [«boolean?/1»] using is_boolean_bool value
-  | case2 a b | case3 a b | case4 a => simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
-  | case5 a b iha ihb | case6 a b iha ihb =>
-    simpa [«boolean?/1»] using andAlso_bool (bb := true) iha ihb
-  | case7 c t e iht ihe => simpa [«boolean?/1»] using andAlso_bool (bb := true) iht ihe
-  | case8 code => simpa [«boolean?/1»] using returns_bool code
-  | case9 a b | case10 a b | case11 a b | case12 a b =>
-    simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
-  | case13 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 =>
-    rw [«boolean?/1».eq_13 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12]
     simp [IsBool, pure, Except.pure, Term.false]
 
 /-- What `boolean?` claims: every value of the expression is a boolean. -/

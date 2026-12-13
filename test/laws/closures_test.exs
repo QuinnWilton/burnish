@@ -87,7 +87,7 @@ defmodule Burnish.ClosuresLawsTest do
   def proper_list?(_xs), do: false
 
   laws "a closure in the core" do
-    postlude ["semantics", "analyses", "closures"]
+    postlude ["terms", "semantics", "analyses", "closures"]
 
     cutoff_impls Enumerable, except: [List]
 

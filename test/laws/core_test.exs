@@ -27,7 +27,7 @@ defmodule Burnish.CoreLawsTest do
   end
 
   laws "the core semantics" do
-    postlude ["semantics", "analyses", "core"]
+    postlude ["terms", "semantics", "analyses", "core"]
 
     # The analyses: what they claim of an expression holds in every
     # environment.
