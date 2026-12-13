@@ -517,15 +517,8 @@ theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   | case9 a b | case10 a b | case11 a b | case12 a b =>
     simp [«boolean?/1», IsBool, pure, Except.pure]
   | case13 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 =>
-    unfold «boolean?/1»
-    split
-    all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
-      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ _ rfl).elim | exact (n8 _ rfl).elim
-      | exact (n9 _ _ rfl).elim | exact (n10 _ _ rfl).elim | exact (n11 _ _ rfl).elim
-      | exact (n12 _ _ rfl).elim
-      | simp [IsBool, pure, Except.pure]
+    rw [«boolean?/1».eq_13 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12]
+    simp [IsBool, pure, Except.pure]
 
 theorem names_returns (p acc : Term) : Returns («names/2» p acc) := by
   induction p, acc using «names/2».induct with

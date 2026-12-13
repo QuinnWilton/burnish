@@ -156,13 +156,8 @@ theorem raise_ast_lowers (e : Term) :
       lower_node
   | case8 x n1 n2 n3 n4 n5 n6 n7 =>
     intro h
-    unfold «printable?/1» at h
-    split at h
-    all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ _ rfl).elim
-      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ _ rfl).elim
-      | simp [Term.true] at h
+    rw [«printable?/1».eq_8 _ n1 n2 n3 n4 n5 n6 n7] at h
+    simp [Term.true] at h
 
 /-! `reuse/2` never raises on a printable term. -/
 

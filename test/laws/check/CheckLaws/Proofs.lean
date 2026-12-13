@@ -54,12 +54,8 @@ theorem integer_bool (x : Term) : IsBool («integer?/1» x) := by
   | case4 a b iha ihb => simpa [«integer?/1»] using andAlso_bool (bb := true) iha ihb
   | case5 c t e iht ihe => simpa [«integer?/1»] using andAlso_bool (bb := true) iht ihe
   | case6 x n1 n2 n3 n4 n5 =>
-    unfold «integer?/1»
-    split
-    all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
-      | exact (n4 _ _ rfl).elim | exact (n5 _ _ _ rfl).elim
-      | simp [IsBool, pure, Except.pure, Term.false]
+    rw [«integer?/1».eq_6 _ n1 n2 n3 n4 n5]
+    simp [IsBool, pure, Except.pure, Term.false]
 
 theorem total_bool (x : Term) : IsBool («total?/1» x) := by
   induction x using «total?/1».induct with
@@ -78,16 +74,8 @@ theorem total_bool (x : Term) : IsBool («total?/1» x) := by
   | case12 a b iha ihb | case13 a b iha ihb | case14 a b iha ihb | case15 a b iha ihb =>
     simpa [«total?/1»] using andAlso_bool (bb := true) iha ihb
   | case16 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 =>
-    unfold «total?/1»
-    split
-    all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ _ rfl).elim
-      | exact (n4 _ _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ rfl).elim | exact (n8 _ rfl).elim | exact (n9 _ _ rfl).elim
-      | exact (n10 _ _ rfl).elim | exact (n11 _ _ _ rfl).elim
-      | exact (n12 _ _ rfl).elim | exact (n13 _ _ rfl).elim | exact (n14 _ _ rfl).elim
-      | exact (n15 _ _ rfl).elim
-      | simp [IsBool, pure, Except.pure, Term.false]
+    rw [«total?/1».eq_16 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15]
+    simp [IsBool, pure, Except.pure, Term.false]
 
 theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   induction x using «boolean?/1».induct with
@@ -100,15 +88,8 @@ theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
   | case9 a b | case10 a b | case11 a b | case12 a b =>
     simp [«boolean?/1», IsBool, pure, Except.pure, Term.true]
   | case13 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 =>
-    unfold «boolean?/1»
-    split
-    all_goals first
-      | exact (n1 _ rfl).elim | exact (n2 _ _ rfl).elim | exact (n3 _ _ rfl).elim
-      | exact (n4 _ rfl).elim | exact (n5 _ _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ _ rfl).elim | exact (n8 _ rfl).elim
-      | exact (n9 _ _ rfl).elim | exact (n10 _ _ rfl).elim | exact (n11 _ _ rfl).elim
-      | exact (n12 _ _ rfl).elim
-      | simp [IsBool, pure, Except.pure, Term.false]
+    rw [«boolean?/1».eq_13 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12]
+    simp [IsBool, pure, Except.pure, Term.false]
 
 /-- What `boolean?` claims: every value of the expression is a boolean. -/
 theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
@@ -201,13 +182,8 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     split <;> simp [Term.true, Term.false]
   | case13 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 =>
     exfalso
-    unfold «boolean?/1» at h
-    split at h
-    all_goals first
-      | exact n1 _ rfl | exact n2 _ _ rfl | exact n3 _ _ rfl | exact n4 _ rfl
-      | exact n5 _ _ rfl | exact n6 _ _ rfl | exact n7 _ _ _ rfl | exact n8 _ rfl
-      | exact n9 _ _ rfl | exact n10 _ _ rfl | exact n11 _ _ rfl | exact n12 _ _ rfl
-      | simp [pure, Except.pure, Term.true, Term.false] at h
+    rw [«boolean?/1».eq_13 _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12] at h
+    simp [pure, Except.pure, Term.true, Term.false] at h
 
 /-! Canonical terms. -/
 
@@ -270,19 +246,8 @@ theorem at_spec (t p : Term) : Term.Canonical t →
   | case19 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 =>
     intro _
     left
-    unfold «at/2»
-    split
-    all_goals first
-      | exact (n0 rfl).elim | exact (n1 _ _ _ _ rfl rfl).elim | exact (n2 _ _ _ _ rfl rfl).elim
-      | exact (n3 _ _ rfl rfl).elim | exact (n4 _ _ _ rfl rfl).elim | exact (n5 _ _ _ rfl rfl).elim
-      | exact (n6 _ _ _ rfl rfl).elim | exact (n7 _ _ _ rfl rfl).elim
-      | exact (n8 _ _ _ _ rfl rfl).elim | exact (n9 _ _ _ _ rfl rfl).elim
-      | exact (n10 _ _ _ _ rfl rfl).elim
-      | exact (n11 _ _ _ rfl rfl).elim | exact (n12 _ _ _ rfl rfl).elim
-      | exact (n13 _ _ _ _ rfl rfl).elim | exact (n14 _ _ _ _ rfl rfl).elim
-      | exact (n15 _ _ _ rfl rfl).elim | exact (n16 _ _ _ rfl rfl).elim
-      | exact (n17 _ _ rfl rfl).elim
-      | rfl
+    rw [«at/2».eq_19 _ _ n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17]
+    rfl
 
 /-! Each rule keeps evaluation where its side condition holds. -/
 
@@ -591,12 +556,8 @@ theorem match_keeps (p x env : Term) : ∀ e, env = .map e →
   | case6 env p v n1 n2 n3 n4 n5 =>
     intro e he
     left
-    rw [«match/3».eq_def]
-    split
-    all_goals first
-      | rfl
-      | (exfalso; excluded n1) | (exfalso; excluded n2) | (exfalso; excluded n3)
-      | (exfalso; excluded n4) | (exfalso; excluded n5)
+    rw [«match/3».eq_6 _ _ _ n1 n2 n3 n5 n4]
+    rfl
 
 /-! A clause body that builds back what its pattern matched gives the
 subject. -/
@@ -675,12 +636,8 @@ theorem rebuilds_bool (p t : Term) : IsBool («rebuilds?/2» p t) := by
     refine andAlso_bool ?_ ih
     split <;> simp [IsBool, Term.true, Term.false]
   | case5 p t n1 n2 n3 n4 =>
-    rw [«rebuilds?/2».eq_def]
-    split
-    all_goals first
-      | exact (n1 _ _ rfl rfl).elim | exact (n2 _ _ rfl rfl).elim
-      | exact (n3 _ _ _ _ rfl rfl).elim | exact (n4 _ _ rfl rfl).elim
-      | simp [IsBool, pure, Except.pure, Term.false]
+    rw [«rebuilds?/2».eq_5 _ _ n1 n2 n3 n4]
+    simp [IsBool, pure, Except.pure, Term.false]
 
 theorem distinct_bool (l : Term) : IsBool («distinct?/1» l) := by
   induction l using «distinct?/1».induct with
@@ -809,11 +766,8 @@ theorem rebuild (p t : Term) : «rebuilds?/2» p t = .ok (.atom "true") →
   | case5 p t n1 n2 n3 n4 =>
     intro hr
     exfalso
-    rw [«rebuilds?/2».eq_def] at hr
-    split at hr
-    all_goals first
-      | exact n1 _ _ rfl rfl | exact n2 _ _ rfl rfl | exact n3 _ _ _ _ rfl rfl
-      | exact n4 _ _ rfl rfl | simp [pure, Except.pure] at hr
+    rw [«rebuilds?/2».eq_5 _ _ n1 n2 n3 n4] at hr
+    simp [pure, Except.pure] at hr
 
 /-- A name bound to the subject and read straight back is the subject:
 `case s do x -> x end` gives `s`. -/
@@ -1619,18 +1573,8 @@ theorem replace_congr (t p a b : Term)
   | case19 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 =>
     intro ta tb ha
     exfalso
-    unfold «replace/3» at ha
-    split at ha
-    all_goals first
-      | exact n0 rfl | exact n1 _ _ _ _ rfl rfl | exact n2 _ _ _ _ rfl rfl
-      | exact n3 _ _ rfl rfl | exact n4 _ _ _ rfl rfl | exact n5 _ _ _ rfl rfl
-      | exact n6 _ _ _ rfl rfl | exact n7 _ _ _ rfl rfl | exact n8 _ _ _ _ rfl rfl
-      | exact n9 _ _ _ _ rfl rfl | exact n10 _ _ _ _ rfl rfl
-      | exact n11 _ _ _ rfl rfl | exact n12 _ _ _ rfl rfl
-      | exact n13 _ _ _ _ rfl rfl | exact n14 _ _ _ _ rfl rfl
-      | exact n15 _ _ _ rfl rfl | exact n16 _ _ _ rfl rfl
-      | exact n17 _ _ rfl rfl
-      | simp at ha
+    rw [«replace/3».eq_19 _ _ _ n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17] at ha
+    simp at ha
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
 

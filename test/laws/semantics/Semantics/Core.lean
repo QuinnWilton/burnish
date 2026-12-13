@@ -710,13 +710,8 @@ theorem eval_nx (env x s : Term) : NX («eval/3» x env s) := by
     exact andThen_nx ihl fun _ _ => bind_nx (tupled_nx _) fun _ => by
       simp [NX, pure, Except.pure]
   | case15 env s x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 =>
-    rw [«eval/3».eq_def]
-    split <;> first
-      | exact (n1 _ rfl).elim | exact (n2 _ rfl).elim | exact (n3 _ rfl).elim
-      | exact (n4 _ _ _ rfl).elim | exact (n5 _ rfl).elim | exact (n6 _ _ rfl).elim
-      | exact (n7 _ _ rfl).elim | exact (n8 _ _ _ rfl).elim | exact (n9 _ _ rfl).elim
-      | exact (n10 _ _ _ rfl).elim | exact (n11 rfl).elim | exact (n12 rfl).elim
-      | exact (n13 _ _ rfl).elim | exact (n14 _ rfl).elim | simp [NX]
+    rw [«eval/3».eq_15 _ _ _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14]
+    simp [NX]
 
 /-- A computation that returns a value. -/
 abbrev Ret (r : Except Exception Term) : Prop := ∃ v, r = .ok v
