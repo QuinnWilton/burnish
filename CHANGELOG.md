@@ -15,6 +15,7 @@
 - An expression that calls a macro the file defines, `destructure/2`, `binding/0` or `var!/1`, or reads `__ENV__`, is left alone: such code can read or bind variables the core can't see, and a rewrite could move it out of their scope.
 - `__MODULE__`, `__DIR__`, `__ENV__`, `__CALLER__` and `__STACKTRACE__` in a pattern are no longer taken for variables by the loop and `Map.fetch/2` rewrites.
 - Local calls are trusted as functions only in a file that holds its one module and nothing else, as a script's code may import a macro of the same name.
+- `:exclude` paths also count from the nearest `.formatter.exs`, so an umbrella app's exclusions hold when `mix format` runs at the umbrella's root.
 
 ## 0.1.0
 

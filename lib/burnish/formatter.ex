@@ -36,7 +36,8 @@ defmodule Burnish.Formatter do
 
       [plugins: [Burnish.Formatter], burnish: [relation: :raises]]
 
-  The `:exclude` option names paths, relative to the project root, whose
+  The `:exclude` option names paths, relative to the project root (in an
+  umbrella, the app's directory), whose
   files burnish formats as Elixir's formatter does without rewriting
   them: test fixtures written in one shape on purpose, say.
 
@@ -233,9 +234,28 @@ defmodule Burnish.Formatter do
   # `Code.format_string!/2` has none, and is never excluded.
   defp excluded?(nil, _paths), do: false
 
+  # Mix gives a plugin the file but not the root of the `.formatter.exs`
+  # that configured it, which in an umbrella is an app's directory, not
+  # the working one. A path counts from either: excluding more only
+  # rewrites less.
   defp excluded?(file, paths) do
-    parts = file |> Path.expand() |> Path.relative_to_cwd() |> Path.split()
-    Enum.any?(paths, &List.starts_with?(parts, Path.split(&1)))
+    path = Path.expand(file)
+    roots = Enum.uniq([File.cwd!(), formatter_root(Path.dirname(path))])
+
+    Enum.any?(roots, fn root ->
+      parts = path |> Path.relative_to(root) |> Path.split()
+      Enum.any?(paths, &List.starts_with?(parts, Path.split(&1)))
+    end)
+  end
+
+  defp formatter_root(dir) do
+    parent = Path.dirname(dir)
+
+    cond do
+      File.exists?(Path.join(dir, ".formatter.exs")) -> dir
+      parent == dir -> File.cwd!()
+      true -> formatter_root(parent)
+    end
   end
 
   @doc false

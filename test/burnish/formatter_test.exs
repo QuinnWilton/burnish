@@ -1476,6 +1476,19 @@ defmodule Burnish.FormatterTest do
     end
   end
 
+  @tag :tmp_dir
+  test "counts an excluded path from an umbrella app's .formatter.exs too", %{tmp_dir: tmp_dir} do
+    # `mix format` at an umbrella's root gives the app's options and the
+    # file's path from the root, not the app.
+    app = Path.join(tmp_dir, "apps/a")
+    File.mkdir_p!(Path.join(app, "test/fixtures"))
+    File.write!(Path.join(app, ".formatter.exs"), "[]")
+    source = "def f(a, b), do: if(a == 1, do: true, else: b)\n"
+    file = Path.join(app, "test/fixtures/shape.ex")
+
+    assert Formatter.format(source, file: file, burnish: [exclude: ["test/fixtures"]]) == source
+  end
+
   test "prints the code it did not rewrite as Elixir does" do
     # Normalizing the whole file, as `Code.quoted_to_algebra/2` does,
     # printed the keyword below as `[uniq: true] do`.
