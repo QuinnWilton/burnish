@@ -233,7 +233,7 @@ defmodule Burnish.Formatter do
         {ast, done}
       else
         with {:ok, expr} <- Positions.at(ast, position),
-             {:ok, new} <- simplify(expr, ctx),
+             {:ok, new} <- simplify(expr, Map.put(ctx, :discarded?, discarded?(ast, position))),
              true <- position in Positions.positions(ast, names),
              {:ok, ast} <- Positions.put(ast, position, new) do
           {ast, [position | done]}
@@ -262,12 +262,38 @@ defmodule Burnish.Formatter do
          false <- statement_operand?(raised),
          true <- if_operands(raised) <= if_operands(ast),
          true <- keeps_clauses?(ast, raised),
+         true <- keeps_statement?(ast, raised, ctx.discarded?),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
     else
       _ -> :error
     end
   end
+
+  # Whether the expression at `position` is a statement whose value is
+  # thrown away: one of a block's expressions other than its last. A
+  # position names a list cell's head by 0 and its tail by 1, so such an
+  # expression is the head of a cell with more after it, reached from the
+  # block's arguments (its element 2) by tails alone.
+  defp discarded?(ast, position) do
+    with [0 | cell] <- Enum.reverse(position),
+         {:ok, [_expr, _next | _rest]} <- Positions.at(ast, Enum.reverse(cell)),
+         {_tails, [2 | block]} <- Enum.split_while(cell, &(&1 == 1)),
+         {:ok, {:__block__, _meta, [_ | _]}} <- Positions.at(ast, Enum.reverse(block)) do
+      true
+    else
+      _other -> false
+    end
+  end
+
+  # A conditional whose value is thrown away is run for what its branches
+  # do, and stays a conditional: as `x == [] && insert(x)`, it would read
+  # as a value someone forgot to use.
+  defp keeps_statement?(ast, raised, true), do: not conditional?(ast) or conditional?(raised)
+  defp keeps_statement?(_ast, _raised, false), do: true
+
+  defp conditional?({form, _meta, [_ | _]}) when form in [:if, :unless, :case, :cond], do: true
+  defp conditional?(_ast), do: false
 
   # Whether `ast` calls a module by a name the file aliases to another:
   # `Burnish.Core.returns_boolean?/1` takes `Map.has_key?(m, k)` for

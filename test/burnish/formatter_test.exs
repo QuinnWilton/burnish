@@ -325,6 +325,66 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "keeps a conditional whose value is thrown away a conditional" do
+    source = """
+    def f(t, k, v, state) do
+      case :ets.lookup(t, k) do
+        [] -> :ets.insert(t, {k, v})
+        _ -> false
+      end
+
+      if ready?(state) do
+        true
+      else
+        start(state)
+      end
+
+      {:reply, :ok, state}
+    end
+    """
+
+    assert format(source) == source
+
+    # The same as the block's last expression, whose value is returned.
+    assert format("""
+           def f(t, k, v) do
+             :ok = log(k)
+
+             case :ets.lookup(t, k) do
+               [] -> :ets.insert(t, {k, v})
+               _ -> false
+             end
+           end
+           """) == """
+           def f(t, k, v) do
+             :ok = log(k)
+
+             :ets.lookup(t, k) == [] && :ets.insert(t, {k, v})
+           end
+           """
+
+    # A statement that stays a conditional is still simplified.
+    assert format("""
+           def f(a, b) do
+             if a do
+               if b do
+                 go()
+               end
+             end
+
+             :ok
+           end
+           """) == """
+           def f(a, b) do
+             if a && b do
+               go()
+             end
+
+             :ok
+           end
+           """
+  end
+
   test "leaves an if alone that turning around would nest" do
     # `if c` with the `if` that was the `else` as its `do` nests one
     # deeper, for the negation it saves.

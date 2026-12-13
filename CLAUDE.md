@@ -80,7 +80,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   rewrite only if it weighs less (`weight/1`, an `if` nested in an
   `if`'s `do` one more) and does not make a block or an `if` an
   operand, nor a `cond` of several conditions anything but a `cond` of
-  as many clauses (`keeps_clauses?/2`). Normalizes
+  as many clauses (`keeps_clauses?/2`), nor a conditional whose value a
+  block throws away anything but a conditional (`keeps_statement?/3`). Normalizes
   only the code a rewrite built before printing, so the rest prints as
   `mix format` prints it. Parses back
   what it prints, as Elixir's printer can change code, and retries with
