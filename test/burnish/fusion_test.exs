@@ -470,4 +470,135 @@ defmodule Burnish.FusionTest do
   rescue
     error -> {:raised, error}
   end
+
+  test "writes a list consed up by Enum.reduce/3 and reversed as Enum.map/2" do
+    # Lightning's `RunLive.Index`.
+    assert same("""
+           entries
+           |> Enum.reduce([], fn entry, acc ->
+             if entry.id == workorder.id do
+               [workorder | acc]
+             else
+               [entry | acc]
+             end
+           end)
+           |> Enum.reverse()
+           """) ==
+             """
+             entries
+             |> Enum.map(fn entry ->
+               if entry.id == workorder.id,
+                 do: workorder,
+                 else: entry
+             end)\
+             """
+
+    assert same("Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [f(x) | acc] end))") ==
+             "Enum.map(xs, fn x -> f(x) end)"
+
+    assert same("Enum.reduce(xs, [], fn x, acc -> [x.id | acc] end) |> Enum.reverse()") ==
+             "Enum.map(xs, fn x -> x.id end)"
+  end
+
+  test "writes one that skips elements as a for with a filter" do
+    # Glific's `Partners.set_out_of_office_values/1`.
+    assert same("""
+           Enum.reduce(days, [], fn x, acc -> if x.enabled, do: [x.id | acc], else: acc end)
+           |> Enum.reverse()
+           """) == "for x <- days, x.enabled do\n  x.id\nend"
+
+    # ex_doc's `Formatter.copy_assets/2`.
+    assert same("""
+           paths
+           |> Enum.reduce([], fn path, acc ->
+             if File.dir?(path) do
+               acc
+             else
+               [Path.relative_to(path, output) | acc]
+             end
+           end)
+           |> Enum.reverse()
+           """) == "for path <- paths, !File.dir?(path) do\n  Path.relative_to(path, output)\nend"
+  end
+
+  test "keeps a reduce whose step reads the accumulator or does more than cons" do
+    for source <- [
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [x + length(acc) | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> if acc == [], do: [x | acc], else: acc end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [x | [x | acc]] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> if x, do: [x | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [binding() | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [var!(acc) | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn {k, v}, acc -> [v | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, x -> [x | x] end))",
+          "Enum.reverse(Enum.reduce(xs, [0], fn x, acc -> [x | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [x | other] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc when x > 0 -> [x | acc] end))",
+          "Enum.reverse(Enum.reduce(xs, [], fn x, acc -> [x | acc]; x, acc -> acc end))"
+        ] do
+      assert same_kept?(source), source
+    end
+  end
+
+  property "the map or for returns, raises and calls as the reduce does" do
+    check all(
+            subject <-
+              member_of([
+                "[1, 2, 3]",
+                "[]",
+                "1..4",
+                "%{a: 1, b: 2}",
+                "MapSet.new([1, 2])",
+                "Stream.map([1, 2, 3], fn x -> send(self(), {:s, x}); x end)",
+                ":atom"
+              ]),
+            step <-
+              member_of([
+                "[(send(self(), {:f, x}); x) | acc]",
+                "if rem(x, 2) == 0, do: [(send(self(), {:f, x}); x) | acc], else: [-x | acc]",
+                "if (send(self(), {:c, x}); x > 1), do: [x * 2 | acc], else: acc",
+                "if (send(self(), {:c, x}); x > 1), do: acc, else: [x * 2 | acc]",
+                "if x > 1, do: (if x > 2, do: [:big | acc], else: [:mid | acc]), else: [x | acc]"
+              ]),
+            shape <-
+              member_of([
+                "Enum.reverse(Enum.reduce(XS, [], fn x, acc -> STEP end))",
+                "Enum.reduce(XS, [], fn x, acc -> STEP end) |> Enum.reverse()",
+                "XS |> Enum.reduce([], fn x, acc -> STEP end) |> Enum.reverse()"
+              ]),
+            max_runs: runs(300)
+          ) do
+      original =
+        shape
+        |> String.replace("XS", subject)
+        |> String.replace("STEP", step)
+        |> Code.string_to_quoted!()
+
+      rewritten = Fusion.fuse(original, :same)
+      assert rewritten != original
+
+      assert run(original) == run(rewritten)
+    end
+  end
+
+  # What the code returns or raises, and the messages it sent, in order.
+  defp run(code) do
+    result =
+      try do
+        {value, _binding} = Code.eval_quoted(code)
+        {:ok, value}
+      rescue
+        error -> {:raised, error}
+      end
+
+    {result, sent([])}
+  end
+
+  defp sent(acc) do
+    receive do
+      message -> sent([message | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
 end

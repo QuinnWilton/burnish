@@ -146,8 +146,10 @@ defmodule Burnish.Fusion do
   @doc """
   `code` as `fuse/1` writes it, then as the formatter rewrites it: a
   `case` on `Map.fetch/2` that gives the value found or a literal as one
-  call of `Map.get/3`. `Burnish.Lower`
-  keeps `fuse/1`, which makes calls canonical; this rewrites more than a
+  call of `Map.get/3`, and a list `Enum.reduce/3` conses up from `[]` and
+  `Enum.reverse/1` turns around as `Enum.map/2`, or as a `for` with a
+  filter where one branch of the step skips the element. `Burnish.Lower`
+  keeps `fuse/1`, which makes calls canonical; these rewrite more than a
   call. Under `:raises`, also a string joined from what `Enum.map/2`
   returns as one call of `Enum.map_join/3`, nested or piped, with a
   literal string or no joiner, and an indexed map as one call of
@@ -169,6 +171,19 @@ defmodule Burnish.Fusion do
            code
        ),
        do: got(do_key(key, either(fetched(a, b), fetched(b, a))), dot, map, meta, m, k, code)
+
+  # A list built by consing onto the accumulator and then reversed is
+  # the list of what each step consed, in order.
+  defp rewritten(
+         {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :reverse]}, _meta, [reduced]} = code
+       ),
+       do: reversed(reduced(reduced), code)
+
+  defp rewritten(
+         {:|>, _pipe,
+          [reduced, {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :reverse]}, _meta, []}]} = code
+       ),
+       do: reversed(reduced(reduced), code)
 
   defp rewritten(code), do: code
 
@@ -432,6 +447,126 @@ defmodule Burnish.Fusion do
     do: found
 
   defp literal(_value, _found), do: :error
+
+  # `Enum.reduce(xs, [], f)`, nested or piped, and the parts to build
+  # `Enum.map/2` from.
+  defp reduced(
+         {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [xs, empty, f]}
+       ),
+       do: empty_list(empty, {:call, {:., dot, [enum, :map]}, meta, xs, f})
+
+  defp reduced(
+         {:|>, pipe,
+          [xs, {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [empty, f]}]}
+       ),
+       do: empty_list(empty, {:pipe, {:., dot, [enum, :map]}, meta, xs, f, pipe})
+
+  defp reduced(_code), do: :error
+
+  defp empty_list({:__block__, _meta, [[]]}, found), do: found
+  defp empty_list([], found), do: found
+  defp empty_list(_code, _found), do: :error
+
+  defp reversed({:call, map, meta, xs, f}, code),
+    do: stepped(stepper(f), map, meta, xs, nil, code)
+
+  defp reversed({:pipe, map, meta, xs, f, pipe}, code),
+    do: stepped(stepper(f), map, meta, xs, pipe, code)
+
+  defp reversed(_error, code), do: code
+
+  # What each step conses: on every path (`Enum.map/2`), or on one
+  # branch of an `if` whose other gives back the accumulator (`for`
+  # with a filter, negated where the accumulator comes first).
+  defp stepped({:map, x, fm, am, body}, map, meta, xs, nil, _code),
+    do: {map, meta, [xs, {:fn, fm, [{:->, am, [[x], body]}]}]}
+
+  defp stepped({:map, x, fm, am, body}, map, meta, xs, pipe, _code),
+    do: {:|>, pipe, [xs, {map, meta, [{:fn, fm, [{:->, am, [[x], body]}]}]}]}
+
+  defp stepped({:keep, x, c, e}, _map, meta, xs, _pipe, _code),
+    do: {:for, line(meta), [{:<-, [], [x, xs]}, c, [do: e]]}
+
+  defp stepped({:drop, x, c, e}, _map, meta, xs, _pipe, _code),
+    do: {:for, line(meta), [{:<-, [], [x, xs]}, {:!, [], [c]}, [do: e]]}
+
+  defp stepped(_error, _map, _meta, _xs, _pipe, code), do: code
+
+  # Only the line, so that comments stay where they were and the `for`
+  # prints as one written afresh would.
+  defp line(meta), do: Keyword.take(meta, [:line])
+
+  # `fn x, acc -> body end` of one clause, two distinct variables and a
+  # body that reads `acc` only as the tail it conses onto.
+  defp stepper(
+         {:fn, fm,
+          [{:->, am, [[{x, _x_meta, x_context} = xv, {acc, _acc_meta, acc_context}], body]}]}
+       ) do
+    case is_atom(x) and is_atom(x_context) and is_atom(acc) and is_atom(acc_context) and
+           x !== acc do
+      true -> step(steps(body, acc), filters(body, acc), xv, fm, am)
+      false -> :error
+    end
+  end
+
+  defp stepper(_f), do: :error
+
+  defp step({:ok, body}, _filter, x, fm, am), do: {:map, x, fm, am, body}
+  defp step(_error, {:keep, c, e}, x, _fm, _am), do: {:keep, x, c, e}
+  defp step(_error, {:drop, c, e}, x, _fm, _am), do: {:drop, x, c, e}
+  defp step(_error, _filter, _x, _fm, _am), do: :error
+
+  # The body with each `[e | acc]` it returns as `e`, if every path
+  # through its `if`s returns one.
+  defp steps({:if, meta, [c, [{do_key, t}, {else_key, e}]]}, acc) do
+    case {free?(c, acc), do_key(do_key, else_key(else_key, :ok)), steps(t, acc), steps(e, acc)} do
+      {true, :ok, {:ok, t}, {:ok, e}} -> {:ok, {:if, meta, [c, [{do_key, t}, {else_key, e}]]}}
+      _other -> :error
+    end
+  end
+
+  defp steps(body, acc), do: consed(body, acc)
+
+  defp consed({:__block__, _meta, [[{:|, _cons, [e, tail]}]]}, acc), do: cons(e, tail, acc)
+  defp consed([{:|, _cons, [e, tail]}], acc), do: cons(e, tail, acc)
+  defp consed(_body, _acc), do: :error
+
+  defp cons(e, tail, acc) do
+    case {free?(e, acc), accumulator?(tail, acc)} do
+      {true, true} -> {:ok, e}
+      _other -> :error
+    end
+  end
+
+  defp accumulator?({name, _meta, context}, acc), do: name === acc and is_atom(context)
+  defp accumulator?(_code, _acc), do: false
+
+  # `if c, do: [e | acc], else: acc` and the other way round.
+  defp filters({:if, _meta, [c, [{do_key, t}, {else_key, e}]]}, acc) do
+    case {free?(c, acc), do_key(do_key, else_key(else_key, :ok)), consed(t, acc), consed(e, acc),
+          accumulator?(t, acc), accumulator?(e, acc)} do
+      {true, :ok, {:ok, x}, _e, _t_acc, true} -> {:keep, c, x}
+      {true, :ok, _t, {:ok, x}, true, _e_acc} -> {:drop, c, x}
+      _other -> :error
+    end
+  end
+
+  defp filters(_body, _acc), do: :error
+
+  defp else_key({:__block__, _meta, [:else]}, found), do: found
+  defp else_key(:else, found), do: found
+  defp else_key(_key, _found), do: :error
+
+  # Whether `code` never names `acc`, nor reads every variable with
+  # `binding/0` or names one a macro's caller bound with `var!/1`.
+  defp free?({name, _meta, args}, acc),
+    do:
+      name !== acc and name !== :binding and name !== :var! and free?(name, acc) and
+        free?(args, acc)
+
+  defp free?({a, b}, acc), do: free?(a, acc) and free?(b, acc)
+  defp free?([head | tail], acc), do: free?(head, acc) and free?(tail, acc)
+  defp free?(_leaf, _acc), do: true
 
   defp map_new(dot, alias_meta), do: {:., dot, [{:__aliases__, alias_meta, [:Map]}, :new]}
 

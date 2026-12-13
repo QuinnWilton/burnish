@@ -5,6 +5,7 @@
 - burnish now rewrites `case` and `with`. Nested `case`s that each pass on what they don't match become one `with`, so Ash's union casting reads as two clauses instead of two levels of nesting. A `with` or `case` that gives back exactly what it matched becomes the call it matched on: `with {:ok, o, m} <- f(o, m) do {:ok, o, m} end` is `f(o, m)`. The patterns it models are variables, `_`, literals, tuples and lists; a pin, a map, a guard, a match inside a pattern or a variable named twice leaves the code alone.
 - A `case` stays a `case` where a `with` would only test values (`nil <- find(x)`), or where it raises on a value no clause matches, which a `with` would give back instead.
 - A `case` on `Map.fetch/2` that gives back the value found, or a literal where the key is missing, becomes `Map.get/3`, as in Phoenix's presence tracking. A default that calls anything stays a `case`, as `Map.get/3` would evaluate it even when the key is there.
+- A list `Enum.reduce/3` conses up from `[]` and `Enum.reverse/1` turns around becomes `Enum.map/2` where every step conses, as in Lightning's run history, and a `for` with a filter where a step skips the element instead, as in Glific's out-of-office settings. The step may branch with `if`, but must not read the accumulator any other way.
 
 ## 0.1.0
 
