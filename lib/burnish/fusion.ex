@@ -156,8 +156,17 @@ defmodule Burnish.Fusion do
   `Enum.with_index/2` on any subject.
   """
   @spec fuse(Macro.t(), relation()) :: Macro.t()
-  def fuse(code, :same), do: rewritten(fuse(code))
-  def fuse(code, :raises), do: join(index(rewritten(fuse(code))))
+  def fuse(code, :same), do: settled(fuse(code))
+  def fuse(code, :raises), do: join(index(settled(fuse(code))))
+
+  # Each rewrite makes the code smaller, so this ends; one can open the
+  # way to another, as a count of what `Enum.map/2` returns.
+  defp settled(code) do
+    case rewritten(code) do
+      ^code -> code
+      rewritten -> settled(rewritten)
+    end
+  end
 
   # A literal default, as `Map.get/3` evaluates its default before it
   # looks the key up, where the `case` evaluates it only when the key is
@@ -184,6 +193,37 @@ defmodule Burnish.Fusion do
           [reduced, {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :reverse]}, _meta, []}]} = code
        ),
        do: reversed(reduced(reduced), code)
+
+  # Counting each step's key with `Map.update(acc, key, 1, &(&1 + 1))` is
+  # `Enum.frequencies_by/2`, whose own step is that update.
+  defp rewritten(
+         {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [xs, empty, f]} =
+           code
+       ),
+       do: counted(empty_map(empty, counter(f)), dot, enum, meta, xs, nil, code)
+
+  defp rewritten(
+         {:|>, pipe,
+          [xs, {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [empty, f]}]} =
+           code
+       ),
+       do: counted(empty_map(empty, counter(f)), dot, enum, meta, xs, pipe, code)
+
+  # A count of what `Enum.map/2` returns is a count by the function.
+  defp rewritten(
+         {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :frequencies]}, meta, [mapped]} =
+           code
+       ),
+       do: fused(mapped(mapped), {:., dot, [enum, :frequencies_by]}, meta, code)
+
+  defp rewritten(
+         {:|>, pipe,
+          [
+            mapped,
+            {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :frequencies]}, meta, []}
+          ]} = code
+       ),
+       do: piped(mapped(mapped), {:., dot, [enum, :frequencies_by]}, pipe, meta, code)
 
   defp rewritten(code), do: code
 
@@ -567,6 +607,69 @@ defmodule Burnish.Fusion do
   defp free?({a, b}, acc), do: free?(a, acc) and free?(b, acc)
   defp free?([head | tail], acc), do: free?(head, acc) and free?(tail, acc)
   defp free?(_leaf, _acc), do: true
+
+  # `fn x, acc -> Map.update(acc, key, 1, &(&1 + 1)) end`, its key
+  # free of `acc`: `:self` where the key is `x` itself.
+  defp counter(
+         {:fn, fm,
+          [
+            {:->, am,
+             [
+               [{x, _x_meta, x_context} = xv, {acc, _acc_meta, acc_context}],
+               {{:., _dot, [{:__aliases__, _alias, [:Map]}, :update]}, _meta,
+                [map, key, one, increment]}
+             ]}
+          ]}
+       ) do
+    case is_atom(x) and is_atom(x_context) and is_atom(acc) and is_atom(acc_context) and
+           x !== acc and accumulator?(map, acc) and free?(key, acc) and one?(one) and
+           increment?(increment) do
+      true -> keyed(xv, key, fm, am)
+      false -> :error
+    end
+  end
+
+  defp counter(_f), do: :error
+
+  defp keyed({x, _meta, context} = xv, {y, _key_meta, other} = key, fm, am) do
+    case x === y and context === other do
+      true -> :self
+      false -> {:by, {:fn, fm, [{:->, am, [[xv], key]}]}}
+    end
+  end
+
+  defp keyed(xv, key, fm, am), do: {:by, {:fn, fm, [{:->, am, [[xv], key]}]}}
+
+  defp one({:__block__, _meta, [1]}), do: true
+  defp one(1), do: true
+  defp one(_code), do: false
+
+  defp one?(code), do: one(code)
+
+  # `&(&1 + 1)` or `fn n -> n + 1 end`, which add one to the count.
+  defp increment?({:&, _meta, [{:+, _plus, [{:&, _hole, [1]}, one]}]}), do: one(one)
+
+  defp increment?(
+         {:fn, _meta,
+          [{:->, _arrow, [[{n, _n_meta, context}], {:+, _plus, [{m, _m_meta, other}, one]}]}]}
+       ),
+       do: n === m and context === other and is_atom(n) and is_atom(context) and one(one)
+
+  defp increment?(_code), do: false
+
+  defp counted(:self, dot, enum, meta, xs, nil, _code),
+    do: {{:., dot, [enum, :frequencies]}, meta, [xs]}
+
+  defp counted(:self, dot, enum, meta, xs, pipe, _code),
+    do: {:|>, pipe, [xs, {{:., dot, [enum, :frequencies]}, meta, []}]}
+
+  defp counted({:by, f}, dot, enum, meta, xs, nil, _code),
+    do: {{:., dot, [enum, :frequencies_by]}, meta, [xs, f]}
+
+  defp counted({:by, f}, dot, enum, meta, xs, pipe, _code),
+    do: {:|>, pipe, [xs, {{:., dot, [enum, :frequencies_by]}, meta, [f]}]}
+
+  defp counted(_error, _dot, _enum, _meta, _xs, _pipe, code), do: code
 
   defp map_new(dot, alias_meta), do: {:., dot, [{:__aliases__, alias_meta, [:Map]}, :new]}
 

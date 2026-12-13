@@ -581,6 +581,80 @@ defmodule Burnish.FusionTest do
     end
   end
 
+  test "writes a count with Map.update/4 as Enum.frequencies_by/2" do
+    # Credo's `LineEndings.Collector`.
+    assert same("""
+           lines
+           |> Enum.reduce(%{}, fn line, stats ->
+             Map.update(stats, line_ending(line), 1, &(&1 + 1))
+           end)
+           """) == "lines |> Enum.frequencies_by(fn line -> line_ending(line) end)"
+
+    assert same("Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, 1, fn n -> n + 1 end) end)") ==
+             "Enum.frequencies(xs)"
+  end
+
+  test "writes a count of what Enum.map/2 returns as a count by the function" do
+    # Glific's `Clients.Stir.compute_art_results/1`, after the count.
+    assert same("""
+           results
+           |> Enum.map(fn {_k, v} -> String.downcase(v) end)
+           |> Enum.reduce(%{}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 1)) end)
+           """) == "results |> Enum.frequencies_by(fn {_k, v} -> String.downcase(v) end)"
+
+    assert same("Enum.frequencies(Enum.map(xs, &key/1))") == "Enum.frequencies_by(xs, &key/1)"
+  end
+
+  test "keeps a count that starts elsewhere, adds otherwise or reads the accumulator" do
+    for source <- [
+          "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, 0, &(&1 + 1)) end)",
+          "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 2)) end)",
+          "Enum.reduce(xs, %{a: 1}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 1)) end)",
+          "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, map_size(acc), 1, &(&1 + 1)) end)",
+          "Enum.reduce(xs, %{}, fn x, acc -> Map.update(other, x, 1, &(&1 + 1)) end)",
+          "Enum.reduce(xs, %{}, fn {k, _}, acc -> Map.update(acc, k, 1, &(&1 + 1)) end)",
+          "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, 1, fn n -> m + 1 end) end)",
+          "Enum.frequencies(Enum.map(xs, fn x, y -> x end))"
+        ] do
+      assert same_kept?(source), source
+    end
+  end
+
+  property "the frequencies return, raise and call as the counting reduce does" do
+    check all(
+            subject <-
+              member_of([
+                "[1, 2, 2, 3]",
+                "[]",
+                "1..5",
+                "%{a: 1, b: 2}",
+                "MapSet.new([1, 2])",
+                "Stream.map([1, 2, 1], fn x -> send(self(), {:s, x}); x end)",
+                ":atom"
+              ]),
+            key <- member_of(["x", "rem(x, 2)", "(send(self(), {:k, x}); x)"]),
+            shape <-
+              member_of([
+                "Enum.reduce(XS, %{}, fn x, acc -> Map.update(acc, KEY, 1, &(&1 + 1)) end)",
+                "XS |> Enum.reduce(%{}, fn x, acc -> Map.update(acc, KEY, 1, fn n -> n + 1 end) end)",
+                "XS |> Enum.map(fn x -> send(self(), {:f, x}); x end) |> Enum.reduce(%{}, fn x, acc -> Map.update(acc, KEY, 1, &(&1 + 1)) end)",
+                "Enum.frequencies(Enum.map(XS, fn x -> send(self(), {:f, x}); KEY end))"
+              ]),
+            max_runs: runs(300)
+          ) do
+      original =
+        shape
+        |> String.replace("XS", subject)
+        |> String.replace("KEY", key)
+        |> Code.string_to_quoted!()
+
+      rewritten = Fusion.fuse(original, :same)
+      assert rewritten != original
+
+      assert run(original) == run(rewritten)
+    end
+  end
+
   # What the code returns or raises, and the messages it sent, in order.
   defp run(code) do
     result =
