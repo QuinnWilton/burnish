@@ -585,7 +585,24 @@ atom is, burnish rewrites seventeen more files (fourteen in the
 workspace, three in the corpus, 2026-12-12), each a `case` printed as
 `if xs != [] do ... end` (the empty branch `nil`) or as `xs == []`
 (boolean branches); the laws needed only `[]` added to the guards they
-already decide.
+already decide. An integer pattern is the last literal: `case x do 0
+-> a; _ -> b end` is `x === 0`, not `x == 0`, which the core would
+need as an operator of its own. Of some ninety such `case`s, one has
+branches a rule folds (`true`, `false` or `nil`), so the operator would
+buy one rewrite.
+
+**What does the engine see and leave alone?** Mined over the workspace
+and the corpus (2026-12-12): every conditional or boolean form that
+lowers to something other than a call and that `Simplify` leaves as it
+is, with calls and variables abstracted. The commonest shapes are
+calls joined by `&&`, `||`, `!` and `if`, and comparisons of a
+variable with a literal; what a rule could fold in them holds only of
+a boolean (`c || false` is `c` only where `c` is `true` or `false`),
+and the calls are not known to give one. The one shape the engine
+cannot change for want of a rule is not a simplification: an `if`
+whose `else` is an `if`, some hundred and seventy written as `if ...
+else if ...`, lowers to the same term as the `cond` it could be printed
+as, so recasting it is a choice of layout, not of meaning.
 
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,
