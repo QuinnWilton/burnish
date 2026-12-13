@@ -76,8 +76,11 @@ defmodule Burnish.Core do
           | {:pcons, pattern(), pattern()}
           | {:ptuple, pattern()}
 
-  @typedoc "The values of an expression's variables."
-  @type env() :: %{optional(atom()) => term()}
+  @typedoc """
+  The values of an expression's variables, and under `0` the subject of
+  the `case` being matched, which names no source variable.
+  """
+  @type env() :: %{optional(atom() | 0) => term()}
 
   @typedoc "What evaluation gives: a value, or the kind and reason of what was raised."
   @type result() :: {:ok, term()} | {:raise, atom(), term()}
