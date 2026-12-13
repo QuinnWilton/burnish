@@ -256,6 +256,17 @@ defmodule Burnish.Positions do
     end
   end
 
+  @doc """
+  The names of the macros `ast` declares with `defmacro` or `defmacrop`,
+  in any module. A macro may read or bind its caller's variables, which
+  `Burnish.Formatter` keeps rewrites away from. Outside the laws.
+  """
+  @spec macros(Macro.t()) :: [atom()]
+  def macros(ast) do
+    {_functions, macros} = declared(ast, {[], []})
+    macros |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+  end
+
   @modules [:defmodule, :defprotocol, :defimpl]
 
   defp modules({form, _meta, args}, count) when form in @modules,

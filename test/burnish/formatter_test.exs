@@ -928,6 +928,45 @@ defmodule Burnish.FormatterTest do
   end
 
   describe "code the core cannot see" do
+    test "leaves alone code that may bind or read its caller's variables" do
+      # `destructure/2` binds `z` for the inner `if`'s branches, which the
+      # right of `&&` would not; `binding/0` and `__ENV__` read every
+      # variable; a macro the file defines may do either with `var!/1`.
+      for source <- [
+            """
+            def f(a, z) do
+              if a do
+                if destructure([z], [1]), do: z, else: :no
+              else
+                :no
+              end
+            end
+            """,
+            """
+            def f(xs) do
+              Enum.reduce(xs, [], fn x, acc -> [Kernel.binding() | acc] end) |> Enum.reverse()
+            end
+            """,
+            """
+            def f(xs) do
+              Enum.reduce(xs, [], fn x, acc -> [__ENV__.versioned_vars | acc] end) |> Enum.reverse()
+            end
+            """,
+            """
+            defmodule M do
+              defmacrop peek, do: quote(do: var!(acc))
+
+              def f(xs, acc) do
+                Enum.reduce(xs, [], fn x, acc -> [{x, peek()} | acc] end) |> Enum.reverse()
+              end
+            end
+            """
+          ] do
+        assert format(source) == source
+        assert Formatter.format(source, burnish: [relation: :raises]) == source
+      end
+    end
+
     test "keeps a pipe into a macro as written" do
       for source <- [
             "def f(a, b), do: !(a == b) |> assert()\n",

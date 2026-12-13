@@ -47,6 +47,9 @@ defmodule Burnish.Formatter do
 
   alias Burnish.{Core, Fusion, Lower, Positions, Rewrite, Simplify}
 
+  # Kernel's forms that bind or read their caller's variables by name.
+  @scoping [:destructure, :binding, :var!]
+
   # Off by default: rules that decide by a literal (`if true`,
   # `false && x`), as a literal condition is often a deliberate switch,
   # and rules that remove a probable mistake (`x - x`, `x == x`, `a && a`),
@@ -246,6 +249,7 @@ defmodule Burnish.Formatter do
       rules: rules,
       comments: Enum.map(comments, & &1.line),
       aliased: aliased,
+      scoping: @scoping ++ Positions.macros(forms),
       relation: relation
     }
 
@@ -306,6 +310,7 @@ defmodule Burnish.Formatter do
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
          false <- calls_aliased?(ast, ctx.aliased),
+         false <- scoping?(ast, ctx.scoping),
          fused = Fusion.fuse(ast, ctx.relation),
          {:ok, core} <- Lower.lower(fused),
          %{steps: steps, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
@@ -358,6 +363,31 @@ defmodule Burnish.Formatter do
       Macro.prewalk(ast, false, fn
         {:., _meta, [{:__aliases__, _alias_meta, [name]}, _fun]} = node, found ->
           {node, found or name in aliased}
+
+        node, found ->
+          {node, found}
+      end)
+
+    found?
+  end
+
+  # The core takes a call to read only the variables it names and to bind
+  # none, so code that may read or bind its caller's variables some other
+  # way is left alone: `destructure/2` binds, `binding/0` and `__ENV__`
+  # read every variable, and a macro may do either with `var!/1`. A
+  # macro the file defines is known by name; one imported from another
+  # module is not (`docs/how-it-works.md`).
+  defp scoping?(ast, names) do
+    {_ast, found?} =
+      Macro.prewalk(ast, false, fn
+        {:__ENV__, _meta, context} = node, _found when is_atom(context) ->
+          {node, true}
+
+        {{:., _dot, [_module, name]}, _meta, args} = node, found when is_list(args) ->
+          {node, found or name in names}
+
+        {name, _meta, args} = node, found when is_atom(name) and is_list(args) ->
+          {node, found or name in names}
 
         node, found ->
           {node, found}
