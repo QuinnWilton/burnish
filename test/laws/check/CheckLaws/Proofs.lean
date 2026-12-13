@@ -875,17 +875,73 @@ theorem same_of_exact {x y : Term} (hx : Term.Canonical x) (hy : Term.Canonical 
   · next hy' => exact Term.eq_of_canonical hx hy (of_decide_eq_true hy')
   · simp [Term.false] at h
 
-/-- x + 0 → x -/
-theorem add_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («add_zero/1» s) := by
-  unfold «add_zero/1»
+/-! Each rule's proof has one of a few shapes: the rule matched or not,
+and if it did, its side condition holds or not. These tactics are the
+shapes, leaving each rule its own evaluation step. -/
+
+set_option hygiene false in
+/-- A rule without a side condition: once it matches, `body` shows the
+two terms evaluate alike. -/
+local macro "exact_rule" body:tacticSeq : tactic => `(tactic| (
+  split
+  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+    ($body:tacticSeq)
+  · left; rfl))
+
+set_option hygiene false in
+/-- A rule on an `integer?` operand `x` that it rewrites to `x`, where
+`eval` proves the two evaluate alike. -/
+local macro "integer_rule" eval:term : tactic => `(tactic| (
   split
   · rename_i x
     rcases integer_bool x with hi | hi
     · right
-      exact ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all,
-        fun env _ st => eval_add_zero x env st hi⟩
+      exact ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all, fun env _ st => $eval⟩
     · left; simp [hi, pure, Except.pure, Term.false]
-  · left; rfl
+  · left; rfl))
+
+set_option hygiene false in
+/-- A rule that asks that `x` and `y` be the same term and `c` total:
+the two are then one, and `c` evaluates to some `v` (`hv`). -/
+local macro "same_total_rule" ns:Lean.binderIdent* "|" x:ident "=" y:ident "," c:ident "↦" r:term ","
+    body:tacticSeq : tactic => `(tactic| (
+  split
+  · rename_i $ns*
+    rcases andAlso_bool (bb := false) (exact_bool $x $y) (total_bool $c) with h | h
+    · right
+      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
+      have same : $x = $y := same_of_exact (by simp_all) (by simp_all) hx
+      subst same
+      refine ⟨$r, by simp [ht, bind, Except.bind, pure, Except.pure, Term.true], by simp_all,
+        fun env hm st => ?_⟩
+      obtain ⟨v, hv⟩ := total_spec $c ht env hm st
+      ($body:tacticSeq)
+    · left; simp [h, pure, Except.pure, Term.false]
+  · left; rfl))
+
+set_option hygiene false in
+/-- A rule on a `boolean?` operand `x`, once it splits on the operand's value. -/
+local macro "on_boolean" : tactic => `(tactic| (
+  intro v s1 he
+  rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp <;> arith))
+
+set_option hygiene false in
+/-- A rule that asks that `x` be `boolean?`: it matched, binding `ns`,
+and its side condition decides. -/
+local macro "boolean_rule" ns:Lean.binderIdent* "↦" r:term "," body:tacticSeq : tactic => `(tactic| (
+  split
+  · rename_i $ns*
+    rcases boolean_bool x with hb | hb
+    · right
+      refine ⟨$r, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ st => ?_⟩
+      ($body:tacticSeq)
+    · left; simp [hb, pure, Except.pure, Term.false]
+  · left; rfl))
+
+/-- x + 0 → x -/
+theorem add_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («add_zero/1» s) := by
+  unfold «add_zero/1»
+  integer_rule eval_add_zero x env st hi
 
 /-- x * 0 → 0 -/
 theorem mul_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («mul_zero/1» s) := by
@@ -929,19 +985,8 @@ theorem add_comm_spec (s : Term) (hc : Term.Canonical s) : Spec s («add_comm/1�
 /-- if c, do: t, else: t → t -/
 theorem if_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_same/1» s) := by
   unfold «if_same/1»
-  split
-  · rename_i c t e
-    rcases andAlso_bool (bb := false) (exact_bool t e) (total_bool c) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have hct : Term.Canonical t := by simp_all
-      have same : t = e := same_of_exact hct (by simp_all) hx
-      subst same
-      refine ⟨t, by simp [ht, pure, Except.pure, Term.true], hct, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec c ht env hm st
-      simp [eval_if, hv]
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule c t e | t = e, c ↦ t,
+    simp [eval_if, hv]
 
 /-- m + n → their sum, for integer literals -/
 theorem fold_add_spec (s : Term) (hc : Term.Canonical s) : Spec s («fold_add/1» s) := by
@@ -963,26 +1008,12 @@ theorem fold_add_spec (s : Term) (hc : Term.Canonical s) : Spec s («fold_add/1�
 /-- x * 1 → x -/
 theorem mul_one_spec (s : Term) (hc : Term.Canonical s) : Spec s («mul_one/1» s) := by
   unfold «mul_one/1»
-  split
-  · rename_i x
-    rcases integer_bool x with hi | hi
-    · right
-      exact ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all,
-        fun env _ st => eval_unit _ 1 x env st hi fun n => by simp [«apply_op/3»]⟩
-    · left; simp [hi, pure, Except.pure, Term.false]
-  · left; rfl
+  integer_rule eval_unit _ 1 x env st hi fun n => by simp [«apply_op/3»]
 
 /-- x - 0 → x -/
 theorem sub_zero_spec (s : Term) (hc : Term.Canonical s) : Spec s («sub_zero/1» s) := by
   unfold «sub_zero/1»
-  split
-  · rename_i x
-    rcases integer_bool x with hi | hi
-    · right
-      exact ⟨x, by simp [hi, pure, Except.pure, Term.true], by simp_all,
-        fun env _ st => eval_unit _ 0 x env st hi fun n => by simp [«apply_op/3»]⟩
-    · left; simp [hi, pure, Except.pure, Term.false]
-  · left; rfl
+  integer_rule eval_unit _ 0 x env st hi fun n => by simp [«apply_op/3»]
 
 /-- x - x → 0 -/
 theorem sub_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («sub_same/1» s) := by
@@ -1008,32 +1039,18 @@ theorem sub_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («sub_same/1�
 /-- x == x → true -/
 theorem eq_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_same/1» s) := by
   unfold «eq_same/1»
-  split
-  · rename_i x y
-    rcases andAlso_bool (bb := false) (exact_bool x y) (total_bool x) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : x = y := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨.tuple #[.atom "lit", .atom "true"],
-        by simp [ht, bind, Except.bind, pure, Except.pure, Term.true], by simp, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec x ht env hm st
-      simp only [eval_op, hv, andThen_R, eval_lit]
-      arith
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule x y | x = y, x ↦ .tuple #[.atom "lit", .atom "true"],
+    simp only [eval_op, hv, andThen_R, eval_lit]
+    arith
 
 /-- if !c, do: t, else: e → if c, do: e, else: t -/
 theorem if_not_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not/1» s) := by
   unfold «if_not/1»
-  split
-  · rename_i c t e
-    refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     rw [eval_if, eval_if, eval_not, andThen_assoc]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 /-- if with a literal condition -/
 theorem if_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_lit/1» s) := by
@@ -1050,14 +1067,11 @@ theorem if_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_lit/1» s)
 /-- if c, do: false, else: true → !c -/
 theorem if_negate_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_negate/1» s) := by
   unfold «if_negate/1»
-  split
-  · rename_i c
-    refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     rw [eval_if, eval_not]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 /-- && with a literal first operand -/
 theorem and_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_lit/1» s) := by
@@ -1088,58 +1102,19 @@ theorem or_lit_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_lit/1» s)
 /-- a && a → a, for a total `a`: evaluating it twice would repeat its calls. -/
 theorem and_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_same/1» s) := by
   unfold «and_same/1»
-  split
-  · rename_i a b
-    rcases andAlso_bool (bb := false) (exact_bool a b) (total_bool a) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : a = b := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨a, by simp [ht, pure, Except.pure, Term.true], by simp_all, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec a ht env hm st
-      simp [eval_and, hv]
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule a b | a = b, a ↦ a,
+    simp [eval_and, hv]
 
 /-- a || a → a, for a total `a`. -/
 theorem or_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_same/1» s) := by
   unfold «or_same/1»
-  split
-  · rename_i a b
-    rcases andAlso_bool (bb := false) (exact_bool a b) (total_bool a) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : a = b := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨a, by simp [ht, pure, Except.pure, Term.true], by simp_all, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec a ht env hm st
-      simp [eval_or, hv]
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
-
-set_option hygiene false in
-/-- A rule on a `boolean?` operand, once it splits on the operand's value. -/
-local macro "on_boolean" : tactic => `(tactic| (
-  intro v s1 he
-  rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp <;> arith))
-
-set_option hygiene false in
-/-- A `boolean?` rule's shape: the rule matched, and its side condition
-decides. -/
-local macro "boolean_rule" r:term "," body:tacticSeq : tactic => `(tactic| (
-  split
-  · rename_i x
-    rcases boolean_bool x with hb | hb
-    · right
-      refine ⟨$r, by simp [hb, pure, Except.pure, Term.true], by simp_all, fun env _ st => ?_⟩
-      ($body:tacticSeq)
-    · left; simp [hb, pure, Except.pure, Term.false]
-  · left; rfl))
+  same_total_rule a b | a = b, a ↦ a,
+    simp [eval_or, hv]
 
 /-- !!x → x -/
 theorem not_not_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_not/1» s) := by
   unfold «not_not/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_not, eval_not, andThen_assoc]
     apply andThen_self
     on_boolean
@@ -1147,7 +1122,7 @@ theorem not_not_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_not/1» 
 /-- x == true → x -/
 theorem eq_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_true/1» s) := by
   unfold «eq_true/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_op]
     apply andThen_self
     on_boolean
@@ -1155,7 +1130,7 @@ theorem eq_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_true/1» 
 /-- x == false → !x -/
 theorem eq_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_false/1» s) := by
   unfold «eq_false/1»
-  boolean_rule .tuple #[.atom "not", x],
+  boolean_rule x ↦ .tuple #[.atom "not", x],
     rw [eval_op, eval_not]
     apply andThen_congr
     on_boolean
@@ -1163,7 +1138,7 @@ theorem eq_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («eq_false/1�
 /-- if x, do: true, else: false → x -/
 theorem if_bool_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_bool/1» s) := by
   unfold «if_bool/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_if]
     apply andThen_self
     on_boolean
@@ -1171,7 +1146,7 @@ theorem if_bool_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_bool/1» 
 /-- x && true → x -/
 theorem and_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_true/1» s) := by
   unfold «and_true/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_and]
     apply andThen_self
     on_boolean
@@ -1179,7 +1154,7 @@ theorem and_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_true/1�
 /-- x || false → x -/
 theorem or_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_false/1» s) := by
   unfold «or_false/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_or]
     apply andThen_self
     on_boolean
@@ -1187,36 +1162,14 @@ theorem or_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_false/1�
 /-- if a, do: a, else: b → a || b, for a total `a`: the `if` evaluates it twice. -/
 theorem if_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_or/1» s) := by
   unfold «if_or/1»
-  split
-  · rename_i a t b
-    rcases andAlso_bool (bb := false) (exact_bool a t) (total_bool a) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : a = t := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨.tuple #[.atom "or", a, b], by simp [ht, pure, Except.pure, Term.true],
-        by simp_all, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec a ht env hm st
-      simp [eval_if, eval_or, hv]
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule a t b | a = t, a ↦ .tuple #[.atom "or", a, b],
+    simp [eval_if, eval_or, hv]
 
 /-- if a, do: b, else: a → a && b, for a total `a`. -/
 theorem if_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_and/1» s) := by
   unfold «if_and/1»
-  split
-  · rename_i a b e
-    rcases andAlso_bool (bb := false) (exact_bool a e) (total_bool a) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : a = e := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨.tuple #[.atom "and", a, b], by simp [ht, pure, Except.pure, Term.true],
-        by simp_all, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec a ht env hm st
-      simp [eval_if, eval_and, hv]
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule a b e | a = e, a ↦ .tuple #[.atom "and", a, b],
+    simp [eval_if, eval_and, hv]
 
 /-- A negated comparison is the other comparison: both evaluate `a`,
 then `b`, and compare. -/
@@ -1240,91 +1193,62 @@ theorem eval_not_cmp (o o' : Term) (a b env st : Term)
 /-- !(a == b) → a != b -/
 theorem not_eq_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_eq/1» s) := by
   unfold «not_eq/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_ne, Semantics.apply_eq]
-      split <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, Semantics.apply_eq x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, Semantics.apply_eq x y⟩)
+    rw [apply_ne, Semantics.apply_eq]
+    split <;> simp [Term.true, Term.false]
 
 /-- !(a != b) → a == b -/
 theorem not_ne_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_ne/1» s) := by
   unfold «not_ne/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_ne, Semantics.apply_eq]
-      split <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, apply_ne x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, apply_ne x y⟩)
+    rw [apply_ne, Semantics.apply_eq]
+    split <;> simp [Term.true, Term.false]
 
 /-- !(a < b) → a >= b: the term order is total, so `>=` is `<` negated. -/
 theorem not_lt_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_lt/1» s) := by
   unfold «not_lt/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_ge, apply_lt]
-      cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, apply_lt x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, apply_lt x y⟩)
+    rw [apply_ge, apply_lt]
+    cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
 
 /-- !(a > b) → a <= b -/
 theorem not_gt_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_gt/1» s) := by
   unfold «not_gt/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_le, apply_gt]
-      cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, apply_gt x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, apply_gt x y⟩)
+    rw [apply_le, apply_gt]
+    cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
 
 /-- !(a <= b) → a > b -/
 theorem not_le_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_le/1» s) := by
   unfold «not_le/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_gt, apply_le]
-      cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, apply_le x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, apply_le x y⟩)
+    rw [apply_gt, apply_le]
+    cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
 
 /-- !(a >= b) → a < b -/
 theorem not_ge_spec (s : Term) (hc : Term.Canonical s) : Spec s («not_ge/1» s) := by
   unfold «not_ge/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => eval_not_cmp _ _ _ _ env st ?_ ?_⟩
-    · intro x y
-      rw [apply_lt, apply_ge]
-      cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
-    · exact fun x y => ⟨_, apply_ge x y⟩
-  · left; rfl
+  exact_rule
+    refine eval_not_cmp _ _ _ _ env st (fun x y => ?_) (fun x y => ⟨_, apply_ge x y⟩)
+    rw [apply_lt, apply_ge]
+    cases Term.compare (Term.fuel x y) x y <;> simp [Term.true, Term.false]
 
 /-- x != x → false -/
 theorem ne_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_same/1» s) := by
   unfold «ne_same/1»
-  split
-  · rename_i x y
-    rcases andAlso_bool (bb := false) (exact_bool x y) (total_bool x) with h | h
-    · right
-      obtain ⟨hx, ht⟩ := (Lynx.Except.andAlso_eq_true _ _ _).mp h
-      have same : x = y := same_of_exact (by simp_all) (by simp_all) hx
-      subst same
-      refine ⟨.tuple #[.atom "lit", .atom "false"],
-        by simp [ht, bind, Except.bind, pure, Except.pure, Term.true], by simp, fun env hm st => ?_⟩
-      obtain ⟨v, hv⟩ := total_spec x ht env hm st
-      simp only [eval_op, hv, andThen_R, eval_lit]
-      arith
-    · left; simp [h, pure, Except.pure, Term.false]
-  · left; rfl
+  same_total_rule x y | x = y, x ↦ .tuple #[.atom "lit", .atom "false"],
+    simp only [eval_op, hv, andThen_R, eval_lit]
+    arith
 
 /-- x != true → !x -/
 theorem ne_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_true/1» s) := by
   unfold «ne_true/1»
-  boolean_rule .tuple #[.atom "not", x],
+  boolean_rule x ↦ .tuple #[.atom "not", x],
     rw [eval_op, eval_not]
     apply andThen_congr
     on_boolean
@@ -1332,7 +1256,7 @@ theorem ne_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_true/1» 
 /-- x != false → x -/
 theorem ne_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_false/1» s) := by
   unfold «ne_false/1»
-  boolean_rule x,
+  boolean_rule x ↦ x,
     rw [eval_op]
     apply andThen_self
     on_boolean
@@ -1340,56 +1264,36 @@ theorem ne_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («ne_false/1�
 /-- if c, do: true, else: e → c || e, for a boolean `c` -/
 theorem if_true_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_true/1» s) := by
   unfold «if_true/1»
-  split
-  · rename_i x e
-    rcases boolean_bool x with hb | hb
-    · right
-      refine ⟨.tuple #[.atom "or", x, e], by simp [hb, pure, Except.pure, Term.true],
-        by simp_all, fun env _ st => ?_⟩
-      rw [eval_if, eval_or]
-      apply andThen_congr
-      intro v s1 he
-      rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp
-    · left; simp [hb, pure, Except.pure, Term.false]
-  · left; rfl
+  boolean_rule x e ↦ .tuple #[.atom "or", x, e],
+    rw [eval_if, eval_or]
+    apply andThen_congr
+    on_boolean
 
 /-- if c, do: t, else: false → c && t, for a boolean `c` -/
 theorem if_false_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_false/1» s) := by
   unfold «if_false/1»
-  split
-  · rename_i x t
-    rcases boolean_bool x with hb | hb
-    · right
-      refine ⟨.tuple #[.atom "and", x, t], by simp [hb, pure, Except.pure, Term.true],
-        by simp_all, fun env _ st => ?_⟩
-      rw [eval_if, eval_and]
-      apply andThen_congr
-      intro v s1 he
-      rcases boolean_spec x hb env st v s1 he with rfl | rfl <;> simp
-    · left; simp [hb, pure, Except.pure, Term.false]
-  · left; rfl
+  boolean_rule x t ↦ .tuple #[.atom "and", x, t],
+    rw [eval_if, eval_and]
+    apply andThen_congr
+    on_boolean
 
 /-- if c, do: false, else: e → !c && e -/
 theorem if_not_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not_and/1» s) := by
   unfold «if_not_and/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     rw [eval_if, eval_and, eval_not, andThen_assoc]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 /-- if c, do: t, else: true → !c || t -/
 theorem if_not_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («if_not_or/1» s) := by
   unfold «if_not_or/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     rw [eval_if, eval_or, eval_not, andThen_assoc]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 /-- if a, do: (if b, do: x, else: e), else: e → if a && b, do: x, else: e -/
 theorem nested_and_spec (s : Term) (hc : Term.Canonical s) : Spec s («nested_and/1» s) := by
@@ -1428,77 +1332,72 @@ theorem nested_or_spec (s : Term) (hc : Term.Canonical s) : Spec s («nested_or/
 /-- a && (b && c) → (a && b) && c -/
 theorem and_assoc_spec (s : Term) (hc : Term.Canonical s) : Spec s («and_assoc/1» s) := by
   unfold «and_assoc/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     simp only [eval_and]
     rw [andThen_assoc]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 /-- a || (b || c) → (a || b) || c -/
 theorem or_assoc_spec (s : Term) (hc : Term.Canonical s) : Spec s («or_assoc/1» s) := by
   unfold «or_assoc/1»
-  split
-  · refine .inr ⟨_, rfl, by simp_all, fun env _ st => ?_⟩
+  exact_rule
     simp only [eval_or]
     rw [andThen_assoc]
     apply andThen_congr
     intro v s1 _
     cases hv : truthy v <;> simp [hv]
-  · left; rfl
 
 theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2» r s) := by
   unfold «rewrite/2»
   split
-  all_goals first
-    | (left; rfl)
-    | exact add_zero_spec _ hc
-    | exact mul_zero_spec _ hc
-    | exact add_comm_spec _ hc
-    | exact if_same_spec _ hc
-    | exact fold_add_spec _ hc
-    | exact mul_one_spec _ hc
-    | exact sub_zero_spec _ hc
-    | exact sub_same_spec _ hc
-    | exact eq_same_spec _ hc
-    | exact if_not_spec _ hc
-    | exact if_lit_spec _ hc
-    | exact if_negate_spec _ hc
-    | exact and_lit_spec _ hc
-    | exact or_lit_spec _ hc
-    | exact and_same_spec _ hc
-    | exact or_same_spec _ hc
-    | exact not_not_spec _ hc
-    | exact eq_true_spec _ hc
-    | exact eq_false_spec _ hc
-    | exact if_bool_spec _ hc
-    | exact and_true_spec _ hc
-    | exact or_false_spec _ hc
-    | exact if_or_spec _ hc
-    | exact if_and_spec _ hc
-    | exact not_eq_spec _ hc
-    | exact not_ne_spec _ hc
-    | exact not_lt_spec _ hc
-    | exact not_gt_spec _ hc
-    | exact not_le_spec _ hc
-    | exact not_ge_spec _ hc
-    | exact ne_same_spec _ hc
-    | exact ne_true_spec _ hc
-    | exact ne_false_spec _ hc
-    | exact if_true_spec _ hc
-    | exact if_false_spec _ hc
-    | exact if_not_and_spec _ hc
-    | exact if_not_or_spec _ hc
-    | exact nested_and_spec _ hc
-    | exact nested_or_spec _ hc
-    | exact and_assoc_spec _ hc
-    | exact or_assoc_spec _ hc
-    | exact match_var_spec _ hc
-    | exact case_subject_spec _ hc
-    | exact match_self_spec _ hc
-    | exact match_same_spec _ hc
+  · exact add_zero_spec _ hc
+  · exact mul_zero_spec _ hc
+  · exact add_comm_spec _ hc
+  · exact if_same_spec _ hc
+  · exact fold_add_spec _ hc
+  · exact mul_one_spec _ hc
+  · exact sub_zero_spec _ hc
+  · exact sub_same_spec _ hc
+  · exact eq_same_spec _ hc
+  · exact if_not_spec _ hc
+  · exact if_lit_spec _ hc
+  · exact if_negate_spec _ hc
+  · exact and_lit_spec _ hc
+  · exact or_lit_spec _ hc
+  · exact and_same_spec _ hc
+  · exact or_same_spec _ hc
+  · exact not_not_spec _ hc
+  · exact eq_true_spec _ hc
+  · exact eq_false_spec _ hc
+  · exact if_bool_spec _ hc
+  · exact and_true_spec _ hc
+  · exact or_false_spec _ hc
+  · exact if_or_spec _ hc
+  · exact if_and_spec _ hc
+  · exact not_eq_spec _ hc
+  · exact not_ne_spec _ hc
+  · exact not_lt_spec _ hc
+  · exact not_gt_spec _ hc
+  · exact not_le_spec _ hc
+  · exact not_ge_spec _ hc
+  · exact ne_same_spec _ hc
+  · exact ne_true_spec _ hc
+  · exact ne_false_spec _ hc
+  · exact if_true_spec _ hc
+  · exact if_false_spec _ hc
+  · exact if_not_and_spec _ hc
+  · exact if_not_or_spec _ hc
+  · exact nested_and_spec _ hc
+  · exact nested_or_spec _ hc
+  · exact and_assoc_spec _ hc
+  · exact or_assoc_spec _ hc
+  · exact match_var_spec _ hc
+  · exact case_subject_spec _ hc
+  · exact match_self_spec _ hc
+  · exact match_same_spec _ hc
+  · left; rfl
 
 /-! Congruence. -/
 
