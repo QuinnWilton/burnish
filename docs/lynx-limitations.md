@@ -1,50 +1,47 @@
 # Lynx limitations met while building burnish
 
-What got in the way of proving burnish (and roux) with Lynx, still
-open at Lynx `2c7da11`. Each entry says what we hit, where, what we did
-instead, and what would help upstream. Entries run from the most worth
-reporting to the least: the last are mostly Lean's own limits, as Lynx
-meets them.
+What got in the way of proving burnish (and roux) with Lynx, still open
+at Lynx `2c7da11`. Each entry gives what fails, where, the workaround
+and what would help in Lynx. Entries run from most to least worth
+reporting; the last are mostly Lean's own limits as Lynx meets them.
 
 ## A call through a protocol is a cycle between modules
 
-`String.starts_with?/2` and `String.ends_with?/2` take a list of
-prefixes, which they test with `Enum.any?/2`; `Enum.member?/2` and
-`Enum.empty?/1` dispatch on `Enumerable`. Translating any of them
-fails before Lean: `cyclic module call to Enum.reduce/3 (String ->
-Enum -> Enumerable -> Enumerable.File.Stream -> Enum)`, as every
-implementation of the protocol is reached and one of them calls back
-into `Enum`, and a Lean module cannot import itself. So no law reaches
-the commonest predicates the code writes, and
-`Burnish.Core.returns_boolean?/1` leaves them out, though they would
-let a dozen more files of the workspace lower their `and`, `or` and
-`not` (`if not Enum.empty?(xs)` swaps its branches; `if
+`String.starts_with?/2` and `String.ends_with?/2` test a list of
+prefixes with `Enum.any?/2`; `Enum.member?/2` and `Enum.empty?/1`
+dispatch on `Enumerable`. Translating any of them fails before Lean:
+`cyclic module call to Enum.reduce/3 (String -> Enum -> Enumerable ->
+Enumerable.File.Stream -> Enum)`. Every implementation of the protocol
+is reached, one of them calls back into `Enum`, and a Lean module cannot
+import itself. So no law reaches these, the commonest predicates the
+code writes, and `Burnish.Core.returns_boolean?/1` leaves them out.
+They would let a dozen more files of the workspace lower their `and`,
+`or` and `not` (`if not Enum.empty?(xs)` swaps its branches; `if
 String.contains?(s, p), do: x, else: false` is `String.contains?(s,
 p) && x`).
 
 - Hit in: `test/laws/calls_test.exs`, the boolean laws.
-- Would help: translating a module cycle as one Lean module (or one
-  `mutual` block), or a law that names the protocol implementations
-  it may reach, the others left as unknown calls.
-- Worked around for the String predicates: `cutoff_impls Enumerable,
+- Instead, for the String predicates: `cutoff_impls Enumerable,
   except: [List]` and `cutoff IO` break both cycles, and the laws
   require a binary pattern, which reaches neither cut-off clause. A cut
   function returns `exhausted`, which the laws' "raises" excludes, so a
-  clause the law did reach through a cutoff would fail, not hold
-  vacuously. The `Enum` predicates take the enumerable itself, so no
-  such requirement keeps the protocol out of their laws.
+  law that did reach a cutoff would fail rather than hold vacuously.
+  The `Enum` predicates take the enumerable itself, so no such
+  requirement keeps the protocol out of their laws.
+- Would help: translating a module cycle as one Lean module (or one
+  `mutual` block), or a law that names the protocol implementations
+  it may reach, the others left as unknown calls.
 
 ## `Enum` on an arbitrary enumerable does not translate
 
-A law that reaches `Enum.reduce/3` (here, through
-`Burnish.EGraph.explain/3`) fails before Lean starts: "cyclic module call
-to Enum.reduce/3 (… -> Enum -> Enumerable -> Enumerable.File.Stream ->
-Enum)". Protocol dispatch brings in every `Enumerable` implementation,
-and `File.Stream`'s calls back into `Enum`.
+A law that reaches `Enum.reduce/3` (here through
+`Burnish.EGraph.explain/3`) fails before Lean with the same cycle:
+"cyclic module call to Enum.reduce/3 (… -> Enum -> Enumerable ->
+Enumerable.File.Stream -> Enum)".
 
 - Hit in: `test/laws/e_graph_test.exs`.
-- Instead: code a law reaches recurses over lists itself, or calls
-  `:lists`; the e-graph's search is untrusted, so only the parts worth a
+- Instead: code a law reaches recurses over lists itself or calls
+  `:lists`. The e-graph's search is untrusted, so only the parts worth a
   law are written that way.
 - Would help: dispatching on the argument's type where it is known (a
   list, a map), or translating protocol implementations only as a law
@@ -59,11 +56,10 @@ Exception -> ErlangError -> Kernel -> Inspect.Opts -> Inspect ->
 Inspect.Any -> Enum -> Enumerable -> Enumerable.File.Stream -> Enum)".
 `Keyword.get/3` and `Enum.map/2` fail the same way.
 
-- Hit in: `Burnish.Lower`, the first time a law reached it; and
-  `is_struct/2` and `is_exception/2`, whose expansions raise
-  `ArgumentError` for a name that is not an atom, so no law proves they
-  return a boolean and `Burnish.Core.returns_boolean?/1` leaves them
-  out.
+- Hit in: `Burnish.Lower`; and `is_struct/2` and `is_exception/2`,
+  whose expansions raise `ArgumentError` for a name that is not an
+  atom, so no law proves they return a boolean and
+  `Burnish.Core.returns_boolean?/1` leaves them out.
 - Instead: one clause per operator, and `:lists.keyfind/3` or a
   recursive helper where a keyword list is searched.
 - Would help: a model of `Access.get/2` on maps and keyword lists, or
@@ -73,9 +69,10 @@ Inspect.Any -> Enum -> Enumerable -> Enumerable.File.Stream -> Enum)".
 
 (roux) Two or three processes sharing an ETS table modelled as a process
 explore past 30 GB, in the kernel or with `trust: :native`: each table
-call is a send and a receive each way, four steps of a run. roux's
-dedup laws for exclusion and a failed claimant run only on request.
+call is a send and a receive each way, four steps of a run.
 
+- Instead: roux's dedup laws for exclusion and a failed claimant run
+  only on request.
 - Would help: ETS modelled beyond default-options tables (lynx#78):
   public and `duplicate_bag` tables, `insert_new/2`, `member/2` and
   `delete_object/2`; symmetry reduction for identical processes in
@@ -83,44 +80,39 @@ dedup laws for exclusion and a failed claimant run only on request.
 
 ## Only functions a law reaches are translated
 
-A theorem about `Burnish.Core.replace/3` that no law's statement calls
-cannot be written, as `replace/3` is not in the translation. We add an
-anchor law (`replace_root`) whose only purpose is to reach it.
+A theorem about `Burnish.Core.replace/3` cannot be written unless some
+law's statement calls it, as otherwise `replace/3` is not in the
+translation.
 
+- Instead: an anchor law (`replace_root`) whose only purpose is to
+  reach it.
 - Would help: a way to ask for a function's translation in a laws
   group, as `dynamic` does for dynamic calls.
 
 ## A shared postlude can only name what every group translates
 
-Lynx translates the functions a group's laws reach, so a postlude
-shared by two groups cannot mention a function only one of them uses:
-`boolean_spec` in `test/laws/semantics` failed in the core group,
-whose laws never call `boolean?/1`, with "unknown identifier".
-
-- Instead: a lemma lives with the one group that uses it.
-- Would help: a way to ask a group to translate a module whole.
-
-## A postlude may mention only what every group using it reaches
-
-Lynx translates the functions a laws group reaches, and builds every
-file of every postlude the group names. The shared semantics of
-`Burnish.Core` held lemmas about `integer?/1`, `total?/1` and
-`replace/3`; a new group that reaches only `eval/3` failed to build the
-postlude, as those functions had no translation in it.
+Lynx builds every file of every postlude a group names, so a postlude
+shared by two groups cannot mention a function only one of them
+reaches. `boolean_spec` in `test/laws/semantics` failed in the core
+group, whose laws never call `boolean?/1`, with "unknown identifier".
+The shared semantics of `Burnish.Core` held lemmas about `integer?/1`,
+`total?/1` and `replace/3`; a group that reaches only `eval/3` failed to
+build the postlude, as those functions had no translation in it.
 
 - Instead: the postlude is split by what it needs (`test/laws/semantics`
   for evaluation, `test/laws/analyses` for the analyses), and lemmas
   about a function only one group reaches live in that group's proofs.
-- Would help: translating the whole of a module a postlude imports, or
-  building only the postlude files a group's proofs import.
+- Would help: a way to ask a group to translate a module whole (or the
+  whole of each module a postlude imports), or building only the
+  postlude files a group's proofs import.
 
 ## An equation between two functions is not a law
 
-A law compares one run with another, and a run that calls a function
-value it was given may not end: `Lynx.Exception.exhausted` cannot be
+A law compares one run with another. A run that calls a function value
+it was given may not end, and `Lynx.Exception.exhausted` cannot be
 caught, so a law over an arbitrary closure, or over inputs that reach
-code a group cuts off, cannot be proved. That two functions are equal
-is still a plain Lean equation, but Lynx translates only what a law
+code a group cuts off, cannot be proved. An equation between two
+functions is a plain Lean equation, but Lynx translates only what a law
 reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
 
 - Hit in: `test/laws/defaults_test.exs`, which states that
@@ -128,7 +120,10 @@ reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
   `Burnish.Defaults.defaults/0`.
 - Instead: one law that holds trivially (`is_function` of a closure
   calling every pair) makes the group translate them, and the
-  equations are theorems in a postlude, most of them `rfl`. Reaching
+  equations are theorems in a postlude, each proved by `rw` with the
+  shorter function's definition, which the test requires: `rfl` would
+  equate any default where Lynx cuts the longer function off (see "A
+  cutoff ignores its arguments" below). Reaching
   `Enum` from a law also needed cut-offs for three cycles in the
   standard library (`Enum` → `Kernel.inspect` → `Inspect` → `Enum`,
   `Enum` → `IO` → `Enum`, and `String.Chars` →
@@ -143,61 +138,54 @@ reaches, and a `dynamic &M.f/n` declaration alone translates nothing.
 `try`/`catch` translates to `Lynx.Except.tryWith`, which lets the
 `exhausted` pseudo-exception through uncaught. So a law that compares
 outcomes, like `outcome(lhs) === outcome(rhs)`, holds only once each
-side is shown never to exhaust, which for a structurally recursive
-function such as `Burnish.Core.eval/3` is true but needs an induction
-of its own, through every operator and library call it makes.
+side is shown never to exhaust. For a structurally recursive function
+such as `Burnish.Core.eval/3` that is true but needs an induction of its
+own, through every operator and library call it makes.
 
 - Hit in: `test/laws/sides/Sides.lean` (`same_of_eq`) and
   `test/laws/semantics/Semantics/Core.lean` (`eval_nx`).
-- Would help: Lynx proving, for each translated function that neither
-  is cut off nor has a termination suffix, that it never returns
+- Would help: Lynx proving, for each translated function that is
+  neither cut off nor given a termination suffix, that it never returns
   `.error .exhausted`, and exporting the lemma.
 
-## A law cannot speak of what translated code computes through `===`
+## `===` is not Lean's equality on what translated code computes
 
-On the BEAM every term is canonical; in Lean a value a translated
-function computes is not known to be, so `===` on it is not equality.
-A law's own arguments come with canonicity hypotheses, but a value the
-code under test builds does not.
-
-- Hit in: `test/laws/check_test.exs`. The natural law, "what
-  `Rewrite.rewrite/2` returns lowers to a term that evaluates as the
-  original's", needs the AST `raise_like/2` built to be canonical, which
-  would take a canonicity proof through every clause of the raising
-  code.
-- Instead: two laws. `valid_sound` quantifies over the printed AST, so
-  it is a canonical argument, and `rewrite_valid` says `rewrite/2`
-  returns only what the validator accepts, which needs no canonicity.
-  `lower_canonical` proves it for `lower/1` by hand.
-- Would help: Lynx proving, and exporting, that each translated function
-  maps canonical arguments to a canonical result.
-
-## `===` is not Lean's equality, so canonicity must be carried by hand
-
-A rule whose side condition compares terms (`if_same`: `t === e`) gets
+On the BEAM every term is canonical. In Lean a value a translated
+function computes is not known to be, so `===` on it is not equality:
+a rule whose side condition compares terms (`if_same`: `t === e`) gets
 `«=:=/2» t e = .ok true`, which does not make `t` and `e` the same Lean
-term: two maps can hold their keys in different orders. Lynx's
-`Term.eq_of_canonical` bridges the two for canonical terms, and a law's
-inputs come with `Canonical` hypotheses, but every term built while the
-code runs must be shown canonical by hand: here, every subterm `at/2`
-finds, every term `replace/3` builds, and every rewrite's result, at
+term, as two maps can hold their keys in different orders.
+`Term.eq_of_canonical` bridges the two for canonical terms. A law's own
+arguments come with `Canonical` hypotheses, but every term built while
+the code runs must be shown canonical by hand: every subterm `at/2`
+finds, every term `replace/3` builds and every rewrite's result, at
 every step the checker takes.
 
-- Hit in: `test/laws/check/CheckLaws/Proofs.lean`.
+- Hit in: `test/laws/check/CheckLaws/Proofs.lean`, and
+  `test/laws/check_test.exs`. There the natural law, "what
+  `Rewrite.rewrite/2` returns lowers to a term that evaluates as the
+  original's", needs the AST `raise_like/2` builds to be canonical,
+  which would take a canonicity proof through every clause of the
+  raising code.
 - Instead: `canonical_tuple_iff` (a tuple is canonical exactly when its
   elements are) as a simp lemma, and canonicity in each lemma's
-  conclusion.
+  conclusion. In place of the natural law, two laws: `valid_sound`
+  quantifies over the printed AST, so it is a canonical argument.
+  `rewrite_valid` says `rewrite/2` returns only what the validator
+  accepts, which needs no canonicity. `lower_canonical` proves
+  canonicity for `lower/1` by hand.
 - Would help: `canonical_tuple_iff`, `canonical_atom` and the like in
-  Lynx as simp lemmas; better, Lynx proving that a translated function
-  given canonical arguments returns a canonical term when it builds no
-  map, which covers most code over tuples and lists.
+  Lynx as simp lemmas; better, Lynx proving, and exporting, that each
+  translated function maps canonical arguments to a canonical result,
+  or at least each that builds no map, which covers most code over
+  tuples and lists.
 
 ## The fall-through encoding resists general lemmas
 
 Lynx wraps clauses that fall through as
 `(fun {v} body next => body next) (fun next => …) (fun _ => …)`. A lemma
 stated over that shape ("if every branch returns, the whole returns")
-does not unify with the generated term, so each use beta-reduces first
+does not unify with the generated term. Each use beta-reduces first
 (`dsimp only`) and splits by hand; `split` on the remainder then gives
 equations between tuples (`injections`, twice, then `subst_vars`) where
 the input was already destructured.
@@ -221,8 +209,8 @@ functional induction then gives one case per clause.
 
 `Burnish.EGraph.term/2` maps over a node's children with
 `map_children(node, &term(g, &1))`. The closure is always the same local
-function, but passing it makes `term/2` (and every law that reaches it)
-take Lynx's dispatcher and a depth bound, so its law is stated as "for
+function, yet passing it makes `term/2` (and every law that reaches it)
+take Lynx's dispatcher and a depth bound. Its law is stated as "for
 some bound, at every depth past it", and proofs go through
 `Lynx.apply`.
 
@@ -233,8 +221,8 @@ some bound, at every depth past it", and proofs go through
 
 Elixir compiles a `with` that has an `else` into a local fun for the
 `else` clauses. Lynx translates the fun as a function value, so the
-function (here `Burnish.Lower.lower/1`) takes Lynx's dispatcher, like a
-function handed a closure, though nothing in the source is higher-order.
+function (here `Burnish.Lower.lower/1`) takes Lynx's dispatcher, though
+nothing in the source is higher-order.
 
 - Instead: `case` around a `with` that has no `else`.
 - Would help: inlining the compiler's `with`/`else` fun, which is only
@@ -242,16 +230,17 @@ function handed a closure, though nothing in the source is higher-order.
 
 ## Recursion on a term the function builds has no induction principle
 
-`lower/1` lowers a `cond` of several clauses by lowering the `cond` of
-the rest, `lower({:cond, meta, [[{k, rest}]]})`. Under its `termination_by
-sizeOf` that call terminates, and Lean defines the function, but it
-cannot derive `«lower/1».induct`: "Cannot derive functional induction
-principle … Cannot reduce application of `«lower/1»._proof_45`", the
-proof that the built argument is smaller. Every proof by induction on
-`lower/1` then fails. Recursing on a variable bound with `=`
-(`[first | [_, _ | _] = rest]`, then `lower(rest)`) fails the same way,
-through the pattern's equation, and so does `lower([second, third |
-more])`, which Lynx builds afresh rather than reusing the matched tail.
+`lower/1` lowered a `cond` of several clauses by lowering the `cond` of
+the rest, `lower({:cond, meta, [[{k, rest}]]})`. Under its
+`termination_by sizeOf` that call terminates and Lean defines the
+function, but it cannot derive `«lower/1».induct`: "Cannot derive
+functional induction principle … Cannot reduce application of
+`«lower/1»._proof_45`", the proof that the built argument is smaller.
+Every proof by induction on `lower/1` then fails. Recursing on a
+variable bound with `=` (`[first | [_, _ | _] = rest]`, then
+`lower(rest)`) fails the same way, through the pattern's equation, and
+so does `lower([second, third | more])`, which Lynx builds afresh rather
+than reusing the matched tail.
 
 - Instead: `lower/1` takes the clause list itself, which no expression
   is, and recurses on the tail exactly as matched,
@@ -267,24 +256,25 @@ more])`, which Lynx builds afresh rather than reusing the matched tail.
 arguments (`Lynx.Except.cutoff "M.f/n"`). A theorem relating two calls
 of it is then true whatever the arguments: `Float.round/1 x =
 Float.round/2 x 7` holds by `rfl`, though Elixir's default is `0`.
-burnish's defaults equations had been proved by `rfl`, so where the
-longer function was cut off they said nothing about the default (all of
-them turned out right). They are now proved by `rw` with the shorter
-function's definition, which leaves its translated call on the left and
-closes only by reducible `rfl`, which does not unfold the cutoff.
-A cutoff as an `opaque` constant, or one taking its arguments into an
-uninterpreted function, would let such a statement be false where it is
-false.
+Proved by `rfl`, burnish's defaults equations said nothing about the
+default where the longer function was cut off.
+
+- Instead: the equations are proved by `rw` with the shorter function's
+  definition, which leaves its translated call on the left and closes
+  only by reducible `rfl`, which does not unfold the cutoff.
+- Would help: a cutoff as an `opaque` constant, or one taking its
+  arguments into an uninterpreted function, so such a statement is
+  false where it is false.
 
 ## A guard's success arrives as `guardPassed`, with no lemma to take it apart
 
 `Burnish.UnionFind.find/2` recurses only on a parent that is a smaller
-non-negative integer, checked in the clause's guard.
+non-negative integer, which the clause's guard checks.
 `Lynx.Except.guard_wf` rewrites a guard to an `if` before Lean checks
 termination, so a `decreasing_by` sees that the guard passed, but as
 `guardPassed (andAlso …) = true`. Lynx's lemmas about guards, such as
-`andAlso_eq_true`, are stated over `= .ok (.atom "true")`, and nothing
-links the two, so the proof starts with a lemma of its own:
+`andAlso_eq_true`, are stated over `= .ok (.atom "true")`. Nothing links
+the two, so the proof starts with a lemma of its own:
 
 ```lean
 have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
@@ -306,18 +296,18 @@ have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
 
 ## Smaller frictions
 
-- No Mathlib: `by_contra`, `tauto` and `Nat.strong_induction_on` are not
-  there, so proofs spell out `by_cases`, reorder disjunctions by hand and
-  use core's `Nat.strongRecOn`. A short list of what core offers instead
-  would save the search.
+- No Mathlib: `by_contra`, `tauto` and `Nat.strong_induction_on` are
+  missing, so proofs spell out `by_cases`, reorder disjunctions by hand
+  and use core's `Nat.strongRecOn`. A list of core's equivalents would
+  help.
 - `Term` has no `DecidableEq`, so a statement like "`find/2` gives `ra`
   where it gave `rb`" needs `open Classical` for its `if`.
 - `requires` hypotheses say `= .ok Term.true`, but Lynx's simp lemmas,
   such as `andAlso_eq_true`, are stated over `.ok (.atom "true")`.
-  `Term.true` is itself `@[simp]`, so plain `simp` unfolds it and the
-  lemmas fire; `simp only [andAlso_eq_true]` and `rw` do not unfold it,
-  so they need `Term.true` in their list. Nothing on `Term.true` says
-  so; a docstring would.
+  `Term.true` is `@[simp]`, so plain `simp` unfolds it and the lemmas
+  fire; `simp only [andAlso_eq_true]` and `rw` do not unfold it, so
+  they need `Term.true` in their list. A docstring on `Term.true` could
+  say so.
 - Lynx states that only an atom is equal to itself, under both `==`
   and `===` (`compare_eq_atom`, `compareExact_eq_atom`, `@[simp]`). For
   bitstrings it states the pieces: only a bitstring is exactly equal to
@@ -327,15 +317,15 @@ have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
   `case` clause on a string needs, is the atom's proof plus
   `Bitstring.eq_of_toBits_eq`; burnish states it in `test/laws/terms`.
 - `is_binary/1` matches on a bitstring's last bits being `0`, a match
-  `simp` cannot reduce after `cases` on a term: each proof that cases
+  `simp` cannot reduce after `cases` on a term. Each proof that cases
   on a value meets a bitstring goal stuck on that match and needs a
   `split`. A lemma `is_binary x = .ok true → ∃ b v, x = .bitstring b 0
   v` (burnish's `binary_of`) would let proofs case on that instead.
 - An `orElse` of two guards (`is_atom(a) or is_binary(a)`) is a
-  computation the tactics that split a function's clauses cannot
-  split, under binders where `rw` cannot reach. Stating its value as a
-  plain function (`atomOrBinary`) and rewriting with `simp only` let
-  the clause tactics go on.
+  computation the clause-splitting tactics cannot split, under binders
+  where `rw` cannot reach. Stating its value as a plain function
+  (`atomOrBinary`) and rewriting with `simp only` lets the clause
+  tactics go on.
 - `rescue` translates through `Exception.normalize/3`, which reaches
   `Inspect` and the `Enumerable` cycle, so a law that only asks whether
   something raised writes `catch :error, _` instead.
@@ -346,7 +336,7 @@ have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
   any other module (an unknown, not a fixed one) would let a law say
   exactly that and no more.
 - A private helper that calls back into a recursive function makes the
-  two mutually recursive: each needs its own termination hint, and
+  two mutually recursive. Each needs its own termination hint, and
   Lean's functional induction then wants a motive per function, which
   `induction ... using` cannot take, so every proof by induction on the
   first breaks. `Burnish.Lower` passes the recursive call's result to a
@@ -359,9 +349,8 @@ so the kernel cannot unfold them from another module: neither `rfl` nor
 `cbv` evaluates `-0.0 + 0` to `0.0`, even on constants, and Lynx
 exports no lemmas about adding or subtracting zero.
 
-- Hit in: the plain-Elixir rules group (since removed, its rules proved
-  over the core by the checker's theorems), the counterexamples
-  showing `x + 0 → x` and `x - x → 0` wrong on floats.
+- Hit in: the plain-Elixir rules group (since removed), the
+  counterexamples showing `x + 0 → x` and `x - x → 0` wrong on floats.
 - Instead: the counterexamples are comments, checked on the BEAM.
 - Would help: exposed float operations, or a `cbv` simproc that
   evaluates them on literals, plus lemmas such as `x + 0.0 = x` for
@@ -383,9 +372,9 @@ arguments, quantifies over those too, so it cannot be proved, and
 
 `String.contains?/2` meets the same: it translates, but on a pattern
 `:binary.compile_pattern/1` made (`{:bm, ref}` or `{:ac, ref}`) the
-model of `:binary.match/2` exhausts, where the real one answers. So
-the law that it returns a boolean holds only of the patterns that are
-not compiled, and the function stays out.
+model of `:binary.match/2` exhausts, where the real one answers. The
+law that it returns a boolean holds only of patterns that are not
+compiled, so the function stays out.
 
 ## Facts about what a function returns are proved by hand
 
@@ -414,17 +403,17 @@ not report as a law.
 `Burnish.Core.eval/3` threads a state: each compound form evaluates an
 operand, matches `{{:ok, value}, state}` to go on and passes anything
 else (a raise) back untouched. Lynx translates each such `case` to its
-own `bind` and `match` on the whole tuple, so the translation has no
-notion that the forms share one shape, and a proof about any of them
-takes the nested matches apart again. Porting the checker's rule proofs
-from a stateless `eval/2` meant restating every form by hand through an
-`andThen` combinator (`eval_not`, `eval_and`, ... in
-`test/laws/semantics/Semantics/Core.lean`), with lemmas for it
-(`andThen_congr`, `andThen_self`, `andThen_assoc`, `andThen_ok_R`), and
-only then could the rule proofs read as the rules do.
+own `bind` and `match` on the whole tuple. The translation has no notion
+that the forms share one shape, and a proof about any of them takes the
+nested matches apart again.
 
-- Instead: one `eval_*` lemma per form, proved once, and every later
-  proof rewrites with those rather than unfolding `eval/3`.
+- Instead: every form restated by hand through an `andThen`
+  combinator (`eval_not`, `eval_and`, ... in
+  `test/laws/semantics/Semantics/Core.lean`), with lemmas for it
+  (`andThen_congr`, `andThen_self`, `andThen_assoc`, `andThen_ok_R`).
+  Each `eval_*` lemma is proved once, and later proofs rewrite with
+  those rather than unfolding `eval/3`, so the rule proofs read as the
+  rules do.
 - Would help: Lynx recognising a `case` that passes every other value
   through unchanged as a monadic bind, or a way to declare a result
   shape as a monad so the translation uses it.
@@ -432,10 +421,10 @@ only then could the rule proofs read as the rules do.
 ## A modelled module has no functions to relate
 
 Lynx models `GenServer` rather than translating it: a call to
-`GenServer.start_link/2` must name a module known at compile time,
-and translates to the model's own step, not to a Lean function
-`«start_link/2»`. So the equation `GenServer.start_link/2` is
-`GenServer.start_link/3` with `[]` cannot be stated, though the
+`GenServer.start_link/2` must name a module known at compile time, and
+translates to the model's own step, not to a Lean function
+`«start_link/2»`. So the equation "`GenServer.start_link/2` is
+`GenServer.start_link/3` with `[]`" cannot be stated, though the
 standard library declares the default as any other.
 
 - Hit in: `test/laws/defaults_test.exs`; `GenServer.start/3` and
@@ -446,18 +435,18 @@ standard library declares the default as any other.
 ## A mutual pair that passes a computed value has no induction principle
 
 `Burnish.Positions.positions/1` hands a call to `call/3` as
-`call(class(form), form, args)`, so the translation binds `class(form)`
-with `let` and passes it on. Lean then fails to derive
+`call(class(form), form, args)`. The translation binds `class(form)`
+with `let` and passes it on, and Lean fails to derive
 `«positions/1».induct` ("Cannot derive functional induction principle
 (please report this issue)": the motive still depends on the bound
 value). The equations themselves are fine. The pair also needs
 lexicographic termination hints, `(sizeOf _0, 0)` and `(sizeOf _2, 1)`,
 as `call/3` passes its `args` on unchanged.
 
+- Hit in: `test/laws/positions/PositionsLaws/Proofs.lean`.
 - Instead: induction on a bound on `sizeOf` (`positions_every`), with
   each function unfolded by its `eq_def` and the helper's cases proved
   as a lemma given the bound.
-- Hit in: `test/laws/positions/PositionsLaws/Proofs.lean`.
 - Upstream: the trigger is Lynx's applied lambda around a `match` whose
   branch recurses under `>>=` (leanprover/lean4#15749, reported by José;
   no mutual recursion needed). Fixed by leanprover/lean4#16589, merged
@@ -471,23 +460,22 @@ new `else` is `nil`, overlapping the two-branch `if` clause, made Lean
 time out stating the function's equations (a `whnf` timeout at the
 default heartbeats; raising `maxHeartbeats` on the theorem did not
 help, as the equations are generated apart from it). The same decision
-as a `case` in one clause's body went through; Lean then splits that
+as a `case` in one clause's body goes through. Lean then splits that
 clause into three equations, so the equation numbers (`eq_10` to
 `eq_12`) drift from the functional-induction case numbers (`case10`),
 and every later case is proved by an equation two higher.
 
-  It happened again for a clause that overlaps only the catch-all, with
-  a deep pattern (a `cond` of two clauses): the catch-all's equation
-  carries every earlier pattern, negated, as a premise.
+The same happens for a clause that overlaps only the catch-all, with a
+deep pattern (a `cond` of two clauses): the catch-all's equation
+carries every earlier pattern, negated, as a premise. For the same
+reason `and`, `or` and `not` have no clauses of their own beside those
+for `&&`, `||` and `!`: the existing clauses match any operator and
+decide in their body which one the original used.
 
-  And it shaped `and`, `or` and `not`: rather than a clause each beside
-  those for `&&`, `||` and `!`, the existing clauses match any
-  operator and decide in their body which one the original used.
-
-- Instead: one clause, deciding in its body, and the proof splits the
-  case with `by_cases` on the patterns the equations split on; or, for
-  a form of its own, a small function in front of `reuse/2` that hands
-  everything else on to it.
+- Instead: one clause, deciding in its body, with the proof splitting
+  the case by `by_cases` on the patterns the equations split on; or,
+  for a form of its own, a small function in front of `reuse/2` that
+  hands everything else on to it.
 - Would help: equation lemmas for overlapping patterns at a cost that
   grows with the clauses, not their interactions; or lemmas named by
   clause rather than by position.
@@ -495,22 +483,23 @@ and every later case is proved by an equation two higher.
 ## One match over many two-argument clauses outgrows Lean's budget
 
 `Burnish.Check.rewrite/2` had one clause per rule, each matching the
-rule's name and its pattern. With twenty-two rules, `unfold; split` on
+rule's name and its pattern. At twenty-two rules, `unfold; split` on
 the translation ran out of heartbeats elaborating the match: the
 patterns overlap in the second argument, and Lean compiles them into
 one decision tree.
 
+The positions law's spec, `evaluated?/2`, hit the same: some twenty
+clauses over a term and a path, one per form's row of the table, timed
+out stating its equations even with literal atoms.
+
 - Instead: `rewrite/2` dispatches on the rule's name to one function
   per rule (`add_zero/1`, …), each a pattern and a catch-all, and each
-  rule's proof is a theorem of its own (`add_zero_spec`). Adding a rule
-  now costs its own proof, not a longer elaboration of all of them.
-
-It happened again in the positions law's spec, `evaluated?/2`: some
-twenty clauses over a term and a path, each form's row of the table a
-clause, timed out stating its equations even with literal atoms. Split
-into `evaluated?/2`, which matches the term's shape, and `argument?/4`,
-which matches the form's class from `Positions.class/1`, each match is
-small and the equations come at once.
+  rule's proof is a theorem of its own (`add_zero_spec`). A new rule
+  costs its own proof, not a longer elaboration of all of them.
+  `evaluated?/2` is split into `evaluated?/2`, which matches the term's
+  shape, and `argument?/4`, which matches the form's class from
+  `Positions.class/1`; each match is small and the equations come at
+  once.
 
 ## A guard that falls through stops Lean generating equations
 
@@ -521,16 +510,16 @@ to generate `«lower/1».eq_def` for the structural definition ("failed to
 generate equational theorem … no progress at goal"), so the function
 cannot be unfolded at all.
 
+The same happened in `Burnish.Positions.positions/1`, whose clauses
+`{def, _, [_, body]} when def in @defs` came before literal ones such as
+`{:quote, _, _}`.
+
 - Instead: `termination_suffix &Lower.lower/1, ~LEAN"termination_by
   sizeOf _0"`. Lean proves well-founded definitions' equations from
   `WellFounded.fix_eq`, which always works, and the decreasing proofs
-  went through unaided.
-It happened again in `Burnish.Positions.positions/1`, whose clauses
-`{def, _, [_, body]} when def in @defs` came before literal ones such as
-`{:quote, _, _}`. There the function is mutually recursive with a
-helper, and the cheaper fix was clauses with literal atoms, written once
-with `for form <- @defs do def positions({unquote(form), ...})`.
-
+  went through unaided. In `positions/1`, mutually recursive with a
+  helper, clauses with literal atoms were cheaper, written once with
+  `for form <- @defs do def positions({unquote(form), ...})`.
 - Would help: emitting `termination_by sizeOf` whenever a function has
   a guarded clause whose pattern overlaps a later one.
 
@@ -538,11 +527,12 @@ with `for form <- @defs do def positions({unquote(form), ...})`.
 
 After `rw [«reuse/2».eq_def]` on a call whose arguments match a known
 clause, neither `dsimp` nor `simp only` reduces the generated `match`
-(two discriminants with `@` aliases in the patterns). The per-clause
-equations `«reuse/2».eq_1` to `eq_9` rewrite directly, and the catch-all
-clause's `eq_10` takes the "no earlier clause matched" facts as
-premises, which the functional induction principle already supplies.
+(two discriminants with `@` aliases in the patterns).
 
+- Instead: the per-clause equations `«reuse/2».eq_1` to `eq_9` rewrite
+  directly. The catch-all clause's `eq_10` takes the "no earlier clause
+  matched" facts as premises, which the functional induction principle
+  already supplies.
 - Would help: documenting `eq_N` as the way into a clause, and naming
   them after the clause's source line.
 
@@ -565,8 +555,7 @@ to a match on `Lynx.Except.andAlso`, whose own match on the `if` that
 `=:=/2` gives is inside the subject. `split` takes the outer match on
 the `Except` first, `split_ifs` needs Mathlib, and `simp` with a
 hypothesis `compareExact … = .eq` stated by hand does not rewrite the
-goal's `if`. Proving that such a function returns needed the
-comparisons in a helper already proved to return (`kept/3`).
+goal's `if`.
 
-- Instead: a helper whose returning is already proved, or one `===` per
-  `case`.
+- Instead: the comparisons in a helper whose returning is already
+  proved (`kept/3`), or one `===` per `case`.
