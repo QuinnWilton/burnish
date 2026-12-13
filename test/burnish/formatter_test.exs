@@ -327,14 +327,14 @@ defmodule Burnish.FormatterTest do
     source = """
     def f(t, k, v, state) do
       case :ets.lookup(t, k) do
-        [] -> :ets.insert(t, {k, v})
+        [] -> fresh?(v)
         _ -> false
       end
 
       if ready?(state) do
         true
       else
-        start(state)
+        started?(state)
       end
 
       {:reply, :ok, state}
@@ -349,7 +349,7 @@ defmodule Burnish.FormatterTest do
              :ok = log(k)
 
              case :ets.lookup(t, k) do
-               [] -> :ets.insert(t, {k, v})
+               [] -> fresh?(v)
                _ -> false
              end
            end
@@ -357,7 +357,7 @@ defmodule Burnish.FormatterTest do
            def f(t, k, v) do
              :ok = log(k)
 
-             :ets.lookup(t, k) == [] && :ets.insert(t, {k, v})
+             :ets.lookup(t, k) == [] && fresh?(v)
            end
            """
 
@@ -618,13 +618,61 @@ defmodule Burnish.FormatterTest do
   test "keeps a part of the original that a rewrite moves as it was written" do
     assert format("""
            def f(a, b, db) do
-             if a != [] or b != [], do: extend(db, a, b), else: false
+             if a != [] or b != [], do: extended?(db, a, b), else: false
            end
            """) == """
            def f(a, b, db) do
-             (a != [] or b != []) && extend(db, a, b)
+             (a != [] or b != []) && extended?(db, a, b)
            end
            """
+  end
+
+  test "makes no junction of a boolean and a value" do
+    source = """
+    def f(t, k, v) do
+      case :ets.lookup(t, k) do
+        [] -> :ets.insert(t, {k, v})
+        _ -> false
+      end
+    end
+
+    def g(proof) do
+      case verify(proof) do
+        true -> true
+        _ -> {:error, :unverified}
+      end
+    end
+    """
+
+    assert format(source) == source
+
+    # A value on the left is a default, and a variable may hold a boolean.
+    assert format("""
+           def f(salt, nonce, ok, flag) do
+             {if(salt, do: salt, else: nonce), if(ok == 1, do: flag, else: false)}
+           end
+           """) == """
+           def f(salt, nonce, ok, flag) do
+             {salt || nonce, ok == 1 && flag}
+           end
+           """
+  end
+
+  test "makes no junction with an operand over several lines" do
+    source = """
+    def f(failing_step, prop_violations, results) do
+      if failing_step == nil and prop_violations == [] do
+        true
+      else
+        Enum.all?(results, fn result ->
+          result.status == :ok and result.checked_properties == result.expected_properties and
+            result.violations == []
+        end)
+      end
+    end
+    """
+
+    assert format(source) == source
   end
 
   test "prints a strict operator only where its left operand is a boolean" do

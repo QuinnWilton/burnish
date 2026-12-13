@@ -39,7 +39,7 @@ defmodule Burnish.Formatter do
 
   @behaviour Mix.Tasks.Format
 
-  alias Burnish.{Fusion, Lower, Positions, Rewrite, Simplify}
+  alias Burnish.{Core, Fusion, Lower, Positions, Rewrite, Simplify}
 
   # Off by default: rules that decide by a literal (`if true`,
   # `false && x`), as a literal condition is often a deliberate switch,
@@ -274,6 +274,8 @@ defmodule Burnish.Formatter do
          {:ok, raised} <- Rewrite.rewrite(fused, steps),
          false <- statement_operand?(raised),
          true <- if_operands(raised) <= if_operands(ast),
+         true <- mixed_junctions(raised) <= mixed_junctions(ast),
+         true <- long_operands(raised) <= long_operands(ast),
          true <- keeps_clauses?(ast, raised),
          true <- keeps_statement?(ast, raised, ctx.discarded?),
          true <- weight(raised) < weight(ast) do
@@ -365,6 +367,88 @@ defmodule Burnish.Formatter do
 
     count
   end
+
+  # `c && x` with a boolean `c` returns `false` or `x`, a value of two
+  # kinds where the `if` it came from read as a choice: `ok? && insert(x)`
+  # or `valid? || {:error, :invalid}`. A rewrite may keep such junctions
+  # but not make them. `user && user.name` and `opts || []` are fine, as
+  # their left operand is a value, and so is `ok? && flag`, as a variable
+  # may well hold a boolean.
+  defp mixed_junctions(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {op, _meta, [a, b]} = node, count when op in [:&&, :||, :and, :or] ->
+          mixed = if booleanish?(a) and valued?(b), do: 1, else: 0
+          {node, count + mixed}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  # Code that gives a boolean by its form, the core's analysis, or its
+  # name (`ok?`, `is_list`, `Map.has_key?`).
+  defp booleanish?({:__block__, _meta, [single]}), do: booleanish?(single)
+  defp booleanish?(literal) when literal in [true, false, nil], do: true
+
+  defp booleanish?({op, _meta, [a, b]}) when op in [:&&, :||, :and, :or],
+    do: booleanish?(a) and booleanish?(b)
+
+  defp booleanish?({op, _meta, [_a, _b]}) when op in [:in, :===, :!==, :=~], do: true
+  defp booleanish?({op, _meta, [_a]}) when op in [:!, :not], do: true
+
+  defp booleanish?({{:., _dot, [_target, name]}, _meta, args} = code)
+       when is_atom(name) and is_list(args),
+       do: predicate_name?(name) or lowers_boolean?(code)
+
+  defp booleanish?({name, _meta, args} = code) when is_atom(name) and is_list(args),
+    do: predicate_name?(name) or lowers_boolean?(code)
+
+  defp booleanish?(code), do: lowers_boolean?(code)
+
+  # Code that is no boolean by its look: anything but a variable, a
+  # module attribute, a field, or code that `booleanish?/1` takes.
+  defp valued?({:__block__, _meta, [single]}), do: valued?(single)
+  defp valued?({name, _meta, context}) when is_atom(name) and is_atom(context), do: false
+  defp valued?({:@, _meta, [_attribute]}), do: false
+
+  defp valued?({{:., _dot, [_target, _field]}, meta, []}),
+    do: not Keyword.get(meta, :no_parens, false)
+
+  defp valued?(code), do: not booleanish?(code)
+
+  defp predicate_name?(name) do
+    text = Atom.to_string(name)
+    String.ends_with?(text, "?") or String.starts_with?(text, "is_")
+  end
+
+  defp lowers_boolean?(code) do
+    case Lower.lower(code) do
+      {:ok, term} -> Core.boolean?(term)
+      :error -> false
+    end
+  end
+
+  # An `if` whose branch runs over several lines reads better than a
+  # junction whose operand does: `a && <eight lines>`. Measured on each
+  # operand printed alone, at the left margin.
+  defp long_operands(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {op, _meta, [a, b]} = node, count when op in [:&&, :||, :and, :or] ->
+          long = if multiline?(a) or multiline?(b), do: 1, else: 0
+          {node, count + long}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  defp multiline?(code), do: code |> Macro.to_string() |> String.contains?("\n")
 
   # A comment at the end of a single line follows all of its code,
   # wherever that moves.

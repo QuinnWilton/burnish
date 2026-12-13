@@ -85,7 +85,9 @@ literal patterns and structural recursion.
   outermost first, replacing one only if it is still a position of the
   rewritten code and does not call a module by a name the file aliases
   elsewhere. Takes a rewrite only if it weighs less (`weight/1`) and does
-  not make a block or an `if` an operand, a `cond` of several conditions
+  not make a block or an `if` an operand, a junction of a boolean and a
+  value (`ok? && insert(x)`, `mixed_junctions/1`), a junction whose
+  operand prints over several lines, a `cond` of several conditions
   anything but a `cond` of as many clauses (`keeps_clauses?/2`), or a
   discarded conditional anything but a conditional
   (`keeps_statement?/3`). Normalizes only the code a rewrite built, so

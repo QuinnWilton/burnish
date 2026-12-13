@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The formatter no longer joins a boolean and a value with `&&` or `||`
+  (`:ets.lookup(t, k) == [] && :ets.insert(t, row)`,
+  `verify(p) == true || {:error, :unverified}`), nor makes an operand of
+  `&&` or `||` that runs over several lines: those stay an `if` or a
+  `case`.
 - The `:relation` option sets what a rewrite must keep. `:same`, the
   default, keeps every value, exception and call. `:raises` keeps every
   value and whether the code raises, but not which exception or the
