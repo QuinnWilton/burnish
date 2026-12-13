@@ -967,6 +967,29 @@ defmodule Burnish.FormatterTest do
       end
     end
 
+    test "takes no special form for a variable a pattern binds" do
+      # `__MODULE__` in a pattern matches only the module's name: the
+      # `case` raises on any other value, and a `for` would skip it.
+      for source <- [
+            """
+            def f(m) do
+              case Map.fetch(m, :k) do
+                {:ok, __MODULE__} -> __MODULE__
+                :error -> nil
+              end
+            end
+            """,
+            """
+            def f(xs) do
+              Enum.reduce(xs, [], fn __MODULE__, acc -> if ok?(), do: [1 | acc], else: acc end)
+              |> Enum.reverse()
+            end
+            """
+          ] do
+        assert format(source) == source
+      end
+    end
+
     test "keeps a pipe into a macro as written" do
       for source <- [
             "def f(a, b), do: !(a == b) |> assert()\n",

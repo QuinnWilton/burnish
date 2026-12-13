@@ -89,9 +89,10 @@ literal patterns and structural recursion.
   `Map.update/4` as `Enum.frequencies_by/2` or `Enum.frequencies/1`,
   and, under `:raises`, lists appended per key as `Enum.group_by/3`.
   These run until none applies (`settled/1`), and decide by syntax
-  that the step reads its accumulator nowhere else (`free?/2`). The
-  formatter fuses by the `:relation` option before lowering;
-  `Burnish.Lower` keeps `:same`.
+  that the step reads its accumulator nowhere else (`free?/2`) and that
+  a pattern's names are variables (`variable?/2`, `plain/2`: never
+  `__MODULE__` and its kin). The formatter fuses by the `:relation`
+  option before lowering; `Burnish.Lower` keeps `:same`.
 - `Burnish.Positions`: where the formatter may rewrite. `positions/2`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments); `at/2` and

@@ -306,12 +306,20 @@ theorem bind_empty {c e r : Term} {k : Term → Except Exception Term} {P : Term
   obtain ⟨r', he, hm'⟩ := empty_mapped e c r hm
   simpa [he] using h r' hm'
 
+theorem plain_pass (n found : Term) : Pass found («plain/2» n found) := by
+  unfold «plain/2»
+  split <;> simp [Pass]
+
 theorem distinct_pass (x i found : Term) : Pass found («distinct/3» x i found) := by
   unfold «distinct/3»
   split
   · simp [Pass]
   · simp only [Lynx.Except.guard, Erlang.erlang.«=:=/2»]
-    split <;> simp [Pass]
+    split
+    · simp [Pass]
+    · rcases plain_pass i found with h | h <;> simp only [h, bind, Except.bind]
+      · exact plain_pass x found
+      · rcases plain_pass x (.atom "error") with h' | h' <;> simp [Pass, h']
 
 /-- The `fn` of two arguments `pair/5` builds. -/
 abbrev pairTerm (m a x i b : Term) : Term :=

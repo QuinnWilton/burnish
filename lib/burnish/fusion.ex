@@ -453,7 +453,21 @@ defmodule Burnish.Fusion do
 
   defp distinct(:_, :_, found), do: found
   defp distinct(same, same, _found), do: :error
-  defp distinct(_x, _i, found), do: found
+  defp distinct(x, i, found), do: plain(x, plain(i, found))
+
+  # `__MODULE__` and its kin look like variables, but in a pattern they
+  # are the values they expand to, matching only those.
+  @special_variables [:__MODULE__, :__DIR__, :__ENV__, :__CALLER__, :__STACKTRACE__]
+
+  for name <- @special_variables do
+    defp plain(unquote(name), _found), do: :error
+  end
+
+  defp plain(_name, found), do: found
+
+  # A variable a pattern binds, outside the laws.
+  defp variable?(name, context),
+    do: is_atom(name) and is_atom(context) and name not in @special_variables
 
   defp got({:default, d}, dot, map, meta, m, k, _code),
     do: {{:., dot, [map, :get]}, meta, [m, k, d]}
@@ -476,7 +490,7 @@ defmodule Burnish.Fusion do
   defp found({:__block__, _meta, [pair]}, value, default), do: found(pair, value, default)
 
   defp found({ok, {v, _meta, context}}, {w, _value_meta, other}, default),
-    do: ok(ok, same(v, w, same(context, other, atom(v, atom(context, default)))))
+    do: ok(ok, same(v, w, same(context, other, atom(v, atom(context, plain(v, default))))))
 
   defp found(_pattern, _value, _default), do: :error
 
@@ -574,8 +588,7 @@ defmodule Burnish.Fusion do
          {:fn, fm,
           [{:->, am, [[{x, _x_meta, x_context} = xv, {acc, _acc_meta, acc_context}], body]}]}
        ) do
-    case is_atom(x) and is_atom(x_context) and is_atom(acc) and is_atom(acc_context) and
-           x !== acc do
+    case variable?(x, x_context) and variable?(acc, acc_context) and x !== acc do
       true -> step(steps(body, acc), filters(body, acc), xv, fm, am)
       false -> :error
     end
@@ -653,8 +666,8 @@ defmodule Burnish.Fusion do
              ]}
           ]}
        ) do
-    case is_atom(x) and is_atom(x_context) and is_atom(acc) and is_atom(acc_context) and
-           x !== acc and accumulator?(map, acc) and free?(key, acc) and one?(one) and
+    case variable?(x, x_context) and variable?(acc, acc_context) and x !== acc and
+           accumulator?(map, acc) and free?(key, acc) and one?(one) and
            increment?(increment) do
       true -> keyed(xv, key, fm, am)
       false -> :error
@@ -685,7 +698,7 @@ defmodule Burnish.Fusion do
          {:fn, _meta,
           [{:->, _arrow, [[{n, _n_meta, context}], {:+, _plus, [{m, _m_meta, other}, one]}]}]}
        ),
-       do: n === m and context === other and is_atom(n) and is_atom(context) and one(one)
+       do: n === m and context === other and variable?(n, context) and one(one)
 
   defp increment?(_code), do: false
 
@@ -719,7 +732,7 @@ defmodule Burnish.Fusion do
        ) do
     names = bound(pattern, [])
 
-    case is_atom(acc) and is_atom(acc_context) and is_list(names) and
+    case variable?(acc, acc_context) and is_list(names) and
            not member?(acc, names) and accumulator?(map, acc) and named?(key, names) and
            single?(single, append) and named?(single_value(single), names) do
       true -> by_key(pattern, key, single_value(single), fm, am)
@@ -736,9 +749,9 @@ defmodule Burnish.Fusion do
   defp bound({:_, _meta, context}, names) when is_atom(context), do: names
 
   defp bound({name, _meta, context}, names) when is_atom(name) and is_atom(context) do
-    case member?(name, names) do
-      true -> :error
-      false -> [name | names]
+    case variable?(name, context) and not member?(name, names) do
+      true -> [name | names]
+      false -> :error
     end
   end
 
@@ -787,7 +800,7 @@ defmodule Burnish.Fusion do
          value
        ),
        do:
-         is_atom(list) and is_atom(context) and list === other and context === other_context and
+         variable?(list, context) and list === other and context === other_context and
            same_single?(single, value)
 
   defp appends?(_append, _value), do: false

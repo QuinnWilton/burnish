@@ -13,6 +13,7 @@
 - A `cond` of several conditions keeps its clauses wherever it is in the code a rewrite takes, not only where it is the whole of it: one inside a `with` or a `case` clause is no longer merged into an `if` on `||`.
 - A pipe into a call that may be a macro is left as written, its left side included: `!(a == b) |> assert()` and `xs |> Enum.map(f) |> Map.new() |> dbg()` were rewritten inside the macro's argument. The positions law states the corrected table.
 - An expression that calls a macro the file defines, `destructure/2`, `binding/0` or `var!/1`, or reads `__ENV__`, is left alone: such code can read or bind variables the core can't see, and a rewrite could move it out of their scope.
+- `__MODULE__`, `__DIR__`, `__ENV__`, `__CALLER__` and `__STACKTRACE__` in a pattern are no longer taken for variables by the loop and `Map.fetch/2` rewrites.
 
 ## 0.1.0
 
