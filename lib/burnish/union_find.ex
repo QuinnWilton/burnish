@@ -2,12 +2,11 @@ defmodule Burnish.UnionFind do
   @moduledoc """
   The e-graph's equivalence classes: a union-find over class ids.
 
-  A union-find maps a class id to its parent. `find/2` follows a parent
-  only when it is a smaller non-negative integer, and `union/3` always
-  points the larger root at the smaller, so every chain of parents
-  descends and ends. The check in `find/2` is the termination argument
-  written into the code: Lean proves `find/2` terminates by the id
-  alone, and a corrupted map can only cut a chain short, never loop.
+  `find/2` follows a parent only when it is a smaller non-negative
+  integer, and `union/3` points the larger root at the smaller, so every
+  chain of parents descends. That check is the termination argument: Lean
+  proves `find/2` terminates by the id alone, and a corrupted map can
+  only cut a chain short.
   """
 
   @typedoc "Class ids to their parents."

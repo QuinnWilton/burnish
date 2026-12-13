@@ -4,24 +4,22 @@ defmodule Burnish.Positions do
   file that Elixir evaluates as code.
 
   A macro receives its arguments as code, so a rewrite there changes
-  what the macro sees: `expr(1 + 1)` would see `2`, and `assert x == 4 +
-  45` quotes its expression in its failure message. Without compiling,
-  any call may be a macro, so a call's arguments count as evaluated only
-  if it is one of `Kernel`'s functions, by name and arity, one of the
-  forms that run the code in their blocks and clauses (`if`, `case`,
-  `fn` and the like), a call to an Erlang module or to a standard
-  module that defines no macros and whose name the file does not alias
-  to another module, or a local call to a function the file's one
-  module defines (`evaluates_arguments?/3`, `aliased/1`, `locals/1`). Patterns,
-  function heads and quoted code are never evaluated as expressions.
+  what it sees: `expr(1 + 1)` would see `2`, and `assert x == 4 + 45`
+  quotes its expression in its failure message. Without compiling, any
+  call may be a macro, so a call's arguments count as evaluated only for
+  `Kernel`'s functions by name and arity, forms that run their blocks
+  and clauses (`if`, `case`, `fn` and the like), calls to an Erlang
+  module or to a macro-free standard module whose name the file does not
+  alias, and local calls to a function the file's one module defines
+  (`evaluates_arguments?/3`, `aliased/1`, `locals/1`). Patterns,
+  function heads and quoted code are never positions.
 
-  A position is a path from the root: each step the index of an element
-  of a tuple, a list cell counting as a pair of its head (0) and its
-  tail (1), so that no step needs arithmetic. `test/laws/positions_test.exs`
-  proves that every position `positions/1` gives is evaluated, by a
-  table the law states of which parts of each form Elixir evaluates;
-  that `put/3` puts its code where `at/2` then finds it; and that it
-  leaves every position apart from it as it was.
+  A position is a path from the root: each step indexes a tuple, and a
+  list cell counts as a pair of head (0) and tail (1), so no step needs
+  arithmetic. `test/laws/positions_test.exs` proves that every position
+  `positions/1` gives is evaluated, by a table the law states of which
+  parts of each form Elixir evaluates, and that `put/3` puts its code
+  where `at/2` then finds it and leaves every other position as it was.
 
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it.
@@ -29,30 +27,27 @@ defmodule Burnish.Positions do
 
   @defs [:def, :defp, :defmacro, :defmacrop]
 
-  # Kernel's functions evaluate their arguments, and so do the Kernel
-  # macros and special forms below, which run the code in their
-  # arguments, blocks and clauses: `defimpl`'s body is a module body, as
-  # `defmodule`'s is, and `<>` evaluates both operands wherever it is
-  # code, not a pattern, which no position is. Each is known by name and arity: a
-  # name may be a macro at another arity (`put_in/3` is a function, but
-  # `put_in/2` reads its first argument as a path), and an import may
+  # The Kernel macros and special forms listed run the code in their
+  # arguments, blocks and clauses. `defimpl`'s body is a module body, and
+  # `<>` evaluates both operands outside a pattern, where no position is.
+  # Each is known by name and arity: `put_in/3` is a function, but
+  # `put_in/2` reads its first argument as a path, and an import may
   # bring in a macro with a function's name at another arity.
   @evaluating Kernel.__info__(:functions) ++
                 [if: 2, unless: 2, case: 2, cond: 1, try: 1, receive: 1, defmodule: 2] ++
                 [defimpl: 2, defimpl: 3, <>: 2] ++
                 [|>: 2, &&: 2, ||: 2, !: 1, and: 2, or: 2]
 
-  # Every special form's name: no local function shadows one, at any
-  # arity (`Kernel.SpecialForms` declares `import/2`, and `import(x)` is
-  # the special form too).
+  # By name: no local function shadows a special form at any arity
+  # (`Kernel.SpecialForms` declares `import/2`, and `import(x)` is the
+  # special form too).
   @special_forms for {name, _arity} <- Kernel.SpecialForms.__info__(:macros), uniq: true, do: name
 
-  # Special forms that take any number of arguments. Nothing can shadow a
-  # special form.
+  # Special forms that take any number of arguments.
   @variadic [:with, :for, :fn, :__block__, :{}, :%{}]
 
-  # Standard modules that define no macros, so that a call to one is a
-  # function call, unless the file aliases its name to another module.
+  # A call to one of these is a function call unless the file aliases
+  # its name to another module.
   @plain_modules (for name <- ~w(Enum Map List String Keyword MapSet Tuple Float Access Path
                                  File IO Process Atom Function Base URI Stream Range Date Time
                                  DateTime NaiveDateTime System Registry Node Port)a,
@@ -62,21 +57,19 @@ defmodule Burnish.Positions do
                     name
                   end)
 
-  # The standard modules some of whose calls `Burnish.Core` knows to
-  # return a boolean, `Integer` among them though it has macros: a file
-  # that aliases one of their names means another module by it.
+  # Modules `Burnish.Core` names boolean calls of, `Integer` among them
+  # though it has macros: a file that aliases one of these names means
+  # another module by it.
   @boolean_modules for {module, _name, _arity} <- elem(Burnish.Core.boolean_calls(), 1),
                        uniq: true,
                        do: module
 
-  # The standard modules whose calls `Burnish.Defaults` rewrites: a file
-  # that aliases one of their names means another module by it, whose
-  # function may have no shorter arity.
+  # An aliased name means another module, whose function may have no
+  # shorter arity.
   @default_modules for {module, _name, _arity, _index, _default} <- Burnish.Defaults.defaults(),
                        uniq: true,
                        do: module
 
-  # The standard modules whose calls `Burnish.Fusion` reads and writes.
   @fusion_modules Burnish.Fusion.modules()
 
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
@@ -86,11 +79,11 @@ defmodule Burnish.Positions do
   @type name() :: atom() | {atom(), arity()}
 
   @doc """
-  The positions in `ast`, itself evaluated as code, of the expressions the
-  formatter may rewrite, each before those within it. `aliased` lists the
-  standard modules' names that the file aliases to other modules
-  (`aliased/1`), whose calls may then be macros, and the functions the
-  file's module defines (`locals/1`), whose calls are not.
+  The positions of the expressions in `ast` the formatter may rewrite,
+  each before those within it. `aliased` lists the standard modules'
+  names the file aliases to other modules (`aliased/1`), whose calls may
+  then be macros, and the functions the file's module defines
+  (`locals/1`), whose calls are not.
   """
   @spec positions(Macro.t(), [name()]) :: [position()]
   def positions({form, _meta, args}, aliased) when is_list(args),
@@ -112,7 +105,7 @@ defmodule Burnish.Positions do
   defp call(:quote, _form, _args, _aliased), do: []
 
   # A pipe's right is not an expression of its own, as the pipe adds an
-  # argument to it: only its arguments are, if it evaluates them.
+  # argument to it; only its arguments may be.
   defp call(:pipe, _form, [left, {form, _meta, args}], aliased) when is_list(args) do
     call =
       case evaluates_arguments?(form, [left | args], aliased) do
@@ -149,10 +142,10 @@ defmodule Burnish.Positions do
   def class(_form), do: :call
 
   @doc """
-  Whether a call to `form` with `args` evaluates its arguments as code,
-  where `names` holds the standard modules' names the file aliases to
-  other modules and, as `{name, arity}`, the functions its module defines
-  (`locals/1`): a local call to one of those is a function call.
+  Whether a call to `form` with `args` evaluates its arguments as code.
+  `names` holds the standard modules' names the file aliases to other
+  modules and, as `{name, arity}`, the functions its module defines
+  (`locals/1`), whose local calls are function calls.
   """
   @spec evaluates_arguments?(Macro.t(), [Macro.t()], [name()]) :: boolean()
   def evaluates_arguments?(form, args, names) when is_atom(form),
@@ -176,7 +169,6 @@ defmodule Burnish.Positions do
 
   def evaluates_arguments?(_form, _args, _aliased), do: false
 
-  # A function, by name and arity, that is the module's own or Kernel's.
   defp known?(function, names), do: listed?(function, names) or function in @evaluating
 
   defp arity([_arg | args]), do: arity(args) + 1
@@ -187,9 +179,9 @@ defmodule Burnish.Positions do
 
   @doc """
   The standard modules' names (`Enum`, `Map`, `Integer`, ...) that `ast`
-  makes local aliases for, which then name other modules: by `alias`, `alias ..., as:`,
-  `require ..., as:`, or a `defmodule` nested in another, which aliases its
-  first segment. Aliases a macro brings in, as `use` may, are not seen.
+  aliases to other modules, by `alias`, `alias ..., as:`,
+  `require ..., as:`, or a nested `defmodule`, which aliases its first
+  segment. Aliases a macro brings in, as `use` may, are not seen.
   Outside the laws: it decides only which names `positions/2` distrusts.
   """
   @spec aliased(Macro.t()) :: [atom()]
@@ -227,16 +219,17 @@ defmodule Burnish.Positions do
 
   @doc """
   The functions, as `{name, arity}`, that the one module `ast` defines
-  declares with `def` or `defp`, an arity for each default argument a
-  head leaves out: a local call to one is a function call, which
-  evaluates its arguments, as an import of a macro of the same name and
-  arity would not compile. None when `ast` defines no module or more
-  than one (a call in one may name the other's function and be an
-  import), or a protocol or implementation; and none of the names it
-  also declares a macro, or that a `quote` declares for another module,
-  or that names a special form: `def import(x)` compiles, but a call
-  `import(x)` is still the special form. Outside the laws, like
-  `aliased/1`: it decides only which local calls `positions/2` trusts.
+  declares with `def` or `defp`, with an arity for each default argument
+  a head leaves out. A local call to one is a function call, as an
+  import of a macro of the same name and arity would not compile.
+
+  None when `ast` defines no module or more than one (a call in one may
+  name the other's function and be an import), or a protocol or
+  implementation. Excluded are names the module also declares as a
+  macro, names a `quote` declares for another module, and special forms:
+  `def import(x)` compiles, but `import(x)` is still the special form.
+  Outside the laws, like `aliased/1`: it decides only which local calls
+  `positions/2` trusts.
   """
   @spec locals(Macro.t()) :: [{atom(), arity()}]
   def locals(ast) do
@@ -280,7 +273,6 @@ defmodule Burnish.Positions do
   defp declared([head | tail], acc), do: declared(tail, declared(head, acc))
   defp declared(_leaf, acc), do: acc
 
-  # Each arity a head declares: one per default argument it may leave out.
   defp arities({:when, _meta, [head | _guards]}), do: arities(head)
 
   defp arities({name, _meta, args}) when is_atom(name) and is_list(args) do
@@ -291,7 +283,6 @@ defmodule Burnish.Positions do
   defp arities({name, _meta, context}) when is_atom(name) and is_atom(context), do: [{name, 0}]
   defp arities(_head), do: []
 
-  # The name `as:` gives, in a list, or nil if there is none.
   defp as_name([opts]) when is_list(opts) do
     case Keyword.get(opts, :as) do
       {:__aliases__, _meta, [name]} -> [name]
@@ -343,7 +334,6 @@ defmodule Burnish.Positions do
 
   def put(_ast, _position, _new), do: :error
 
-  # Each position with `step` in front.
   defp under(step, [position | positions]), do: [[step | position] | under(step, positions)]
   defp under(_step, _positions), do: []
 

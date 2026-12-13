@@ -2,20 +2,17 @@ defmodule Burnish.Defaults do
   @moduledoc """
   Calls that pass a standard function's default argument explicitly.
 
-  A function declared with a default, `def get(map, key, default \\\\
-  nil)`, is compiled as two: `get/3`, and `get/2`, whose one clause
-  calls `get/3` with `nil`. So `Map.get(m, k, nil)` and `Map.get(m, k)`
-  run the same code, whatever `m` and `k` are and whatever the call
-  does, and `drop/1` writes the first as the second. That each entry's
-  shorter function is such a call, with that default, is proved from
-  the module's own code (`test/laws/defaults_test.exs`), and the law
-  file does not compile unless its laws name exactly `defaults/0`.
+  `def get(map, key, default \\\\ nil)` compiles to `get/3` and a `get/2`
+  whose one clause calls `get/3` with `nil`, so `Map.get(m, k, nil)` and
+  `Map.get(m, k)` run the same code, and `drop/1` writes the first as the
+  second. `test/laws/defaults_test.exs` proves each entry's shorter
+  function is such a call from the module's own code. The law file does
+  not compile unless its laws name exactly `defaults/0`.
 
-  The default must be written as the literal itself, so that leaving it
-  out evaluates nothing less: a literal does nothing when evaluated. The
-  module must be named as written, `Map` for Elixir's; that the file
-  aliases no other module to the name is a claim `Burnish.Formatter`
-  keeps.
+  The default must be written as the literal, because evaluating a
+  literal does nothing, so leaving it out drops no effect. The module
+  must be named as written (`Map` for Elixir's); `Burnish.Formatter`
+  checks that the file aliases no other module to the name.
 
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it: `Burnish.Lower` lowers every call through `drop/1`.
@@ -89,8 +86,7 @@ defmodule Burnish.Defaults do
 
   def drop(code), do: code
 
-  # `args`, the arguments written after the `offset` a pipe supplies,
-  # without the default, if they pass it in its place.
+  # `offset` counts the argument a pipe supplies.
   defp dropped(module, name, args, offset) do
     case entry(module, name, count(args, offset)) do
       {:ok, index, default} -> cut(args, index - offset, default)
@@ -105,12 +101,11 @@ defmodule Burnish.Defaults do
 
   defp entry(_module, _name, _arity), do: :error
 
-  # The length of `args` plus `n`: any term is counted, a proper list or
-  # not, so that `drop/1` returns whatever it is given.
+  # Counts any term, proper list or not, so that `drop/1` accepts any
+  # input.
   defp count([_arg | rest], n), do: count(rest, n + 1)
   defp count(_args, n), do: n
 
-  # `args` without its `index`th, if that is `default` written literally.
   defp cut([arg | rest], 0, default) do
     case default?(arg, default) do
       true -> {:ok, rest}

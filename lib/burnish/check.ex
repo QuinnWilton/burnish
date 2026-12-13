@@ -1,19 +1,16 @@
 defmodule Burnish.Check do
   @moduledoc """
-  Replays a rewrite's certificate, the part of burnish that is trusted.
+  Replays a rewrite's certificate: the trusted part of burnish.
+
+  The untrusted e-graph engine hands back its steps, each a rule and the
+  path of the subexpression it rewrites, and `check/2` replays them on
+  the original. Side conditions are decided here, by `Burnish.Core`'s
+  analyses, so an expression `check/2` gives back evaluates as the
+  original does, value or exception, in every environment.
 
   A total expression (`Core.total?/1`) never raises and makes no calls,
-  so a rule may drop it, repeat it or reorder it. Every other operand a
-  rule keeps is evaluated exactly once, in its place.
-
-  The e-graph engine that finds a simpler expression is not trusted: it
-  hands back the steps of its rewrite, each a rule and the path of the
-  subexpression the rule rewrites, and `check/2` replays them on the
-  original. A rule applies only where its side condition holds, and that
-  condition is decided here, by `Burnish.Core`'s analyses, not by the
-  engine. So an expression `check/2` gives back evaluates as the original
-  does, value or exception, in every environment: whatever the engine
-  got wrong is refused, never applied.
+  so a rule may drop, repeat or reorder it. Every other operand a rule
+  keeps is evaluated exactly once, in its place.
   """
 
   alias Burnish.Core
@@ -68,8 +65,8 @@ defmodule Burnish.Check do
   """
   @type step() :: {rule(), [pos_integer()]} | {:back, rule(), [pos_integer()], Core.t()}
 
-  # The steps come from the untrusted engine, so whatever they are,
-  # `check/2` refuses what it cannot replay rather than raising.
+  # The steps come from the untrusted engine, so `check/2` refuses what
+  # it cannot replay rather than raising.
   @doc "`expr` with `steps` applied in order, or `:error` if one does not apply."
   @spec check(Core.t(), term()) :: {:ok, Core.t()} | :error
   def check(expr, []), do: {:ok, expr}
@@ -101,7 +98,6 @@ defmodule Burnish.Check do
   # The engine's explanations run through its proof forest in either
   # direction, so a rule may be applied backwards: the subexpression at
   # `path` is replaced by `lhs` when `rule` rewrites `lhs` to exactly it.
-  # Going back loses nothing the step needs, as it names `lhs` in full.
   def step(expr, {:back, rule, path, lhs}) do
     case at(expr, path) do
       {:ok, sub} ->
@@ -138,33 +134,29 @@ defmodule Burnish.Check do
   def at({:if, _c, _t, e}, [3 | path]), do: at(e, path)
   def at(_expr, _path), do: :error
 
-  # Each rule's side condition is what makes it keep the outcome:
+  # Why each rule's side condition keeps the outcome:
   #
-  #   * `x + 0 → x` holds only for integers: `0.0 + 0` is `0.0`, but
-  #     `-0.0 + 0` is `0.0` too, and `:a + 0` raises where `:a` does not.
-  #   * `x * 0 → 0` needs `x` total as well, or it drops `x`'s raise.
+  #   * `x + 0 → x`, `x * 1 → x` and `x - 0 → x` hold only for integers:
+  #     `-0.0 + 0` is `0.0`, and `:a + 0` raises where `:a` does not.
+  #   * `x * 0 → 0` also needs `x` total, or it drops `x`'s raise.
   #   * `a + b → b + a` needs both total: of two raising operands, the
   #     first evaluated is the one whose exception escapes.
-  #   * `if c, do: t, else: t → t` needs `c` total, or it drops `c`'s raise.
-  #   * `x * 1 → x` and `x - 0 → x` hold only for integers, as `x + 0`.
-  #   * `x - x → 0` needs `x` total, or it drops a raise or a call.
-  #   * `x == x → true` likewise needs `x` total, and nothing else: every
-  #     term equals itself.
+  #   * `if c, do: t, else: t → t` needs `c` total.
+  #   * `x - x → 0`, `x == x → true` and `x != x → false` need `x` total,
+  #     or they drop a raise or a call.
   #   * `if !c, do: t, else: e → if c, do: e, else: t` always holds: `!`
-  #     never raises, and negates truthiness.
+  #     never raises and negates truthiness.
   #   * An `if`, `&&` or `||` whose first operand is a literal is decided
-  #     by its truthiness, as Elixir decides it.
-  #   * `a && a → a` and `a || a → a` need `a` total: evaluated twice, a
-  #     call in `a` would be made twice.
+  #     by its truthiness.
+  #   * `a && a → a` and `a || a → a` need `a` total, or a call in `a`
+  #     would be made twice.
   #   * `if c, do: false, else: true → !c` always holds.
   #   * `if a, do: a, else: b → a || b` and `if a, do: b, else: a →
   #     a && b` need `a` total: the `if` evaluates `a` twice.
-  #   * `!(a == b) → a != b` and `!(a != b) → a == b` always hold: both
-  #     evaluate `a`, then `b`, and compare. So do `!(a < b) → a >= b`,
-  #     `!(a > b) → a <= b`, `!(a <= b) → a > b` and `!(a >= b) → a < b`:
-  #     the term order is total, so each comparison is the negation of
-  #     its complement, for any terms, floats and integers alike.
-  #   * `x != x → false` needs `x` total, as `x == x → true` does.
+  #   * `!(a == b) → a != b` and `!(a != b) → a == b` always hold. So do
+  #     `!(a < b) → a >= b`, `!(a > b) → a <= b`, `!(a <= b) → a > b` and
+  #     `!(a >= b) → a < b`: the term order is total, so each comparison
+  #     is its complement negated, floats and integers alike.
   #   * `x != true → !x` and `x != false → x` hold only for booleans.
   #   * `if c, do: true, else: e → c || e` and `if c, do: t, else: false
   #     → c && t` hold only for boolean `c`: `||` and `&&` give `c`
@@ -174,9 +166,10 @@ defmodule Burnish.Check do
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
   #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
-  # One function per rule, so the proof of each rule is a theorem of its
-  # own: one match over every rule's pattern at once is more than Lean
-  # elaborates in its budget.
+  #
+  # One function per rule, so each rule's proof is its own theorem: one
+  # match over every rule's pattern is more than Lean elaborates in its
+  # budget.
   @doc "What `rule` rewrites `expr` to, or `:error` if it does not apply."
   @spec rewrite(rule(), Core.t()) :: {:ok, Core.t()} | :error
   def rewrite(:add_zero, expr), do: add_zero(expr)
@@ -482,9 +475,8 @@ defmodule Burnish.Check do
   defp if_not_or({:if, c, t, {:lit, true}}), do: {:ok, {:or, {:not, c}, t}}
   defp if_not_or(_expr), do: :error
 
-  # An `if` in the `do` of one with the same `else` runs its `do` when
-  # both conditions hold: `a && b` gives `a` itself when `a` is falsy, so
-  # the `else` runs as before, and evaluates `b` only when `a` is truthy.
+  # `a && b` gives `a` itself when `a` is falsy, so the `else` runs as
+  # before, and evaluates `b` only when `a` is truthy.
   defp nested_and({:if, a, {:if, b, x, e1}, e2}) do
     case e1 === e2 do
       true -> {:ok, {:if, {:and, a, b}, x, e2}}
@@ -494,7 +486,6 @@ defmodule Burnish.Check do
 
   defp nested_and(_expr), do: :error
 
-  # And an `if` in the `else` of one with the same `do`, when either does.
   defp nested_or({:if, a, x1, {:if, b, x2, e}}) do
     case x1 === x2 do
       true -> {:ok, {:if, {:or, a, b}, x1, e}}
@@ -504,8 +495,8 @@ defmodule Burnish.Check do
 
   defp nested_or(_expr), do: :error
 
-  # `&&` and `||` regroup leftwards, as they print without parentheses:
-  # either way each operand is evaluated, in order, until one decides.
+  # Leftwards, as they print without parentheses. Either grouping
+  # evaluates each operand in order until one decides.
   defp and_assoc({:and, a, {:and, b, c}}), do: {:ok, {:and, {:and, a, b}, c}}
   defp and_assoc(_expr), do: :error
 

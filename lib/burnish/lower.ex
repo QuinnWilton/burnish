@@ -2,31 +2,30 @@ defmodule Burnish.Lower do
   @moduledoc """
   Moves between Elixir's AST and `Burnish.Core`.
 
-  The core models integer, boolean, `nil` and atom literals, variables,
-  `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`, `!`, `&&`, `||`,
-  `if`/`else` and `unless`/`else`
-  (as `if` over `!`), `and`, `or` and `not` on a boolean (as `&&`, `||`
-  and `!`), a `cond` of one condition, a `case` on a
-  boolean with a `true` and a `false` clause, and a `case` with a clause
-  for an atom and then a wildcard (as `if`, on `==` with the atom for
-  the second, and printed as the `case` it was). Any other code, a call above all, is lowered as a
-  `{:call, code}`: evaluated in place, once, for whatever it returns,
-  raises or does. A call that passes a standard function's default
-  explicitly is lowered as the call without it (`Burnish.Defaults`),
-  and `Enum.map/2` piped into `Map.new/1` or `Enum.into(_, %{})` as
-  the one call of `Map.new/2` (`Burnish.Fusion`): each runs the same
-  code, and is printed so. Code that holds a match is not lowered at all, as a
-  variable it binds may be read after it, and the core reads every
-  variable from one environment, unless it is a whole scope of its own:
-  an `if`'s or `unless`'s clause, the body of a `cond`'s or a `case`'s
-  clause, or the right operand of `&&`, `||`, `and` or `or`, whose
-  bindings Elixir keeps to it. There it is a call like any other code,
-  and a rewrite that would move it out of its scope prints code that
-  does not lower, which `Burnish.Rewrite` refuses.
+  The core models integer, boolean, `nil`, atom, string and `[]`
+  literals, variables, `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`,
+  `!`, `&&`, `||`, `if`/`else`, `unless`/`else` (as `if` over `!`),
+  `and`, `or` and `not` on a boolean (as `&&`, `||` and `!`), a `cond`
+  whose last clause is `true` (as a chain of `if`s), a `case` on a
+  boolean with a `true` and a `false` clause or one of them and a
+  wildcard, and a `case` with a clause for an atom, a string or `[]` and
+  then a wildcard (as `if` on `==`, printed back as the `case`).
+  Any other code is lowered as `{:call, code}`: evaluated in place, once,
+  for whatever it returns, raises or does. A call is lowered through
+  `Burnish.Fusion` and `Burnish.Defaults`, which rewrite it to code that
+  runs the same, and is printed so.
 
-  This assumes `Kernel`'s operators, `if` and `unless`. A module that imports its
-  own (`import Kernel, except: [+: 2]`) means something else by them;
-  `Burnish.Formatter` leaves such a file alone.
+  Code that holds a match is not lowered, as the core reads every
+  variable from one environment and a binding may be read later. The
+  exception is a whole scope of its own, whose bindings Elixir keeps to
+  it: an `if`'s or `unless`'s clause, a `cond`'s or `case`'s clause body,
+  or the right operand of `&&`, `||`, `and` or `or`. There it is a call;
+  a rewrite that moves it out of its scope prints code that does not
+  lower, which `Burnish.Rewrite` refuses.
+
+  This assumes `Kernel`'s operators, `if` and `unless`. `Burnish.Formatter`
+  leaves alone a file that imports its own
+  (`import Kernel, except: [+: 2]`).
   """
 
   alias Burnish.Core
@@ -36,13 +35,17 @@ defmodule Burnish.Lower do
   # Written as plain clauses and matches, without `Access`, `Keyword` or
   # `Enum`, so that Lynx translates it: `test/laws/lower_test.exs` proves
   # that what `raise_like/2` builds lowers back to the term it was given.
+  #
+  # Two Lean limits shape the code. Each function recurses only on itself
+  # and its own matched subterms, so Lean sees the recursion is
+  # structural. Functions with overlapping clauses decide in a clause body
+  # rather than by more clauses, as more clauses cost Lean more than it
+  # allows to state their equations.
 
   @doc "The core expression `ast` stands for, or `:error` if it holds a form the core lacks."
   @spec lower(Macro.t()) :: {:ok, Core.t()} | :error
-  # Each clause recurses directly on its own subterms, so Lean sees the
-  # recursion is structural; an `if`'s branches are matched in place,
-  # `do` before `else` as Elixir requires, and any other keys are refused.
-  # A literal the formatter wrapped, or a parenthesized expression.
+  # An `if`'s branches are matched in place, `do` before `else` as Elixir
+  # requires; any other keys are refused.
   def lower({:__block__, _meta, [value]}), do: lower(value)
 
   def lower({name, _meta, context}) when is_atom(name) and is_atom(context),
@@ -83,10 +86,9 @@ defmodule Burnish.Lower do
   def lower({:||, _meta, [a, b]}),
     do: with({:ok, a} <- lower(a), {:ok, b} <- scope(lower(b), b), do: {:ok, {:or, a, b}})
 
-  # `and`, `or` and `not` raise on a left operand that is not a boolean;
-  # on one whose every value is a boolean they are `&&`, `||` and `!`.
-  # On any other, or with a part that does not lower, they stay a call,
-  # as they were before the core modelled them.
+  # `and`, `or` and `not` raise on a left operand that is not a boolean,
+  # so they are `&&`, `||` and `!` only when `Core.boolean?/1` holds of
+  # it. Otherwise they stay a call.
   def lower({:and, _meta, [a, b]} = code) do
     case {lower(a), scope(lower(b), b)} do
       {{:ok, a}, {:ok, b}} ->
@@ -126,9 +128,8 @@ defmodule Burnish.Lower do
     end
   end
 
-  # No `with ... else` here: Elixir compiles its `else` to a local fun,
-  # which Lynx translates as a function value, at a level the proofs
-  # cannot reach by unfolding.
+  # No `with ... else`: Elixir compiles its `else` to a local fun, which
+  # Lynx translates as a function value the proofs cannot unfold.
   def lower({:if, _meta, [c, [{k, t}]]}) do
     case key(k) do
       :do ->
@@ -154,8 +155,7 @@ defmodule Burnish.Lower do
     end
   end
 
-  # `unless` is `if` over a negation: Kernel defines it as `if` with its
-  # branches swapped, and `!` swaps them back.
+  # Kernel defines `unless` as `if` with its branches swapped.
   def lower({:unless, _meta, [c, [{k, t}]]}) do
     case key(k) do
       :do ->
@@ -179,9 +179,8 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A `cond` whose last clause is `true` is a chain of `if`s, one per
-  # condition: `true` is truthy, so the last clause runs whenever none
-  # before it does. Any other `cond` stays a call.
+  # A `cond` whose last clause is `true` is a chain of `if`s. Any other
+  # `cond` stays a call.
   def lower({:cond, _meta, [[{k, clauses}]]} = code) do
     case {key(k), lower(clauses)} do
       {:do, {:ok, term}} -> {:ok, term}
@@ -189,16 +188,13 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A `case` with a clause for `true` and one for `false`, on a subject
-  # whose every value is a boolean, is an `if`: no other value reaches
-  # it, so it never raises `CaseClauseError`. On any other subject the
-  # two differ, and so for a `true` or `false` clause and then one for
-  # any value (`_` or `_name`). On any subject, a clause for an atom,
-  # a string or `[]` and then one for any value is an `if` on `==`, which
-  # is `===` where one side is an atom, a binary or `[]`. Any other `case` stays a
-  # call: an integer pattern matches only integers and `==` takes `1.0`
-  # for `1`, and a clause that binds would need its variable
-  # substituted.
+  # A `case` with `true` and `false` clauses (or one of them and a
+  # wildcard) is an `if` only on a boolean subject, as no other value
+  # reaches it; on any other subject the two differ. On any subject, a clause for an atom, a
+  # string or `[]` and then a wildcard is an `if` on `==`, which is `===`
+  # where one side is an atom, a binary or `[]`. Any other `case` stays a
+  # call: `==` takes `1.0` for an integer pattern's `1`, and a clause that
+  # binds would need its variable substituted.
   def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
     with {:ok, s} <- lower(s),
          {:ok, b1} <- scope(lower(b1), b1),
@@ -235,10 +231,9 @@ defmodule Burnish.Lower do
   end
 
   # A `cond`'s clauses, which no expression is (`[c -> t]` does not
-  # parse): the `if` for the first, whose `else` is the rest. Lowered by
-  # `lower/1` itself, on the list's tail as matched (not rebuilt, nor
-  # bound by `=`), so that Lean can derive the function's induction
-  # principle (`docs/lynx-limitations.md`).
+  # parse). Lowered by `lower/1` itself, on the tail as matched (not
+  # rebuilt, nor bound by `=`), so that Lean can derive the function's
+  # induction principle (`docs/lynx-limitations.md`).
   def lower([{:->, _m1, [[c], t]}, {:->, _m2, [[last], e]}]) do
     case key(last) do
       true ->
@@ -252,7 +247,6 @@ defmodule Burnish.Lower do
     end
   end
 
-  # One clause alone, which no `cond` that lowers ends with.
   def lower([{:->, _m, _args}]), do: :error
 
   def lower([{:->, _m, [[c], t]} | rest]) do
@@ -262,8 +256,8 @@ defmodule Burnish.Lower do
          do: {:ok, {:if, c, t, e}}
   end
 
-  # Any other clauses (a head of two expressions, a last clause other
-  # than `true`) are refused, so that the `cond` stays a call.
+  # A head of two expressions or a last clause other than `true` leaves
+  # the `cond` a call.
   def lower([{:->, _m, _args} | _rest]), do: :error
 
   def lower(value), do: literal(value)
@@ -274,12 +268,9 @@ defmodule Burnish.Lower do
 
   defp literal(value), do: opaque(value)
 
-  # What code that runs in a scope of its own lowers to, from what it
-  # lowers to anywhere (`lowered`): code that binds a variable there, in
-  # an `if`'s clause or the right operand of `&&` or `and`, binds it for
-  # that scope alone, so it is a call like any code the core does not
-  # model. Given `lower/1`'s result rather than calling it, so that
-  # `lower/1` recurses only on itself.
+  # Code in a scope of its own binds only for that scope, so code that
+  # does not lower there is a call. Takes `lower/1`'s result rather than
+  # calling it, so that `lower/1` recurses only on itself.
   defp scope({:ok, term}, _code), do: {:ok, term}
   defp scope(_error, code), do: {:ok, {:call, called(code)}}
 
@@ -290,18 +281,11 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A call as the code that runs the same: a pipeline one standard
-  # function's definition writes as one call, as that call
-  # (`Burnish.Fusion`), and a default passed explicitly left out
-  # (`Burnish.Defaults`).
   defp called(code), do: Defaults.drop(Fusion.fuse(code))
 
-  # Whether `ast` holds a match whose bindings could reach the code after
-  # it: one outside the scopes Elixir keeps a binding to (an `if`'s or
-  # `unless`'s clauses, a clause's body, the right operand of `&&`, `||`,
-  # `and` and `or`), the scopes `scope/2` lowers as calls. Clause heads bind too,
-  # but only within their clause; a head that matches is still refused,
-  # as `cond`'s head is a condition.
+  # A match outside the scopes `scope/2` lowers as calls could reach the
+  # code after it. A head that matches is refused too, as `cond`'s head
+  # is a condition.
   defp binds?({:=, _meta, _args}), do: true
   defp binds?({:if, _meta, [c, _clauses]}), do: binds?(c)
   defp binds?({:unless, _meta, [c, _clauses]}), do: binds?(c)
@@ -315,10 +299,9 @@ defmodule Burnish.Lower do
   defp binds?([head | tail]), do: binds?(head) or binds?(tail)
   defp binds?(_leaf), do: false
 
-  # A variable's context is part of its identity: an `x` a macro built
-  # (its context the macro's module) is another variable than the `x`
-  # written in source. The core names a variable by its name alone, so it
-  # takes only the written ones, which are all that parsed source holds.
+  # An `x` a macro built (context the macro's module) is another variable
+  # than the source `x`. The core names variables by name alone, so it
+  # takes only source ones, which are all that parsed source holds.
   defp variable(name, nil) do
     if readable?(name), do: {:ok, {:var, name}}, else: :error
   end
@@ -353,18 +336,17 @@ defmodule Burnish.Lower do
   Elixir's AST for `expr`, reusing `original` (the AST it was lowered
   from) wherever `expr` keeps its form: a subtree that lowers to the same
   core is kept as written, and a node of the same form keeps its
-  metadata, so a one-line `if` stays one line and a literal keeps its
-  token. Only what the rewrite changed is built afresh.
+  metadata, so a one-line `if` stays one line.
 
-  Reuse is checked, not trusted: the result is lowered again, and if it
-  does not give back `expr` the AST is built afresh by `raise_ast/2`.
+  The result is lowered again, and if it does not give back `expr` the
+  AST is built afresh by `raise_ast/2`.
   """
   @spec raise_like(Core.t(), Macro.t()) :: Macro.t()
   def raise_like(expr, original) do
     candidate = respell(expr, original)
 
-    # The very comparison the law states, so its proof need not take
-    # `===` apart.
+    # The comparison the law states, so its proof need not take `===`
+    # apart.
     if lower(candidate) === {:ok, expr}, do: candidate, else: raise_ast(expr, [])
   end
 
@@ -396,9 +378,7 @@ defmodule Burnish.Lower do
     do: kept(e, o, {:>=, meta, [reuse(a, oa), reuse(b, ob)]})
 
   # `!`, `&&` and `||` keep the operator they were written with, strict
-  # or not, where it still prints the term: one clause each, deciding in
-  # its body, as another clause would cost Lean more than it allows to
-  # state the equations.
+  # or not, where it still prints the term.
   defp reuse({:not, a} = e, {op, meta, [oa]} = o) do
     case keeps?(op, :!, :not, a) do
       true -> kept(e, o, {op, meta, [reuse(a, oa)]})
@@ -423,15 +403,10 @@ defmodule Burnish.Lower do
   defp reuse({:if, c, t, _e} = e, {:if, meta, [oc, [{k, ot}]]} = o),
     do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})
 
-  # Each two-branch clause builds its branches in place, in the
-  # original's key order: a helper would make the recursion mutual, which
-  # Lean cannot see is structural. And it decides in its body, not by
-  # more clauses: clauses that overlap cost Lean more than it allows to
-  # state their equations.
-  #
-  # An `else` of `nil` is left out, as `raise_ast/2` leaves it out. If
-  # the rewrite negated the condition, the body came from the original
-  # `else`; otherwise from its `do`.
+  # Branches are built in place, in the original's key order, as a
+  # helper would make the recursion mutual. An `else` of `nil` is left
+  # out; if the rewrite negated the condition, the body came from the
+  # original `else`.
   defp reuse({:if, c, t, el} = e, {:if, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
     built =
       case {c, el} do
@@ -448,12 +423,9 @@ defmodule Burnish.Lower do
     kept(e, o, built)
   end
 
-  # An original with two branches has its `do` first, as Elixir requires
-  # and `lower/1` checks; each clause keeps the original's keys.
-  #
   # `unless` is deprecated, so one the rewrite touched is printed as an
-  # `if`: over the negation if the rewrite kept it, and otherwise with
-  # the original branches swapped.
+  # `if`: over the negation if the rewrite kept it, otherwise with the
+  # original branches swapped. `lower/1` checks `do` comes first.
   defp reuse({:if, {:not, c}, t, _el} = e, {:unless, meta, [oc, [{k, ot}]]} = o),
     do: kept(e, o, {:if, meta, [{:!, line(o), [reuse(c, oc)]}, [{k, reuse(t, ot)}]]})
 
@@ -469,21 +441,17 @@ defmodule Burnish.Lower do
     do: kept(e, o, {:if, meta, [reuse(c, oc), [{k, reuse(t, ot)}]]})
 
   defp reuse({:if, c, t, el} = e, {:unless, meta, [oc, [{k1, v1}, {k2, v2}]]} = o) do
-    # The do branch was the else branch, and the other way round.
     kept(e, o, {:if, meta, [reuse(c, oc), [{k1, reuse(t, v2)}, {k2, reuse(el, v1)}]]})
   end
 
   defp reuse(e, o), do: moved(e, o)
 
-  # Whether the original's operator `op` can print the rewritten term:
-  # the lazy one always, the strict one only on a left operand known to
-  # be a boolean, as on any other it lowers to a call, not the term.
+  # The strict operator prints the term only on a boolean left operand;
+  # on any other it lowers to a call.
   defp keeps?(op, lazy, strict, a), do: op === lazy || (op === strict and Core.boolean?(a))
 
-  # A term the rewrite built anew, or moved: a part of the original that
-  # lowers to it, printed as written, wherever it sat (an `or` moved
-  # under a new `&&` stays an `or`); else its form built afresh, around
-  # operands looked up the same way.
+  # A part of the original that lowers to the term is printed as written,
+  # wherever it sat (an `or` moved under a new `&&` stays an `or`).
   defp moved({:op, op, a, b} = e, o),
     do: found(e, o, {symbol(op), line(o), [moved(a, o), moved(b, o)]})
 
@@ -503,8 +471,6 @@ defmodule Burnish.Lower do
 
   defp moved(e, o), do: found(e, o, raise_ast(e, line(o)))
 
-  # The first part of `ast`, outermost first, that lowers to `e`, as
-  # `kept/3` prints it; `built` if none does.
   defp found(e, {_form, _meta, args} = ast, built) do
     case lower(ast) === {:ok, e} do
       true -> respelled(e, ast)
@@ -533,10 +499,9 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A `cond` of one condition is printed as the `if` it is, rewritten or
-  # not: credo asks for the `if` (`Credo.Check.Refactor.CondStatements`).
-  # Apart from `reuse/2`, as one more clause there costs Lean more than
-  # it allows to state that function's equations.
+  # A `cond` of one condition is printed as an `if`, rewritten or not, as
+  # credo asks (`Credo.Check.Refactor.CondStatements`). Kept apart from
+  # `reuse/2` to spare it a clause.
   defp respell(
          {:if, c, t, e},
          {:cond, meta, [[{_k, [{:->, _m1, [[oc], ot]}, {:->, _m2, [[_last], oe]}]}]]}
@@ -552,20 +517,17 @@ defmodule Burnish.Lower do
 
   # A `cond` of more conditions stays a `cond` while the rewrite leaves
   # it two or more: each `if` down the `else` chain is a clause, and the
-  # last `else` the body of a final `true`. Each part is printed as the
-  # original wrote it wherever a part of the original lowers to it.
+  # last `else` the body of a final `true`.
   defp respell(
          {:if, _c1, _t1, {:if, _c2, _t2, _e}} = expr,
          {:cond, meta, [[{k, [_first, _second, _third | _rest] = clauses}]]} = original
        ),
        do: {:cond, meta, [[{k, chain(expr, clauses, original)}]]}
 
-  # A `case` on a boolean stays a `case`, written as its author chose,
-  # its clauses in their order, each body the branch for its boolean.
-  # Were the condition no longer known to be a boolean, the result would
-  # not lower back, and `raise_like/2` would print the `if`. A `case` on
-  # an atom stays one while the condition still compares the subject
-  # with that atom; once a rewrite changed it, the `if` is printed.
+  # A `case` on a boolean stays a `case`, its clauses in their order. If
+  # the condition is no longer known to be a boolean, the result does not
+  # lower back and `raise_like/2` prints the `if`. A `case` on an atom
+  # stays one while the condition still compares the subject with it.
   defp respell(
          {:if, c, t, e} = expr,
          {:case, meta, [os, [{k, [{:->, m1, [[p1], b1]}, {:->, m2, [[p2], b2]}]}]]} = original
@@ -591,9 +553,8 @@ defmodule Burnish.Lower do
 
   defp respell(expr, original), do: reuse(expr, original)
 
-  # The clauses of the `if` chain, beside the original's in order, each
-  # with its meta, so the blank lines between clauses stay, and its
-  # condition and body as written wherever they lower as before.
+  # Each clause keeps the original's meta, so blank lines between
+  # clauses stay.
   defp chain({:if, c, t, e}, [{:->, m, [[oc], ot]} | rest], original) do
     clause = [[kept(c, oc, moved(c, original))], kept(t, ot, moved(t, original))]
     [{:->, m, clause} | chain(e, rest, original)]
@@ -616,9 +577,8 @@ defmodule Burnish.Lower do
     end
   end
 
-  # A call is lowered without the default it passes explicitly, so an
-  # original that lowers to it is printed as it was lowered, wherever it
-  # is reused, once that leaves something out.
+  # A call lowers through `called/1`, so an original that lowers to it is
+  # printed as lowered when that left something out.
   defp respelled({:call, code}, original) do
     case code === bare(original) do
       true -> original
@@ -640,8 +600,8 @@ defmodule Burnish.Lower do
 
   @doc "Elixir's AST for `expr`, with `meta` on every node it builds."
   @spec raise_ast(Core.t(), keyword()) :: Macro.t()
-  # A literal is wrapped as the formatter's own AST wraps one, so it has a
-  # line for the comments above it to stay above.
+  # A literal is wrapped as the formatter wraps one, so it has a line for
+  # the comments above it.
   def raise_ast({:lit, value}, []), do: value
 
   def raise_ast({:lit, value}, meta) when is_integer(value),
@@ -658,7 +618,6 @@ defmodule Burnish.Lower do
   def raise_ast({:and, a, b}, meta), do: {:&&, meta, [raise_ast(a, meta), raise_ast(b, meta)]}
   def raise_ast({:or, a, b}, meta), do: {:||, meta, [raise_ast(a, meta), raise_ast(b, meta)]}
 
-  # An `else` of `nil` is the one `if` gives without one.
   def raise_ast({:if, c, t, {:lit, nil}}, meta),
     do: {:if, meta, [raise_ast(c, meta), [do: raise_ast(t, meta)]]}
 

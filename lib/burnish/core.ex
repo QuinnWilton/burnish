@@ -2,39 +2,35 @@ defmodule Burnish.Core do
   @moduledoc """
   The expressions burnish rewrites, and what they mean.
 
-  `eval/3` is the semantics every rule is proved against: it evaluates
-  an expression as the BEAM would the code it stands for, with Kernel's
-  own operators, so a rule proved equal under `eval/3` keeps the
-  outcome of the code it rewrites, its value or its exception, and the
+  `eval/3` is the semantics every rule is proved against. It evaluates
+  an expression as the BEAM would, with Kernel's own operators, so a rule
+  proved equal under `eval/3` keeps the code's value or exception and the
   calls it makes.
 
-  `{:call, code}` stands for code the core does not model, a call above
-  all. Such code may raise, may have effects, and may return something
-  else each time, so evaluation does not look inside it: the world
-  answers each call, by its code and the calls made before it, and the
-  call is logged. A world is any such answering, so it may react to
-  everything the program has done. Two expressions that evaluate alike
-  in every world make the same calls in the same order, and so behave
-  alike wherever a call's result depends only on what it is and what
-  came before it.
+  `{:call, code}` stands for code the core does not model, usually a
+  call. It may raise, have effects, or return something different each
+  time, so evaluation does not look inside it. The world answers each
+  call by its code and the calls made before it, and the call is logged.
+  A world is any such answering, so it may react to everything the
+  program has done. Two expressions that evaluate alike in every world
+  make the same calls in the same order, so they behave alike wherever a
+  call's result depends only on the call and the calls before it.
 
   A world answers a call that `returns_boolean?/1` names, such as
-  `is_atom(x)` or `Map.has_key?(m, k)`, with a boolean or by raising, as
-  the function it calls does whatever its arguments: an answer of any
-  other value is no answer. That the function does is proved of each one
-  from its own code (`test/laws/calls_test.exs`); that the code names
-  that function is a claim about the file it is read from, which
-  `Burnish.Formatter` keeps.
+  `is_atom(x)` or `Map.has_key?(m, k)`, with a boolean or a raise; any
+  other value is no answer. `test/laws/calls_test.exs` proves each such
+  function does so from its own code. That the code names that function
+  is a claim about the source file, which `Burnish.Formatter` keeps.
 
   `{:op, op, a, b}` is a strict operator: `a` is evaluated, then `b`,
-  each once, as Elixir does. The comparisons `<`, `>`, `<=` and `>=`
-  order any two terms (Erlang's term order is total), so they never
-  raise, and `a <= b` is `!(a > b)` for any `a` and `b`. `{:and, a, b}` and `{:or, a, b}` are `&&`
-  and `||`: `b` is evaluated only when `a` does not decide the result.
+  each once. The comparisons `<`, `>`, `<=` and `>=` never raise
+  (Erlang's term order is total), and `a <= b` is `!(a > b)`.
+  `{:and, a, b}` and `{:or, a, b}` are `&&` and `||`: `b` is evaluated
+  only when `a` does not decide the result.
 
-  Every function here has one clause per form, with literal patterns and
-  no guard lists: Lynx translates such clauses to plain match arms, which
-  the proofs take apart case by case.
+  Every function has one clause per form, with literal patterns and no
+  guard lists, because Lynx translates such clauses to match arms the
+  proofs take apart case by case.
   """
 
   @typedoc "A strict binary operator."
@@ -58,16 +54,14 @@ defmodule Burnish.Core do
   @type result() :: {:ok, term()} | {:raise, atom(), term()}
 
   @typedoc """
-  The world evaluation runs in: its answer to each call, by the call's
-  code and the calls made before it (the latest first), and the calls
-  made so far.
+  The world's answer to each call, keyed by the call's code and the calls
+  before it (latest first), and the calls made so far.
   """
   @type state() :: {%{optional({term(), [term()]}) => result()}, [term()]}
 
   @doc """
-  What `expr` gives with its variables given by `env`, its calls answered
-  by `state`, and the state after it. Evaluation itself never raises:
-  what the code would raise is its result.
+  What `expr` gives under `env` and `state`, and the state after it.
+  Evaluation never raises: what the code would raise is its result.
   """
   @spec eval(t(), env(), state()) :: {result(), state()}
   def eval({:lit, value}, _env, state), do: {{:ok, value}, state}
@@ -117,9 +111,8 @@ defmodule Burnish.Core do
     end
   end
 
-  # The world answers a call by its code and the calls before it. A call
-  # it does not answer, or a state that is no world, makes it raise;
-  # either way it is logged.
+  # An unanswered call, or a state that is no world, raises; either way
+  # the call is logged.
   defp call(code, {answers, log}) do
     case is_map(answers) do
       true ->
@@ -144,11 +137,10 @@ defmodule Burnish.Core do
 
   defp typed(_code, answer), do: answer
 
-  # Kernel's functions and macros that return a boolean or raise,
-  # whatever their arguments, by name and arity: Kernel's imports cannot
-  # be shadowed by a local or another import of the same name and arity
-  # without a compile error, and `Burnish.Formatter` leaves alone a file
-  # that excludes them (`import Kernel, except: ...`).
+  # Kernel's imports cannot be shadowed by a local or another import of
+  # the same name and arity without a compile error, and
+  # `Burnish.Formatter` leaves alone a file that excludes them
+  # (`import Kernel, except: ...`).
   @boolean_functions [
     is_atom: 1,
     is_binary: 1,
@@ -174,8 +166,6 @@ defmodule Burnish.Core do
     !==: 2
   ]
 
-  # Standard modules' functions that return a boolean or raise, whatever
-  # their arguments, by module, name and arity.
   @boolean_remotes [
     {:Map, :has_key?, 2},
     {:Map, :equal?, 2},
@@ -186,11 +176,9 @@ defmodule Burnish.Core do
     {:Integer, :is_odd, 1}
   ]
 
-  # Standard modules' functions that return a boolean or raise whatever
-  # their subject, when their pattern, the last argument, is a binary.
-  # Given another pattern, a compiled one, they hand it to
-  # `:binary.match/2`, which Lynx's model does not answer, so a call is
-  # named only where its pattern is written as a literal string.
+  # These return a boolean only for a binary pattern. A compiled pattern
+  # goes to `:binary.match/2`, which Lynx's model does not answer, so a
+  # call counts only with a literal string pattern.
   @binary_pattern_remotes [
     {:String, :contains?, 2},
     {:String, :ends_with?, 2},
@@ -228,9 +216,8 @@ defmodule Burnish.Core do
   @spec binary_pattern_calls() :: [{atom(), atom(), arity()}]
   def binary_pattern_calls, do: @binary_pattern_remotes
 
-  # Whether the pattern, a String predicate's second argument, is a
-  # string written without interpolation, as the parser gives it with or
-  # without the formatter's literal wrapper.
+  # A string without interpolation, with or without the formatter's
+  # literal wrapper.
   defp literal_pattern?([_subject, pattern]), do: literal_binary?(pattern)
   defp literal_pattern?(_args), do: false
 
@@ -240,7 +227,6 @@ defmodule Burnish.Core do
   defp arity([_arg | args]), do: arity(args) + 1
   defp arity(_args), do: 0
 
-  # What `op` gives for `x` and `y`, or what it raises, caught.
   defp attempt(op, x, y) do
     {:ok, apply_op(op, x, y)}
   catch
@@ -301,9 +287,8 @@ defmodule Burnish.Core do
   def boolean?({:op, :ge, _a, _b}), do: true
   def boolean?(_expr), do: false
 
-  # Integer arithmetic never raises, so an operator on two total
-  # integer operands is total. The clauses name each operator: one over
-  # any operator would call `{:op, :foo, a, b}` total, which raises.
+  # The clauses name each operator: one over any operator would call
+  # `{:op, :foo, a, b}` total, which raises.
   @doc "Whether `expr` never raises and makes no calls."
   @spec total?(t()) :: boolean()
   def total?({:lit, _value}), do: true

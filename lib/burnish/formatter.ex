@@ -5,39 +5,32 @@ defmodule Burnish.Formatter do
       # .formatter.exs
       [plugins: [Burnish.Formatter], inputs: ["{lib,test}/**/*.{ex,exs}"]]
 
-  It claims `.ex` and `.exs` files, so it replaces Elixir's formatter for
+  It claims `.ex` and `.exs` files, replacing Elixir's formatter for
   them: it parses as `Code.format_string!/2` does, simplifies each
   expression `Burnish.Lower` can lower, and prints the result with the
   file's comments. A file with nothing to simplify comes out exactly as
-  Elixir's formatter would print it.
+  Elixir's formatter prints it.
 
-  Only expressions are simplified, never patterns, guards or quoted code,
-  and only where they are known to be evaluated. A macro receives its
-  arguments as code, so `expr(1 + 1)` and `assert x == 4 + 45` hold data
-  a rewrite would change: a macro sees `2` where it saw `1 + 1`, and
-  `assert`'s failure message quotes the expression. Without compiling,
-  any call may be a macro, so the formatter descends only into
-  arguments it knows are evaluated: those of `Kernel`'s functions, by
-  name and arity, and of the forms that run their bodies (`if`, `case`,
-  `fn` and the like), and calls to Erlang modules and to standard
-  modules that define no macros, unless the file aliases the module's
-  name to another (`Burnish.Positions`).
+  Only expressions known to be evaluated are simplified, never patterns,
+  guards, quoted code or the arguments of a call that may be a macro
+  (`assert x == 4 + 45` quotes its expression in its failure message).
+  `Burnish.Positions` decides which arguments are evaluated.
 
   Constant folding is left out: `60 + 60 + 345` says where `465` came
-  from, which a formatter should keep. The rules are chosen with the
-  `:burnish` option, from those `Burnish.Check` proves:
+  from. The `:rules` option chooses from the rules `Burnish.Check`
+  proves:
 
       [plugins: [Burnish.Formatter], burnish: [rules: [:add_zero, :if_not]]]
 
-  And the relation a rewrite keeps with the `:relation` option
-  (`t:Burnish.Fusion.relation/0`). By default, `:same`, a rewrite keeps
-  every value, exception and call. `:raises` also lets a rewrite change
-  which exception the code raises, and what it calls before raising,
-  never whether it raises or what it returns: it writes `xs |>
-  Enum.map(f) |> Enum.join(", ")` as `xs |> Enum.map_join(", ", f)`. It
-  suits code no caller tells those exceptions apart in, which a test's
-  `assert_raise` does, so a `.formatter.exs` in `lib/` may choose it
-  where the one in `test/` does not:
+  The `:relation` option (`t:Burnish.Fusion.relation/0`) chooses what a
+  rewrite keeps. Under the default, `:same`, it keeps every value,
+  exception and call. `:raises` also lets a rewrite change which
+  exception the code raises and what it calls before raising, never
+  whether it raises or what it returns: it writes
+  `xs |> Enum.map(f) |> Enum.join(", ")` as `xs |> Enum.map_join(", ", f)`.
+  A test's `assert_raise` tells those exceptions apart, so a
+  `.formatter.exs` in `lib/` may choose `:raises` where the one in
+  `test/` does not:
 
       [plugins: [Burnish.Formatter], burnish: [relation: :raises]]
   """
@@ -46,10 +39,10 @@ defmodule Burnish.Formatter do
 
   alias Burnish.{Fusion, Lower, Positions, Rewrite, Simplify}
 
-  # Off by default: the rules that decide by a literal (`if true`, `false
-  # && x`), as a literal condition is often a switch left in on purpose;
-  # and those that remove a probable mistake (`x - x`, `x == x`, `a &&
-  # a`), as a formatter should not hide what a linter would flag.
+  # Off by default: rules that decide by a literal (`if true`,
+  # `false && x`), as a literal condition is often a deliberate switch,
+  # and rules that remove a probable mistake (`x - x`, `x == x`, `a && a`),
+  # as a formatter should not hide what a linter would flag.
   @rules [
     :add_zero,
     :mul_zero,
@@ -126,13 +119,10 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # Elixir's printer raises on a call with a keyword argument whose keys
-  # are plain atoms, as `quote` writes them and as `Burnish.Lower` builds
-  # an `if`, where a do-block cannot go (the value of a map's key, say).
-  # The keys written as the parser writes keyword keys print there, as
-  # `do:`, so the printer is tried with them before the file is left as
-  # Elixir alone formats it. They print a do-block as `do:` elsewhere
-  # too, which is why they are the second try.
+  # Elixir's printer raises on a keyword argument with plain atom keys
+  # (as `Burnish.Lower` builds an `if`) where a do-block cannot go, such
+  # as a map value. Parser-style keys print there as `do:`, but print
+  # every do-block as `do:`, so they are the second try.
   defp print(ast, done, opts, line_length) do
     case printed(ast, done, opts, line_length) do
       {:ok, printed} -> {:ok, printed}
@@ -140,13 +130,10 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # Only the code a rewrite built is normalized, as `Code.quoted_to_algebra/2`
-  # would the whole file: the rest is the parser's, which Elixir's printer
-  # takes as it is, as `Code.format_string!/2` does. Normalizing the
-  # parser's code changes how it prints: a keyword argument before a
-  # do-block, `for x <- xs, uniq: true do`, comes back wrapped as a
-  # literal list and prints as `[uniq: true] do` when a comment sits among
-  # the arguments, and so the next run prints it back.
+  # Only the code a rewrite built is normalized, not the whole file as
+  # `Code.quoted_to_algebra/2` would: normalizing the parser's code
+  # changes how it prints. `for x <- xs, uniq: true do` with a comment
+  # among the arguments would print as `[uniq: true] do`.
   defp printed(ast, done, opts, line_length) do
     ast = Enum.reduce(done, ast, &normalize_at(&2, &1, opts))
     {:ok, ast |> Code.Formatter.to_algebra(opts) |> render(line_length)}
@@ -180,11 +167,9 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # Elixir's printer does not always print what it is given: it prints
-  # `(!if c, do: a, else: b) + 0` without parentheses, which parses as
-  # `!((if ...) + 0)`. So the printed code is parsed back and compared
-  # with the AST that was meant; if they differ, the file keeps its
-  # original code.
+  # Elixir's printer prints `(!if c, do: a, else: b) + 0` without
+  # parentheses, which parses as `!((if ...) + 0)`, so the printed code
+  # is parsed back and compared.
   @doc false
   @spec printed_as?(String.t(), Macro.t(), keyword()) :: boolean()
   def printed_as?(printed, quoted, to_quoted_opts) do
@@ -194,8 +179,8 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # The AST without metadata, and with the formatter's literal wrappers
-  # removed, so code that prints the same compares equal.
+  # Drops metadata and literal wrappers, so code that prints the same
+  # compares equal.
   defp shape({:__block__, _meta, [single]}), do: shape(single)
   defp shape({form, _meta, args}), do: {shape(form), shape(args)}
   defp shape({left, right}), do: {shape(left), shape(right)}
@@ -227,15 +212,13 @@ defmodule Burnish.Formatter do
     passes(forms, names, ctx, [])
   end
 
-  # A pass leaves alone the parts of what it rewrote, though a rewrite may
-  # keep them (`Enum.map_join(xs, "", fn ys -> Enum.join(ys, "") end)`
-  # drops the outer `""` and moves the function, inner call and all, to
-  # another argument), so passes run until one rewrites nothing, as a
-  # second run of the formatter would otherwise. Each rewrite makes its
-  # expression lighter, and so the file, so the passes end. A rewrite
-  # moves no code outside its own position: the positions done stay
-  # those of the code the passes built, less those a later rewrite
-  # replaced, and those within one done before are part of it.
+  # A pass skips the parts of what it rewrote, though a rewrite may keep
+  # them (`Enum.map_join(xs, "", fn ys -> Enum.join(ys, "") end)` moves
+  # the inner call to another argument), so passes run until one rewrites
+  # nothing; otherwise a second formatter run would change the file. Each
+  # rewrite makes the file lighter, so the passes end. A rewrite moves no
+  # code outside its own position, so `done` stays the positions of code
+  # the passes built.
   defp passes(ast, names, ctx, done) do
     case pass(ast, names, ctx) do
       {ast, []} ->
@@ -249,12 +232,10 @@ defmodule Burnish.Formatter do
   end
 
   defp pass(forms, names, ctx) do
-    # Each position comes before those within it, so an expression is
-    # tried whole before its parts, and once rewritten its old parts'
-    # positions no longer name code the file holds. A rewrite lands only
-    # at a position `positions/1` gives for the code as it stands, which
-    # the laws prove evaluated: the positions come from the code as the
-    # pass starts, and the check keeps an earlier rewrite from moving one.
+    # An expression is tried whole before its parts. The positions come
+    # from the code as the pass starts, so a rewrite lands only where
+    # `positions/1` still gives the position for the code as it stands,
+    # which the laws prove evaluated.
     forms
     |> Positions.positions(names)
     |> Enum.reduce({forms, []}, fn position, {ast, done} ->
@@ -273,19 +254,15 @@ defmodule Burnish.Formatter do
     end)
   end
 
-  # A rewrite is kept only when the code it prints is smaller, as the
-  # core may be smaller where the code is not: `if !c do x end` has an
-  # implicit `else: nil`, so `if c do nil else x end` is no gain. And an
-  # expression holding a comment is left alone: the comment stays on its
-  # line, so a rewrite that moves or drops code moves it away from the
-  # code it describes. A term no rule changed may still print smaller, as
-  # a `cond` of one condition prints as an `if`. Only the engine's steps
-  # are used, not the term it claims they give: `Rewrite.rewrite/2`
-  # replays them and validates what it prints. Under a relation looser
-  # than `:same` the expression is first fused as that relation allows
-  # (`Fusion.fuse/2`), which `Rewrite.rewrite/2` takes as the original:
-  # that step is trusted as `Burnish.Lower`'s own fusion is, by the laws
-  # of the functions it calls rather than by a replay.
+  # A rewrite is kept only when the printed code is smaller, as the core
+  # may be smaller where the code is not: `if !c do x end` has an
+  # implicit `else: nil`. An expression holding a comment is left alone,
+  # since the comment stays on its line while the code moves. Only the
+  # engine's steps are used: `Rewrite.rewrite/2` replays them and
+  # validates what it prints. Under `:raises` the expression is first
+  # fused (`Fusion.fuse/2`), which `Rewrite.rewrite/2` takes as the
+  # original; like `Burnish.Lower`'s own fusion, that step is trusted by
+  # the laws of the functions it calls rather than by a replay.
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
          false <- calls_aliased?(ast, ctx.aliased),
@@ -304,11 +281,9 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # Whether the expression at `position` is a statement whose value is
-  # thrown away: one of a block's expressions other than its last. A
-  # position names a list cell's head by 0 and its tail by 1, so such an
-  # expression is the head of a cell with more after it, reached from the
-  # block's arguments (its element 2) by tails alone.
+  # A block expression other than the last: the head (0) of a cell with
+  # more after it, reached from the block's arguments (element 2) by
+  # tails (1) alone.
   defp discarded?(ast, position) do
     with [0 | cell] <- Enum.reverse(position),
          {:ok, [_expr, _next | _rest]} <- Positions.at(ast, Enum.reverse(cell)),
@@ -320,18 +295,16 @@ defmodule Burnish.Formatter do
     end
   end
 
-  # A conditional whose value is thrown away is run for what its branches
-  # do, and stays a conditional: as `x == [] && insert(x)`, it would read
-  # as a value someone forgot to use.
+  # A discarded conditional is run for its branches' effects and stays a
+  # conditional: `x == [] && insert(x)` would read as an unused value.
   defp keeps_statement?(ast, raised, true), do: not conditional?(ast) or conditional?(raised)
   defp keeps_statement?(_ast, _raised, false), do: true
 
   defp conditional?({form, _meta, [_ | _]}) when form in [:if, :unless, :case, :cond], do: true
   defp conditional?(_ast), do: false
 
-  # Whether `ast` calls a module by a name the file aliases to another:
   # `Burnish.Core.returns_boolean?/1` takes `Map.has_key?(m, k)` for
-  # Elixir's, which returns a boolean.
+  # Elixir's, so an aliased `Map` must not reach it.
   defp calls_aliased?(ast, aliased) do
     {_ast, found?} =
       Macro.prewalk(ast, false, fn
@@ -345,9 +318,8 @@ defmodule Burnish.Formatter do
     found?
   end
 
-  # Whether `ast` has a block of several expressions as an operator's
-  # operand. A block is statements, fine as a branch of an `if`, but a
-  # rewrite that makes it an operand of `&&` prints it in parentheses.
+  # A block of statements is fine as an `if` branch, but as an operand of
+  # `&&` it prints in parentheses.
   defp statement_operand?({op, _meta, args}) when op in @operators and is_list(args),
     do: Enum.any?(args, &(statements?(&1) or statement_operand?(&1)))
 
@@ -361,10 +333,9 @@ defmodule Burnish.Formatter do
   defp statements?({:__block__, _meta, [_first, _second | _rest]}), do: true
   defp statements?(_ast), do: false
 
-  # Whether a `cond` of several conditions is printed as a `cond` of as
-  # many clauses: merging clauses with one body (`a -> 3; b -> 3` into
-  # `a || b -> 3`), or a `cond` into `||`s, undoes a layout the author
-  # chose clause by clause.
+  # Merging clauses with one body (`a -> 3; b -> 3` into `a || b -> 3`),
+  # or a `cond` into `||`s, undoes a layout the author chose clause by
+  # clause.
   defp keeps_clauses?({:cond, _meta, [[{_k, [_, _, _ | _] = clauses}]]}, raised) do
     case raised do
       {:cond, _raised_meta, [[{_rk, raised_clauses}]]} ->
@@ -377,10 +348,9 @@ defmodule Burnish.Formatter do
 
   defp keeps_clauses?(_ast, _raised), do: true
 
-  # How many `if`s and `unless`es `ast` has as an operator's operand. Each
-  # prints as a block in the middle of an expression (`a || if b do ...
-  # end`), which a rewrite may keep but not make: turning a `cond` into
-  # `||`s can leave its last clauses as one.
+  # Each `if` or `unless` operand prints as a block mid-expression
+  # (`a || if b do ... end`), which a rewrite may keep but not make:
+  # turning a `cond` into `||`s can leave its last clauses as one.
   defp if_operands(ast) do
     {_ast, count} =
       Macro.prewalk(ast, 0, fn
@@ -394,8 +364,8 @@ defmodule Burnish.Formatter do
     count
   end
 
-  # Whether a comment lies within the lines `ast` spans. A comment at the
-  # end of a single line follows all of its code, wherever that moves.
+  # A comment at the end of a single line follows all of its code,
+  # wherever that moves.
   defp holds_comment?(ast, comments) do
     case lines(ast, []) do
       [] ->
@@ -436,18 +406,15 @@ defmodule Burnish.Formatter do
 
   defp inner_line(_meta, acc), do: acc
 
-  # The nodes of `ast` as written, without the formatter's literal wrappers.
-  # An empty list written as a literal weighs as any literal does, not as
-  # the empty list of arguments it would otherwise be counted as, wrapped
-  # or not (`element_weight/1`).
+  # Nodes as written, without literal wrappers. A literal `[]` weighs one,
+  # wrapped or not (`element_weight/1`), not as an empty argument list.
   defp weight({:__block__, _meta, [[]]}), do: 1
   defp weight({:__block__, _meta, [single]}), do: weight(single)
-  # `unless` is an `if` over a negation, and weighs as one.
+  # `unless` is an `if` over a negation.
   defp weight({:unless, meta, args}), do: 1 + weight({:if, meta, args})
-  # An `if` whose `do` branch is another `if` weighs one more than its
-  # parts: nesting reads no simpler than the negation it saves, as when
-  # turning a `cond` that starts with `not c` around would nest the rest
-  # of it under `c`.
+  # Nesting an `if` in a `do` weighs one more: it reads no simpler than
+  # the negation it saves, as when flipping a `cond` that starts with
+  # `not c` would nest the rest under `c`.
   defp weight({:if, _meta, [c, [{k, body} | rest]]}) do
     nested = if nested_if?(body), do: 1, else: 0
     nested + weight(:if) + weight([c, [{k, body} | rest]])
@@ -459,9 +426,8 @@ defmodule Burnish.Formatter do
   defp weight(list) when is_list(list), do: list |> Enum.map(&element_weight/1) |> Enum.sum()
   defp weight(_leaf), do: 1
 
-  # An empty list among a list's elements, or a call's arguments, is the
-  # literal `[]`, which a rewrite may build unwrapped, and weighs as one;
-  # only a list of arguments is empty for no arguments.
+  # An empty element is the literal `[]`, which a rewrite may build
+  # unwrapped.
   defp element_weight([]), do: 1
   defp element_weight(ast), do: weight(ast)
 
@@ -469,12 +435,11 @@ defmodule Burnish.Formatter do
   defp nested_if?({form, _meta, [_c, [_ | _]]}) when form in [:if, :unless], do: true
   defp nested_if?(_body), do: false
 
-  # Whether the file's calls cannot be told apart from macros by their
-  # names: it overrides Kernel's imports, or calls an Elixir module
-  # written as an atom (`:"Elixir.Foo".bar(...)`), which `Positions` would
-  # take for an Erlang module. Elixir writes `x[key]` as a call to the
-  # atom `Access`, a module of functions, and interpolation as one to
-  # `Kernel`, which `Positions` refuses.
+  # The file's calls cannot be told from macros by name when it overrides
+  # Kernel's imports or calls an Elixir module written as an atom
+  # (`:"Elixir.Foo".bar(...)`), which `Positions` would take for an
+  # Erlang module. `x[key]` calls the atom `Access`, a module of
+  # functions, and interpolation calls `Kernel`, which `Positions` refuses.
   defp opaque_calls?(forms) do
     {_ast, found?} =
       Macro.prewalk(forms, false, fn

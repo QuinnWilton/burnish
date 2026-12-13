@@ -1,20 +1,19 @@
 defmodule Burnish.EGraph do
   @moduledoc """
-  The e-graph that searches for a simpler expression: untrusted, as
+  The e-graph that searches for a simpler expression. It is untrusted:
   `Burnish.Check` replays what it finds.
 
-  Every node has its own id, and a node's children are the ids of the
-  nodes it was built from, so the term an id stands for (`term/2`) is
-  fixed when it is added. Classes are kept in `Burnish.UnionFind`, and
-  every union is recorded in a proof forest with its reason: a rule, or
-  congruence. `explain/3` walks that forest to give the steps that turn
-  one term of a class into another, which is what the checker replays.
+  Every node has its own id and its children are the ids it was built
+  from, so the term an id stands for (`term/2`) is fixed when it is
+  added. Each union is recorded in a proof forest with its reason, a rule
+  or congruence, and `explain/3` walks the forest to give the steps the
+  checker replays.
 
   A rule's side condition holds of a class when some member's own syntax
-  shows it: `witnesses/2` keeps such a member per property. A rule is
-  instantiated with witnesses, so its left side is a term the checker's
-  syntactic analyses accept, and the explanation carries the original
-  subterm to that witness through congruence before the rule applies.
+  shows it, and `witnesses/2` keeps such a member per property. Rules are
+  instantiated with witnesses, so the left side is a term the checker's
+  syntactic analyses accept. The explanation carries the original
+  subterm to that witness by congruence before the rule applies.
   """
 
   alias Burnish.{Check, Core, UnionFind}
@@ -161,9 +160,8 @@ defmodule Burnish.EGraph do
 
   defp smaller(a, b), do: if(size(b) < size(a), do: b, else: a)
 
-  # What a node shows, given its children's classes' witnesses in place
-  # of its children. Each property is decided as `Core` decides it, on the
-  # term built here.
+  # `node`'s children are its children's witnesses. Each property is
+  # decided by `Core` on the term built here.
   defp candidates(node) do
     [:any, :int, :total, :int_total, :bool]
     |> Enum.flat_map(fn prop ->
@@ -181,8 +179,6 @@ defmodule Burnish.EGraph do
   defp shows?(:int_total, term), do: Core.integer?(term) and Core.total?(term)
   defp shows?(:bool, term), do: Core.boolean?(term)
 
-  # The term for `node` whose children are the witnesses that make it show
-  # `prop`, if they exist.
   defp build({:lit, _} = node, _prop), do: node
   defp build({:var, _} = node, _prop), do: node
   defp build({:call, _} = node, _prop), do: node
@@ -259,9 +255,8 @@ defmodule Burnish.EGraph do
     end)
   end
 
-  # The edges of the forest from `from` to `to`, each as
-  # `{from, to, reason, direction}`. The forest is a tree on each class,
-  # so a breadth-first search finds the one path.
+  # The forest is a tree on each class, so a breadth-first search finds
+  # the one path.
   defp forest_path(g, from, to), do: bfs(g, :queue.from_list([from]), %{from => nil}, to)
 
   defp bfs(g, queue, seen, to) do

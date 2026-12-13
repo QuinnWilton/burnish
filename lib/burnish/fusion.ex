@@ -2,37 +2,34 @@ defmodule Burnish.Fusion do
   @moduledoc """
   Pipelines that a standard function's own definition writes as one call.
 
-  `Map.new(xs, f)` is defined, for anything but a map, as
+  For anything but a map, `Map.new(xs, f)` is defined as
   `:maps.from_list(Enum.map(xs, f))`, and `Map.new/1` and
-  `Enum.into(list, %{})` of the list `Enum.map/2` returns as
-  `:maps.from_list(list)`. So `xs |> Enum.map(f) |> Map.new()` and
-  `Enum.into(Enum.map(xs, f), %{})` run the same code as `Map.new(xs,
-  f)`, whatever `xs` is and whatever `f` does: the one call to
-  `Enum.map(xs, f)` on each side, then the same map built from its
-  result. On a map, `Map.new/2` walks it with `:maps.iterator/1`, which
-  visits its pairs in the order `:maps.to_list/1`, which `Enum.map/2`
-  enumerates, gives. That is proved from the modules' own code
-  (`test/laws/fusion_test.exs`).
+  `Enum.into(list, %{})` of a list as `:maps.from_list(list)`. So
+  `xs |> Enum.map(f) |> Map.new()` and `Enum.into(Enum.map(xs, f), %{})`
+  run the same code as `Map.new(xs, f)`, whatever `xs` and `f` are. On a
+  map, `Map.new/2` walks it with `:maps.iterator/1`, which visits its
+  pairs in the order `:maps.to_list/1` gives, the order `Enum.map/2`
+  enumerates. `test/laws/fusion_test.exs` proves this from the modules'
+  own code.
 
-  `Map.new/2` requires a function of one argument, even of an empty
-  `xs`, where `Enum.map/2` calls nothing, so `f` must be one by its
-  syntax: an anonymous function whose clauses each take one argument, a
-  capture of a named function of arity one, or a capture whose only
-  placeholder is `&1`. The modules must be named
-  as written, `Map` and `Enum` for Elixir's; that the file aliases no
-  other module to either name is a claim `Burnish.Formatter` keeps.
+  `Map.new/2` requires a function of one argument even when `xs` is
+  empty and `Enum.map/2` calls nothing, so `f` must be one by its syntax:
+  an `fn` whose clauses each take one argument, a capture of a named
+  function of arity one, or a capture whose only placeholder is `&1`. The
+  modules must be named as written (`Map` and `Enum` for Elixir's);
+  `Burnish.Formatter` keeps the claim that the file aliases no other
+  module to either name.
 
-  `fuse/2` takes the relation the rewrite keeps. Under `:same`, the one
-  `Burnish.Lower` keeps, it is `fuse/1`. Under `:raises` it also writes
-  `xs |> Enum.map(f) |> Enum.join(joiner)` as `xs |> Enum.map_join(joiner,
-  f)`, which returns what the pipeline returns and raises whenever it
-  raises, but not always the same exception, nor after the same calls:
-  the pipeline calls `f` on every element before it turns any result into
-  a string, and `Enum.map_join/3` turns each result into a string as `f`
-  returns it, so a result `String.Chars` does not take raises there
-  before `f` sees the next element. The joiner must be a literal string,
-  as the pipeline evaluates it after calling `f` and `Enum.map_join/3`
-  before.
+  `fuse/2` takes the relation the rewrite keeps. Under `:same`, which
+  `Burnish.Lower` uses, it is `fuse/1`. Under `:raises` it also writes
+  `xs |> Enum.map(f) |> Enum.join(joiner)` as
+  `xs |> Enum.map_join(joiner, f)`. That returns what the pipeline
+  returns and raises whenever it raises, but not always the same
+  exception or after the same calls: the pipeline calls `f` on every
+  element before converting any result to a string, while
+  `Enum.map_join/3` converts each result as `f` returns it. The joiner
+  must be a literal string, as the pipeline evaluates it after calling
+  `f` and `Enum.map_join/3` before.
 
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it: `Burnish.Lower` lowers every call through `fuse/1`.
@@ -40,8 +37,8 @@ defmodule Burnish.Fusion do
 
   @typedoc """
   What a rewrite keeps: `:same` keeps every value, exception and call;
-  `:raises` keeps every value and whether the code raises, not which
-  exception it raises nor what it calls before it does.
+  `:raises` keeps every value and whether the code raises, but not which
+  exception or the calls before it.
   """
   @type relation() :: :same | :raises
 
@@ -138,10 +135,9 @@ defmodule Burnish.Fusion do
 
   defp map_join(dot, enum), do: {:., dot, [enum, :map_join]}
 
-  # The joiner on the line of the `Enum.map/2` call it now comes before:
-  # Elixir's printer puts a call's arguments one per line where one is
-  # on a later line than the next, as the joiner of a pipeline over two
-  # lines is.
+  # Moves the joiner to the `Enum.map/2` call's line. Elixir's printer
+  # puts a call's arguments one per line when one is on a later line
+  # than the next, as a two-line pipeline's joiner would be.
   defp moved([{:__block__, meta, [string]}], mapped),
     do: [{:__block__, Keyword.put(meta, :line, map_line(mapped, meta[:line])), [string]}]
 
@@ -153,19 +149,16 @@ defmodule Burnish.Fusion do
   defp map_line({:|>, _pipe, [_xs, mapped]}, line), do: map_line(mapped, line)
   defp map_line(_mapped, line), do: line
 
-  # No joiner, or a literal string: one with interpolation runs code,
-  # which the pipeline runs after `f` and `Enum.map_join/3` before.
+  # An interpolated joiner runs code, which the pipeline runs after `f`
+  # and `Enum.map_join/3` before.
   defp joiner([], found), do: found
   defp joiner([{:__block__, _meta, [string]}], found) when is_binary(string), do: found
   defp joiner([string], found) when is_binary(string), do: found
   defp joiner(_joiner, _found), do: :error
 
-  # Each helper below returns what it is given to pass on (`found`) or
-  # `:error`, deciding by patterns, so that the proof that `fuse/1`
-  # returns follows each clause without splitting on a boolean.
-
-  # `Enum.map(xs, f)` as `{:call, xs, f}`, `xs |> Enum.map(f)` as
-  # `{:pipe, xs, f}`, for an `f` of one argument by its syntax.
+  # Each helper below returns `found` or `:error`, deciding by patterns,
+  # so that the proof that `fuse/1` returns follows each clause without
+  # splitting on a boolean.
   defp mapped({{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, _meta, [xs, f]}),
     do: unary(f, {:call, xs, f})
 
@@ -189,14 +182,10 @@ defmodule Burnish.Fusion do
   defp empty_map({:%{}, _meta, []}, found), do: found
   defp empty_map(_code, _found), do: :error
 
-  # An anonymous function whose every clause takes one argument, guarded
-  # or not, a capture of a named function of arity one, or a capture
-  # whose body holds `&1` and no other placeholder: a function of arity
-  # one whatever it does. A capture's arity is its highest placeholder,
-  # and a capture within a capture does not compile, so every
-  # placeholder in the body is the capture's own. A capture of a name
-  # must be of a name, as `&((&1 + &2) / 1)` divides and takes two
-  # arguments.
+  # A capture's arity is its highest placeholder, and a capture within a
+  # capture does not compile, so every placeholder in the body is the
+  # capture's own. `&name/1` must capture a name, as `&((&1 + &2) / 1)`
+  # divides and takes two arguments.
   defp unary({:fn, _meta, [_ | _] = clauses}, found), do: clauses(clauses, found)
 
   defp unary({:&, _meta, [{:/, _slash, [name, arity]}]}, found),
@@ -208,7 +197,6 @@ defmodule Burnish.Fusion do
   defp first_only(:first, found), do: found
   defp first_only(_holes, _found), do: :error
 
-  # The placeholders `code` holds, from those found before it (`holes`):
   # `:none`, `:first` for `&1` alone, or `:other`.
   defp holes({:&, _meta, [1]}, :none), do: :first
   defp holes({:&, _meta, [1]}, holes), do: holes
@@ -227,8 +215,8 @@ defmodule Burnish.Fusion do
   defp clauses([], found), do: found
   defp clauses(_clauses, _found), do: :error
 
-  # A remote function's name, by an alias or an atom, or a local one's;
-  # the remote forms first, as a local name's pattern matches them too.
+  # The remote forms come first, as a local name's pattern matches them
+  # too.
   defp named({{:., _dot, [{:__aliases__, _alias, _parts}, name]}, _meta, []}, found),
     do: atoms(name, :name, found)
 

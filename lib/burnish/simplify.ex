@@ -3,9 +3,9 @@ defmodule Burnish.Simplify do
   Simplifies a core expression: saturates an e-graph with the checker's
   rules, extracts the smallest equivalent expression, and explains it.
 
-  What comes back has been replayed by `Burnish.Check`, so it evaluates
-  as the original does. When the engine finds nothing smaller, or the
-  checker refuses its explanation, the original comes back unchanged.
+  `Burnish.Check` replays what comes back, so it evaluates as the
+  original does. When the engine finds nothing smaller, or the checker
+  refuses its explanation, the original comes back unchanged.
   """
 
   alias Burnish.{Check, Core, EGraph}
@@ -94,15 +94,14 @@ defmodule Burnish.Simplify do
   @comparisons [:not, :in, :===, :!==, :=~]
 
   @doc """
-  The size of `term` as code: its nodes, and one for each of an `if`'s
-  keys, but an `else` of `nil` costs nothing, as the code leaves it out;
-  and one for parentheses: around a `&&` that is the right operand of a
-  `&&`, or a `||` of a `||`, and around what `!` negates unless it is a
-  variable, a literal, a call that is not an operator, or a negation.
+  The size of `term` as code, which simplification minimises: its nodes,
+  one for each of an `if`'s keys (an `else` of `nil` is left out, so it
+  costs nothing), and one for parentheses around a `&&` that is the right
+  operand of a `&&`, a `||` of a `||`, and what `!` negates unless it is
+  a variable, a literal, a call that is not an operator, or a negation.
+
   So `if c, do: nil, else: e` becomes `if !c, do: e` only when `!c`
-  reads plainly or folds away (`!(a == b)` is `a != b`): `if !(a or b)`
-  is no simpler than what it replaces.
-  Simplification looks for the term that costs least.
+  reads plainly or folds away (`!(a == b)` is `a != b`).
   """
   @spec cost(Core.t()) :: non_neg_integer()
   def cost({:if, c, t, {:lit, nil}}), do: 2 + cost(c) + cost(t)
@@ -111,9 +110,8 @@ defmodule Burnish.Simplify do
   def cost({:not, a}), do: own({:not, a}) + cost(a)
   def cost(term), do: term |> EGraph.children() |> Enum.map(&cost/1) |> Enum.sum() |> Kernel.+(1)
 
-  # Whether `!` prints its operand in parentheses: Elixir's printer
-  # parenthesizes an operator's operand of `!`, and a `!` over an `if`
-  # would read as a negated block.
+  # Elixir's printer parenthesizes an operator under `!`, and a `!` over
+  # an `if` would read as a negated block.
   defp parenthesized?({:call, {op, _meta, args}}) when is_atom(op) and is_list(args),
     do: Macro.operator?(op, length(args))
 
@@ -131,9 +129,8 @@ defmodule Burnish.Simplify do
       witnesses = EGraph.witnesses(g)
       members = members(g)
 
-      # Instances are made as they are added, and adding stops once the
-      # graph outgrows its budget: where one class holds many `if`s (every
-      # branch the same value), pairing each with each makes millions of
+      # Instances are made lazily and adding stops at the budget: a class
+      # of many `if`s (every branch the same value) pairs into millions of
       # instances, of which the budget would keep few.
       {next, changed?} =
         g.nodes
@@ -154,7 +151,6 @@ defmodule Burnish.Simplify do
     end
   end
 
-  # The nodes in each class, by root.
   defp members(g) do
     for {id, node} <- g.nodes, reduce: %{} do
       acc -> Map.update(acc, EGraph.find(g, id), [node], &[node | &1])
@@ -179,9 +175,8 @@ defmodule Burnish.Simplify do
 
   defp witness(g, w, id), do: Map.get(w, EGraph.find(g, id), %{})
 
-  # Each rule's instance at `node`, its pattern variables bound to the
-  # witnesses that show its side condition, so the checker decides the
-  # condition on the very term the rule rewrites.
+  # Pattern variables are bound to the witnesses that show the side
+  # condition, so the checker decides it on the term the rule rewrites.
   defp matches(g, {:op, :add, a, b}, w, m) do
     wa = witness(g, w, a)
     wb = witness(g, w, b)
@@ -294,7 +289,6 @@ defmodule Burnish.Simplify do
           wx = witness(g, w, x)[:bool],
           do: {:not_not, {:not, {:not, wx}}, wx}
 
-    # `!(x == y) → x != y`, and back; `!(x < y) → x >= y`, and so on.
     negated =
       for {op, rule, flipped} <- [
             {:eq, :not_eq, :ne},
@@ -366,7 +360,6 @@ defmodule Burnish.Simplify do
         do: [{:"#{tag}_same", {tag, b_total, b_total}, b_total}],
         else: []
 
-    # `x && true → x` and `x || false → x`, for boolean `x`.
     neutral = tag == :and
     wa = witness(g, w, a)[:bool]
 
@@ -388,8 +381,6 @@ defmodule Burnish.Simplify do
 
   defp matches(_g, _node, _w, _m), do: []
 
-  # An `if` in the `do` of one with the same `else` is `if a && b`; in
-  # the `else` of one with the same `do`, `if a || b`.
   defp nested(g, {c, t, e}, w, m) do
     any = fn id -> witness(g, w, id)[:any] end
     {a, t_any, e_any} = {any.(c), any.(t), any.(e)}
@@ -411,8 +402,8 @@ defmodule Burnish.Simplify do
     ands ++ ors
   end
 
-  # An `if` with one boolean literal branch is `&&` or `||`: over `c` if
-  # it is a boolean, as those give `c` itself, and over `!c` always.
+  # Over `c` only if it is a boolean, as `&&` and `||` give `c` itself;
+  # over `!c` always.
   defp one_literal(g, {c, t, e}, w, m) do
     wc = witness(g, w, c)
     t_any = witness(g, w, t)[:any]
@@ -438,9 +429,8 @@ defmodule Burnish.Simplify do
         do: instance.()
   end
 
-  # Whether `!c` prints without parentheses: `c` is a variable or a call
-  # that is not an operator. Negating a compound condition is sound, but
-  # reads worse than the `if` it replaces.
+  # Negating a compound condition is sound but reads worse than the `if`
+  # it replaces.
   defp plain?(g, m, id) do
     Enum.any?(Map.get(m, EGraph.find(g, id), []), fn
       {:var, _name} ->
@@ -457,9 +447,8 @@ defmodule Burnish.Simplify do
     end)
   end
 
-  # Whether the class reads as a boolean operand of `tag` (`&&` or
-  # `||`), needing no parentheses: `!c || :x`, `!c && {:error, e}`,
-  # `!c && if ...` or `!c || expr(...)` is sound but obscure.
+  # `!c || :x`, `!c && {:error, e}`, `!c && if ...` and `!c || expr(...)`
+  # are sound but obscure.
   defp bare?(g, m, id, tag) do
     Enum.all?(Map.get(m, EGraph.find(g, id), []), fn
       {:lit, value} -> is_boolean(value)
@@ -472,8 +461,7 @@ defmodule Burnish.Simplify do
     end)
   end
 
-  # A call whose name says it gives a boolean: a predicate (`ok?`, a
-  # field `valid?`), a guard (`is_nil`), or a comparison.
+  # Judged by name: `ok?`, a field `valid?`, `is_nil`, or a comparison.
   defp predicate?({{:., _meta, [_target, name]}, _call_meta, args})
        when is_atom(name) and is_list(args),
        do: boolean_name?(name)
@@ -488,8 +476,8 @@ defmodule Burnish.Simplify do
     String.ends_with?(text, "?") or String.starts_with?(text, "is_")
   end
 
-  # `if c, do: nil, else: e` is `if !c, do: e` by `if_not` backwards: the
-  # code leaves out an `else` of `nil`, so it prints smaller.
+  # `if c, do: nil, else: e` is `if !c, do: e` by `if_not` backwards,
+  # which prints smaller as an `else` of `nil` is left out.
   defp else_only(g, {c, t, e}, w, m) do
     if nil in lits(g, m, t) and nil not in lits(g, m, e) do
       c_any = witness(g, w, c)[:any]
@@ -500,9 +488,7 @@ defmodule Burnish.Simplify do
     end
   end
 
-  # `if a, do: a, else: b → a || b`, and `&&` the other way round: an
-  # `if` whose condition repeats as a branch. Not for an `if` without an
-  # `else`: `a || nil` says no more than it.
+  # Not for an `if` without an `else`: `a || nil` says no more than it.
   defp repeats(g, {c, t, e}, w, m) do
     a = witness(g, w, c)[:total]
     t_any = witness(g, w, t)[:any]
@@ -521,24 +507,20 @@ defmodule Burnish.Simplify do
     if_or ++ if_and
   end
 
-  # What `&&` or `||` gives when its first operand is the literal `v`.
   defp decided(:and, v, b), do: if(v, do: b, else: {:lit, v})
   defp decided(:or, v, b), do: if(v, do: {:lit, v}, else: b)
 
-  # The smallest term in each class. Among terms of one size it prefers
-  # the one with fewest nodes the rules made, those with ids from
-  # `written` on: without that, `add_comm` could hand back `b + a` where
-  # the author wrote `a + b`, for nothing.
-  # What a node adds to its children's cost, as `cost/1` counts it: an
-  # `if` adds its `do` key, and its `else` key unless the `else` is
-  # `nil`, which the code leaves out, so the node takes back the one the
-  # `nil` cost.
+  # What a node adds to its children's cost in `cost/1`. An `if` with an
+  # `else` of `nil` takes back the one the `nil` literal costs.
   defp own({:if, _c, _t, {:lit, nil}}), do: 1
   defp own({:if, _c, _t, _e}), do: 3
   defp own({tag, _a, {tag, _, _}}) when tag in [:and, :or], do: 2
   defp own({:not, a}), do: if(parenthesized?(a), do: 2, else: 1)
   defp own(_term), do: 1
 
+  # Among terms of one size, extraction prefers the fewest nodes the rules
+  # made (ids from `written` on): otherwise `add_comm` could hand back
+  # `b + a` where the author wrote `a + b`, for nothing.
   defp extract(g, root, written) do
     {term, _cost} = Map.fetch!(best(g, %{}, written), root)
     term
