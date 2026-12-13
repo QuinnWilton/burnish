@@ -173,9 +173,8 @@ defmodule Burnish.Formatter do
   # Elixir's printer prints `(!if c, do: a, else: b) + 0` without
   # parentheses, which parses as `!((if ...) + 0)`, so the printed code
   # is parsed back and compared.
-  @doc false
   @spec printed_as?(String.t(), Macro.t(), keyword()) :: boolean()
-  def printed_as?(printed, quoted, to_quoted_opts) do
+  defp printed_as?(printed, quoted, to_quoted_opts) do
     case Code.string_to_quoted(printed, to_quoted_opts) do
       {:ok, parsed} -> shape(parsed) == shape(quoted)
       {:error, _reason} -> false
@@ -274,10 +273,9 @@ defmodule Burnish.Formatter do
     end
   end
 
-  @doc false
   @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()], Fusion.relation()) ::
           {Macro.t(), [Positions.position()]}
-  def rewrite(forms, rules \\ @rules, comments \\ [], relation \\ :same) do
+  defp rewrite(forms, rules, comments, relation) do
     aliased = Positions.aliased(forms)
     names = aliased ++ Positions.locals(forms)
 

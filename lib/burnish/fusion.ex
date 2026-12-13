@@ -606,7 +606,7 @@ defmodule Burnish.Fusion do
   # The body with each `[e | acc]` it returns as `e`, if every path
   # through its `if`s returns one.
   defp steps({:if, meta, [c, [{do_key, t}, {else_key, e}]]}, acc) do
-    case {free?(c, acc), do_key(do_key, else_key(else_key, :ok)), steps(t, acc), steps(e, acc)} do
+    case {free?(c, acc), do_key(do_key, else_key(else_key)), steps(t, acc), steps(e, acc)} do
       {true, :ok, {:ok, t}, {:ok, e}} -> {:ok, {:if, meta, [c, [{do_key, t}, {else_key, e}]]}}
       _other -> :error
     end
@@ -630,7 +630,7 @@ defmodule Burnish.Fusion do
 
   # `if c, do: [e | acc], else: acc` and the other way round.
   defp filters({:if, _meta, [c, [{do_key, t}, {else_key, e}]]}, acc) do
-    case {free?(c, acc), do_key(do_key, else_key(else_key, :ok)), consed(t, acc), consed(e, acc),
+    case {free?(c, acc), do_key(do_key, else_key(else_key)), consed(t, acc), consed(e, acc),
           accumulator?(t, acc), accumulator?(e, acc)} do
       {true, :ok, {:ok, x}, _e, _t_acc, true} -> {:keep, c, x}
       {true, :ok, _t, {:ok, x}, true, _e_acc} -> {:drop, c, x}
@@ -640,9 +640,9 @@ defmodule Burnish.Fusion do
 
   defp filters(_body, _acc), do: :error
 
-  defp else_key({:__block__, _meta, [:else]}, found), do: found
-  defp else_key(:else, found), do: found
-  defp else_key(_key, _found), do: :error
+  defp else_key({:__block__, _meta, [:else]}), do: :ok
+  defp else_key(:else), do: :ok
+  defp else_key(_key), do: :error
 
   # Whether `code` never names `acc`, nor reads every variable with
   # `binding/0` or names one a macro's caller bound with `var!/1`.
