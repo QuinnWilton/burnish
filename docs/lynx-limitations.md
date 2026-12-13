@@ -307,10 +307,13 @@ false.
   so they need `Term.true` in their list. Nothing on `Term.true` says
   so; a docstring would.
 - Lynx states that only an atom is equal to itself, under both `==`
-  and `===` (`compare_eq_atom`, `compareExact_eq_atom`, `@[simp]`), but
-  not the same for a bitstring, though every bitstring is canonical and
-  the proof is the atom's plus `Bitstring.eq_of_toBits_eq`. Burnish
-  proves both in `test/laws/terms`, for a `case` clause on a string.
+  and `===` (`compare_eq_atom`, `compareExact_eq_atom`, `@[simp]`). For
+  bitstrings it states the pieces: only a bitstring is exactly equal to
+  one (`bitstring_compareExact_eq`), and two binaries are equal, under
+  either, when their bytes are (`binary_compareExact_eq`,
+  `binary_compare_eq`). The atom's form for any bitstring, which a
+  `case` clause on a string needs, is the atom's proof plus
+  `Bitstring.eq_of_toBits_eq`; burnish states it in `test/laws/terms`.
 - `is_binary/1` matches on a bitstring's last bits being `0`, a match
   `simp` cannot reduce after `cases` on a term: each proof that cases
   on a value meets a bitstring goal stuck on that match and needs a
@@ -336,8 +339,6 @@ false.
   `induction ... using` cannot take, so every proof by induction on the
   first breaks. `Burnish.Lower` passes the recursive call's result to a
   helper instead (`scope(lower(t), t)`), so the helper does not recurse.
-- Lynx reports a warning's column counting from 1, where Lean counts
-  from 0, which matters to a script that edits by column.
 
 ## Floats cannot be evaluated outside Lynx
 
@@ -429,17 +430,6 @@ standard library declares the default as any other.
   `GenServer.start_link/3` are left out of `Burnish.Defaults`.
 - Would help: the model's entry points translated as functions too,
   each the call of the next with its default, as the source has them.
-
-## No guard says "proper list", so a law needs its own predicate
-
-`length(xs) == 0 → xs == []` holds only for proper lists: `length/1`
-raises on `[1 | 2]`, where `xs == []` is false. `is_list/1` admits both,
-so the law states its premise with a recursive `proper_list?/1` written
-in the test, and proves it with that function's induction principle.
-Lynx's `Term.properList?` exists in Lean but has no Elixir name.
-
-- Would help: a translatable "proper list" test, or a lemma linking
-  `is_list/1` plus a successful `length/1` to `properList?`.
 
 ## A mutual pair that passes a computed value has no induction principle
 
