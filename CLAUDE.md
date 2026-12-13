@@ -41,16 +41,16 @@ literal patterns and structural recursion.
   (`wildcard?/1`), lowers to an `if`; a `case` on another atom, a string
   or `[]` and a wildcard to an `if` on `==`; and `and`, `or` and `not`
   to `&&`, `||` and `!` when `Core.boolean?/1` holds of the subject or
-  left operand. A `cond` lowers by `lower/1` on the clause
-  list itself, so the recursion stays structural. `raise_like/2` prints
-  back: the original AST where the rewrite left it alone, a moved or
-  built term as the original part that lowers to it (`moved/2`), a
-  `cond` as the original's clauses (`chain/3`), such a `case` as a
-  `case` (on an atom, only while the condition still compares with it),
-  and each strict operator as itself (`respell/2`). Keep `respell/2`
-  apart from `reuse/2`, whose equations Lean struggles to state, and
-  from `reuse/2`'s operator clauses, which match any operator and decide
-  in their body.
+  left operand. `is_nil(x)`, a macro, lowers as `x == nil`. A `cond`
+  lowers by `lower/1` on the clause list itself, so the recursion stays
+  structural. `raise_like/2` prints back: the original AST where the
+  rewrite left it alone, a moved or built term as the original part that
+  lowers to it (`moved/2`), a `cond` as the original's clauses
+  (`chain/3`), such a `case` as a `case` (on an atom, only while the
+  condition still compares with it), and each strict operator as itself
+  (`respell/2`). Keep `respell/2` apart from `reuse/2`, whose equations
+  Lean struggles to state, and from `reuse/2`'s operator clauses, which
+  match any operator and decide in their body.
 - `Burnish.Rewrite`: the one trusted path from an AST and the engine's
   steps to the printed AST. It lowers, has `Burnish.Check` replay the
   steps, prints the result back with `Lower.raise_like/2`, and returns
@@ -168,10 +168,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   idempotent; a union joins its two classes, keeps every earlier join
   and joins nothing else.
 - `test/laws/meaning_test.exs`: each form `Lower` gives a core term
-  other than itself means that term. Elixir's own form, run over its
-  operands' outcomes in Elixir's order, gives the term's outcome for any
-  operands. Forms whose `eval/3` clause is written with the form itself
-  hold by construction.
+  other than itself means that term (`is_nil(a)` is `a == nil`).
+  Elixir's own form, run over its operands' outcomes in Elixir's order,
+  gives the term's outcome for any operands. Forms whose `eval/3` clause
+  is written with the form itself hold by construction.
 - `test/laws/closures_test.exs`: what a closure body as a core binder
   would mean, which the engine does not have yet, is what
   `Enum.map_reduce/3` gives with a closure computing it, for any body.

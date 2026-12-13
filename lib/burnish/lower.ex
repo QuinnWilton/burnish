@@ -4,7 +4,8 @@ defmodule Burnish.Lower do
 
   The core models integer, boolean, `nil`, atom, string and `[]`
   literals, variables, `+`, `-`, `*`, `==`, `!=`, `<`, `>`, `<=`, `>=`,
-  `!`, `&&`, `||`, `if`/`else`, `unless`/`else` (as `if` over `!`),
+  `!`, `&&`, `||`, `is_nil/1` (as `== nil`), `if`/`else`,
+  `unless`/`else` (as `if` over `!`),
   `and`, `or` and `not` on a boolean (as `&&`, `||` and `!`), a `cond`
   whose last clause is `true` (as a chain of `if`s), a `case` on a
   boolean with a `true` and a `false` clause or one of them and a
@@ -127,6 +128,11 @@ defmodule Burnish.Lower do
         opaque(code)
     end
   end
+
+  # `is_nil/1` is a macro for `== nil`, so `!is_nil(x)` can fold to
+  # `x != nil`.
+  def lower({:is_nil, _meta, [a]}),
+    do: with({:ok, a} <- lower(a), do: {:ok, {:op, :eq, a, {:lit, nil}}})
 
   # No `with ... else`: Elixir compiles its `else` to a local fun, which
   # Lynx translates as a function value the proofs cannot unfold.

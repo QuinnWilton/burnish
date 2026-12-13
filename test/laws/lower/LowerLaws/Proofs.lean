@@ -870,6 +870,14 @@ theorem strict_shape (a b md : Term) : «strict_shape:ensures/3» a b md = .ok T
     · simp [hbool, Term.true]
   · rfl
 
+theorem nil_check_shape (a md : Term) : «nil_check_shape:ensures/2» a md = .ok Term.true := by
+  obtain ⟨la, ha⟩ := lower_returns a
+  simp only [«nil_check_shape:ensures/2», «nil_check_lowers?/2», ha, bind, Except.bind]
+  split
+  · rw [«lower/1».eq_def]
+    simp_all [Term.list, Erlang.erlang.«=:=/2»]
+  · rfl
+
 /-! The leaves: literals and variables. -/
 
 theorem lower_block (md v : Term) :

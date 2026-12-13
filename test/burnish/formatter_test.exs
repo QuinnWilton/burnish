@@ -697,6 +697,14 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "reads is_nil/1 as == nil" do
+    assert format("def f(x), do: if(is_nil(x), do: nil, else: g(x))\n") ==
+             "def f(x), do: if(x != nil, do: g(x))\n"
+
+    source = "def f(x), do: {if(is_nil(x), do: a(), else: b()), is_nil(x) or x == 0}\n"
+    assert format(source) == source
+  end
+
   test "prints a strict operator only where its left operand is a boolean" do
     assert format("""
            def f(a, b, c), do: if(is_atom(a) and b, do: if(c, do: 1, else: 2), else: 2)

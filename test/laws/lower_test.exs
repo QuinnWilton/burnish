@@ -163,6 +163,15 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
+  # `is_nil(a)` lowers as `a == nil`.
+  @doc false
+  def nil_check_lowers?(a, meta) do
+    case Lower.lower(a) do
+      {:ok, a1} -> Lower.lower({:is_nil, meta, [a]}) === {:ok, {:op, :eq, a1, {:lit, nil}}}
+      _part -> true
+    end
+  end
+
   # A literal lowers to itself, plain or as the formatter wraps it.
   @doc false
   def literal_lowers?(v, meta) do
@@ -276,6 +285,10 @@ defmodule Burnish.LowerLawsTest do
     law strict_shape(a, b, meta),
       ensures: strict_lowers?(a, b, meta),
       proof: ~LEAN"exact LowerLaws.strict_shape _ _ _"
+
+    law nil_check_shape(a, meta),
+      ensures: nil_check_lowers?(a, meta),
+      proof: ~LEAN"exact LowerLaws.nil_check_shape _ _"
 
     law literal_shape(v, meta),
       requires: is_integer(v) or is_atom(v) or is_binary(v) or v === [],

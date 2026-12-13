@@ -11,6 +11,8 @@
   order wins: `unless tag == :ok do error else ... end` becomes
   `if tag != :ok do error else ... end`, not the `if` with its branches
   swapped.
+- `is_nil(x)` is read as `x == nil`, so
+  `if is_nil(x), do: nil, else: f(x)` becomes `if x != nil, do: f(x)`.
 - The `:relation` option sets what a rewrite must keep. `:same`, the
   default, keeps every value, exception and call. `:raises` keeps every
   value and whether the code raises, but not which exception or the

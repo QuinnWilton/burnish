@@ -224,6 +224,15 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # `is_nil(a)`, a macro for `a == nil`.
+  @doc false
+  def nil_check(a, env, s) do
+    case outcome(a, env, s) do
+      {{:ok, x}, s1} -> {{:ok, is_nil(x)}, s1}
+      other -> other
+    end
+  end
+
   # Whether `c` gives a boolean, when it returns.
   @doc false
   def boolean_outcome?(c, env, s) do
@@ -331,6 +340,10 @@ defmodule Burnish.MeaningLawsTest do
       requires: boolean_outcome?(a, env, s),
       ensures: strict_not(a, env, s) === outcome({:not, a}, env, s),
       proof: ~LEAN"exact MeaningLaws.strict_not_lowers _ _ _ requires"
+
+    law nil_check_lowers(a, env, s),
+      ensures: nil_check(a, env, s) === outcome({:op, :eq, a, {:lit, nil}}, env, s),
+      proof: ~LEAN"exact MeaningLaws.nil_check_lowers _ _ _"
 
     law and_also_lowers(a, b, env, s),
       ensures: and_also(a, b, env, s) === outcome({:and, a, b}, env, s),

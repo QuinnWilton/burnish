@@ -678,6 +678,29 @@ indexed maps over the workspace and the corpus, 8 fuse under `:same` and
 98 under `:raises`; the rest take a nested pattern, several clauses or
 a capture.
 
+**Where does the smallest code read worse? (2026-12-12)** Run over the
+workspace under `:raises`, every rewrite was sound, but some only
+looked smaller. Four changes came out of reading them, all on the
+untrusted side:
+- A junction of a boolean and a value (`lookup(t, k) == [] &&
+  insert(t, row)`, `verify(p) == true || {:error, e}`) returns two kinds
+  of value where the `case` it came from read as a choice. The formatter
+  refuses to make one; a variable on the right is taken to be a boolean,
+  a value on the left is a default (`salt || nonce`).
+- A junction whose operand runs over several lines reads worse than the
+  `if` it came from, and is refused too.
+- `unless a == b do x else y end` became `if a == b do y else x end`,
+  moving a short error branch after a long body, where
+  `if a != b do x else y end` weighs the same. Extraction now breaks
+  ties by the author's branch order before the count of new nodes.
+- `if is_nil(x), do: nil, else: f(x)` became `if !is_nil(x), do: f(x)`.
+  `Lower` now reads `is_nil(x)` as `x == nil`, the macro's expansion
+  (proved in `test/laws/meaning_test.exs`), so it becomes
+  `if x != nil, do: f(x)`.
+
+Of the first run's changes, 101 went and 27 came, the reordered
+branches and `!= nil` among them.
+
 **What does an opt-in looser relation buy, and where does it live?
 (2026-12-12)** The formatter's `:relation` option, `:same` or `:raises`,
 set in `.formatter.exs`, which `mix format` hands every plugin, so a

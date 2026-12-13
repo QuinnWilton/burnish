@@ -332,6 +332,17 @@ theorem case_atom_lowers (c a t e env s : Term)
     .tuple #[.atom "op", .atom "eq", c, .tuple #[.atom "lit", a]], t, e]) env s
   simp [«case_atom_lowers:ensures/6», h, hv]
 
+/-- `is_nil(a)` is `a == nil`. -/
+theorem nil_check_lowers (a env s : Term) : «nil_check_lowers:ensures/3» a env s = .ok Term.true := by
+  have h : «nil_check/3» a env s =
+      «outcome/3» (.tuple #[.atom "op", .atom "eq", a, .tuple #[.atom "lit", .atom "nil"]]) env s := by
+    rw [outcome_eq, eval_eq_lit, caught_andThen (eval_nx _ _ _)]
+    simp only [«nil_check/3», outcome_eq, andThen]
+    congr 1
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "op", .atom "eq", a,
+    .tuple #[.atom "lit", .atom "nil"]]) env s
+  simp [«nil_check_lowers:ensures/3», h, hv]
+
 /-- `and`, `or` and `not` on a boolean are `&&`, `||` and `!`. -/
 theorem strict_and_lowers (a b env s : Term)
     (requires : «strict_and_lowers:requires/4» a b env s = .ok Term.true) :
