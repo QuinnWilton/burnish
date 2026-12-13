@@ -126,24 +126,24 @@ defmodule Burnish.DefaultsLawsTest do
     cutoff &Module.get_attribute/3
     cutoff &System.get_env/2
 
-    law reached(a, b, f),
+    law reaches(a, b, f),
       ensures: is_function(fn -> reached(a, b, f) end, 0),
-      proof: ~LEAN"simp [«reached:ensures/3», Erlang.erlang.«is_function/2»]"
+      proof: ~LEAN"simp [«reaches:ensures/3», Erlang.erlang.«is_function/2»]"
 
-    law reached_more(a, b, c, f),
+    law reaches_more(a, b, c, f),
       ensures: is_function(fn -> reached_more(a, b, c, f) end, 0),
-      proof: ~LEAN"simp [«reached_more:ensures/4», Erlang.erlang.«is_function/2»]"
+      proof: ~LEAN"simp [«reaches_more:ensures/4», Erlang.erlang.«is_function/2»]"
 
-    law reached_world(map, key, app, tuples, kind, payload, path, module),
+    law reaches_world(map, key, app, tuples, kind, payload, path, module),
       ensures:
         is_function(
           fn -> reached_world(map, key, app, tuples, kind, payload, path, module) end,
           0
         ),
-      proof: ~LEAN"simp [«reached_world:ensures/8», Erlang.erlang.«is_function/2»]"
+      proof: ~LEAN"simp [«reaches_world:ensures/8», Erlang.erlang.«is_function/2»]"
 
-    law reached_typed(kind, payload, x, string, argv),
+    law reaches_typed(kind, payload, x, string, argv),
       ensures: is_function(fn -> reached_typed(kind, payload, x, string, argv) end, 0),
-      proof: ~LEAN"simp [«reached_typed:ensures/5», Erlang.erlang.«is_function/2»]"
+      proof: ~LEAN"simp [«reaches_typed:ensures/5», Erlang.erlang.«is_function/2»]"
   end
 end
