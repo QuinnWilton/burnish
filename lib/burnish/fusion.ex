@@ -148,16 +148,20 @@ defmodule Burnish.Fusion do
   `case` on `Map.fetch/2` that gives the value found or a literal as one
   call of `Map.get/3`, and a list `Enum.reduce/3` conses up from `[]` and
   `Enum.reverse/1` turns around as `Enum.map/2`, or as a `for` with a
-  filter where one branch of the step skips the element. `Burnish.Lower`
+  filter where one branch of the step skips the element, and one that
+  counts with `Map.update/4` as `Enum.frequencies_by/2` or
+  `Enum.frequencies/1`, as is a count of what `Enum.map/2` returns. These
+  run until none applies. `Burnish.Lower`
   keeps `fuse/1`, which makes calls canonical; these rewrite more than a
   call. Under `:raises`, also a string joined from what `Enum.map/2`
   returns as one call of `Enum.map_join/3`, nested or piped, with a
-  literal string or no joiner, and an indexed map as one call of
-  `Enum.with_index/2` on any subject.
+  literal string or no joiner, an indexed map as one call of
+  `Enum.with_index/2` on any subject, and lists appended per key with
+  `Map.update/4` as `Enum.group_by/3`.
   """
   @spec fuse(Macro.t(), relation()) :: Macro.t()
   def fuse(code, :same), do: settled(fuse(code))
-  def fuse(code, :raises), do: join(index(settled(fuse(code))))
+  def fuse(code, :raises), do: grouped(join(index(settled(fuse(code)))))
 
   # Each rewrite makes the code smaller, so this ends; one can open the
   # way to another, as a count of what `Enum.map/2` returns.
@@ -268,6 +272,27 @@ defmodule Burnish.Fusion do
          )
 
   defp join(code), do: code
+
+  # Appending each element's value to its key's list with `Map.update/4`
+  # is `Enum.group_by/3`, which reverses the enumerable and prepends.
+  # The key and the value are variables the element's pattern binds, so
+  # calling them in the other order changes nothing; but a pattern the
+  # element does not match raises a different exception, after the whole
+  # enumeration, so only under `:raises`.
+  defp grouped(
+         {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [xs, empty, f]} =
+           code
+       ),
+       do: grouping(empty_map(empty, appender(f)), dot, enum, meta, xs, nil, code)
+
+  defp grouped(
+         {:|>, pipe,
+          [xs, {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :reduce]}, meta, [empty, f]}]} =
+           code
+       ),
+       do: grouping(empty_map(empty, appender(f)), dot, enum, meta, xs, pipe, code)
+
+  defp grouped(code), do: code
 
   defp joined({:call, xs, f}, map_join, joiner, meta, _code),
     do: {map_join, meta, [xs | joiner] ++ [f]}
@@ -670,6 +695,151 @@ defmodule Burnish.Fusion do
     do: {:|>, pipe, [xs, {{:., dot, [enum, :frequencies_by]}, meta, [f]}]}
 
   defp counted(_error, _dot, _enum, _meta, _xs, _pipe, code), do: code
+
+  # `fn pattern, acc -> Map.update(acc, key, [value], &(&1 ++ [value])) end`,
+  # its key and value variables of the pattern, which binds each name once
+  # and nothing named `acc`.
+  defp appender(
+         {:fn, fm,
+          [
+            {:->, am,
+             [
+               [pattern, {acc, _acc_meta, acc_context}],
+               {{:., _dot, [{:__aliases__, _alias, [:Map]}, :update]}, _meta,
+                [map, key, single, append]}
+             ]}
+          ]}
+       ) do
+    names = bound(pattern, [])
+
+    case is_atom(acc) and is_atom(acc_context) and is_list(names) and
+           not member?(acc, names) and accumulator?(map, acc) and named?(key, names) and
+           single?(single, append) and named?(single_value(single), names) do
+      true -> by_key(pattern, key, single_value(single), fm, am)
+      false -> :error
+    end
+  end
+
+  defp appender(_f), do: :error
+
+  # The names a pattern binds, or `:error` for a name bound twice or a
+  # pattern other than variables, literals, tuples and lists.
+  defp bound(_names, :error), do: :error
+
+  defp bound({:_, _meta, context}, names) when is_atom(context), do: names
+
+  defp bound({name, _meta, context}, names) when is_atom(name) and is_atom(context) do
+    case member?(name, names) do
+      true -> :error
+      false -> [name | names]
+    end
+  end
+
+  defp bound({:__block__, _meta, [inner]}, names), do: bound(inner, names)
+  defp bound({:{}, _meta, elements}, names), do: bound(elements, names)
+  defp bound({:|, _meta, [head, tail]}, names), do: bound(tail, bound(head, names))
+  defp bound({left, right}, names), do: bound(right, bound(left, names))
+  defp bound([], names), do: names
+  defp bound([head | tail], names), do: bound(tail, bound(head, names))
+
+  defp bound(literal, names) when is_atom(literal) or is_number(literal) or is_binary(literal),
+    do: names
+
+  defp bound(_pattern, _names), do: :error
+
+  defp member?(_name, []), do: false
+  defp member?(name, [other | rest]), do: name === other or member?(name, rest)
+
+  defp named?({name, _meta, context}, names) when is_atom(name) and is_atom(context),
+    do: name !== :_ and member?(name, names)
+
+  defp named?(_code, _names), do: false
+
+  # `[value]` and `&(&1 ++ [value])` or `fn list -> list ++ [value] end`.
+  defp single?(single, append), do: singleton(single, append)
+
+  defp singleton({:__block__, _meta, [[value]]}, append), do: appends?(append, value)
+  defp singleton([value], append), do: appends?(append, value)
+  defp singleton(_single, _append), do: false
+
+  defp single_value({:__block__, _meta, [[value]]}), do: value
+  defp single_value([value]), do: value
+
+  defp appends?({:&, _meta, [{:++, _plus, [{:&, _hole, [1]}, single]}]}, value),
+    do: same_single?(single, value)
+
+  defp appends?(
+         {:fn, _meta,
+          [
+            {:->, _arrow,
+             [
+               [{list, _list_meta, context}],
+               {:++, _plus, [{other, _other_meta, other_context}, single]}
+             ]}
+          ]},
+         value
+       ),
+       do:
+         is_atom(list) and is_atom(context) and list === other and context === other_context and
+           same_single?(single, value)
+
+  defp appends?(_append, _value), do: false
+
+  defp same_single?({:__block__, _meta, [[element]]}, value), do: same_variable?(element, value)
+  defp same_single?([element], value), do: same_variable?(element, value)
+  defp same_single?(_single, _value), do: false
+
+  defp same_variable?({name, _meta, context}, {other, _other_meta, other_context}),
+    do: name === other and context === other_context
+
+  defp same_variable?(_code, _value), do: false
+
+  # The key and value functions: the pattern with every other variable
+  # written `_`. An element that is itself the value needs no function.
+  defp by_key(pattern, key, value, fm, am) do
+    key_fun = {:fn, line(fm), [{:->, line(am), [[blank(pattern, key)], key]}]}
+
+    case same_variable?(pattern, value) do
+      true ->
+        {:by, key_fun, nil}
+
+      false ->
+        {:by, key_fun, {:fn, line(fm), [{:->, line(am), [[blank(pattern, value)], value]}]}}
+    end
+  end
+
+  defp blank({:_, _meta, _context} = wild, _kept), do: wild
+
+  defp blank({name, meta, context} = variable, kept) when is_atom(name) and is_atom(context) do
+    case same_variable?(variable, kept) do
+      true -> variable
+      false -> {:_, meta, nil}
+    end
+  end
+
+  defp blank({:__block__, meta, [inner]}, kept), do: {:__block__, meta, [blank(inner, kept)]}
+  defp blank({:{}, meta, elements}, kept), do: {:{}, meta, blank(elements, kept)}
+
+  defp blank({:|, meta, [head, tail]}, kept),
+    do: {:|, meta, [blank(head, kept), blank(tail, kept)]}
+
+  defp blank({left, right}, kept), do: {blank(left, kept), blank(right, kept)}
+  defp blank([head | tail], kept), do: [blank(head, kept) | blank(tail, kept)]
+  defp blank(literal, _kept), do: literal
+
+  defp grouping({:by, key, nil}, dot, enum, meta, xs, nil, _code),
+    do: {{:., dot, [enum, :group_by]}, meta, [xs, key]}
+
+  defp grouping({:by, key, nil}, dot, enum, meta, xs, pipe, _code),
+    do: {:|>, pipe, [xs, {{:., dot, [enum, :group_by]}, meta, [key]}]}
+
+  defp grouping({:by, key, value}, dot, enum, meta, xs, nil, _code),
+    do: {{:., dot, [enum, :group_by]}, meta, [xs, key, value]}
+
+  defp grouping({:by, key, value}, dot, enum, meta, xs, pipe, _code),
+    do: {:|>, pipe, [xs, {{:., dot, [enum, :group_by]}, meta, [key, value]}]}
+
+  defp grouping(_error, _dot, _enum, _meta, _xs, _pipe, code), do: code
 
   defp map_new(dot, alias_meta), do: {:., dot, [{:__aliases__, alias_meta, [:Map]}, :new]}
 

@@ -663,6 +663,91 @@ defmodule Burnish.FusionTest do
     end
   end
 
+  test "under :raises, writes values appended by key with Map.update/4 as Enum.group_by/3" do
+    # kafka_ex's `PartitionAssignment.round_robin/2`.
+    assert join("""
+           members
+           |> Enum.zip(partitions)
+           |> Enum.reduce(%{}, fn {member, partition}, assignments ->
+             Map.update(assignments, member, [partition], &(&1 ++ [partition]))
+           end)
+           """) ==
+             """
+             members
+             |> Enum.zip(partitions)
+             |> Enum.group_by(fn {member, _} -> member end, fn {_, partition} -> partition end)\
+             """
+
+    assert join(
+             "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, [x], fn l -> l ++ [x] end) end)"
+           ) ==
+             "Enum.group_by(xs, fn x -> x end)"
+
+    assert join(
+             "Enum.reduce(xs, %{}, fn [k, _ | v], acc -> Map.update(acc, k, [v], &(&1 ++ [v])) end)"
+           ) == "Enum.group_by(xs, fn [k, _ | _] -> k end, fn [_, _ | v] -> v end)"
+  end
+
+  test "keeps values appended by key under :same, or other than by variables the pattern binds once" do
+    grouped =
+      "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [v], &(&1 ++ [v])) end)"
+
+    assert same_kept?(grouped)
+
+    for source <- [
+          "Enum.reduce(xs, %{}, fn {a, a}, acc -> Map.update(acc, a, [a], &(&1 ++ [a])) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [v], &[v | &1]) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [v], &(&1 ++ [k])) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, f(k), [v], &(&1 ++ [v])) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [f(v)], &(&1 ++ [f(v)])) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [v], &(&1 ++ [v, v])) end)",
+          "Enum.reduce(xs, %{}, fn {k, acc}, acc -> Map.update(acc, k, [k], &(&1 ++ [k])) end)",
+          "Enum.reduce(xs, %{}, fn %{k: k}, acc -> Map.update(acc, k, [k], &(&1 ++ [k])) end)",
+          "Enum.reduce(xs, %{}, fn {^k, v}, acc -> Map.update(acc, v, [v], &(&1 ++ [v])) end)",
+          "Enum.reduce(xs, %{a: 1}, fn {k, v}, acc -> Map.update(acc, k, [v], &(&1 ++ [v])) end)",
+          "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(m, k, [v], &(&1 ++ [v])) end)"
+        ] do
+      assert Fusion.fuse(quoted(source), :raises) == quoted(source), source
+    end
+  end
+
+  property "under :raises, grouped code returns what the original returns, and raises where it raises" do
+    check all(
+            subject <-
+              one_of([
+                list_of(tuple({integer(0..2), integer()}), max_length: 6),
+                list_of(one_of([tuple({integer(0..2), integer()}), integer()]), max_length: 4),
+                map_of(integer(), integer(), max_length: 4),
+                map(list_of(tuple({integer(0..2), integer()}), max_length: 4), fn xs ->
+                  Stream.map(xs, fn x ->
+                    send(self(), {:s, x})
+                    x
+                  end)
+                end),
+                constant(1..3),
+                constant([{1, 2} | 3]),
+                constant(:atom)
+              ]),
+            shape <-
+              member_of([
+                "Enum.reduce(xs, %{}, fn {k, v}, acc -> Map.update(acc, k, [v], &(&1 ++ [v])) end)",
+                "xs |> Enum.reduce(%{}, fn {k, v}, acc -> Map.update(acc, v, [k], fn l -> l ++ [k] end) end)",
+                "Enum.reduce(xs, %{}, fn x, acc -> Map.update(acc, x, [x], &(&1 ++ [x])) end)"
+              ]),
+            max_runs: runs(300)
+          ) do
+      original = Code.string_to_quoted!(shape)
+      grouped = Fusion.fuse(original, :raises)
+
+      assert grouped != original
+
+      case {calls(original, subject), calls(grouped, subject)} do
+        {{{:ok, value}, sent}, other} -> assert other == {{:ok, value}, sent}
+        {{{:raised, _}, _}, other} -> assert match?({{:raised, _}, _}, other)
+      end
+    end
+  end
+
   # What the code returns or raises, and the messages it sent, in order.
   defp run(code) do
     result =
