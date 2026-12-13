@@ -956,6 +956,52 @@ defmodule Burnish.FormatterTest do
     assert format(source) == source
   end
 
+  test "joins with one call of Enum.map_join/3 only under the :raises relation" do
+    source = """
+    def f(xs, rows) do
+      a = xs |> Enum.map(&to_string/1) |> Enum.join(", ")
+      b = Enum.join(Enum.map(rows, fn {k, v} -> "\#{k}=\#{v}" end), "&")
+      {a, b}
+    end
+    """
+
+    assert format(source) == source
+    assert Formatter.format(source, burnish: [relation: :same]) == source
+
+    assert Formatter.format(source, burnish: [relation: :raises]) == """
+           def f(xs, rows) do
+             a = xs |> Enum.map_join(", ", &to_string/1)
+             b = Enum.map_join(rows, "&", fn {k, v} -> "\#{k}=\#{v}" end)
+             {a, b}
+           end
+           """
+  end
+
+  test "prints a pipeline over several lines joined with Enum.map_join/3 on one" do
+    source = """
+    def f(xs) do
+      xs
+      |> Enum.map(&format_term/1)
+      |> Enum.join("\\n")
+    end
+    """
+
+    assert Formatter.format(source, burnish: [relation: :raises]) == """
+           def f(xs) do
+             xs
+             |> Enum.map_join("\\n", &format_term/1)
+           end
+           """
+  end
+
+  test "raises on a relation it does not know" do
+    assert_raise ArgumentError,
+                 ~r/:relation option of :burnish to be :same or :raises, got: :any/,
+                 fn ->
+                   Formatter.format("x\n", burnish: [relation: :any])
+                 end
+  end
+
   test "prints the code it did not rewrite as Elixir does" do
     # Normalizing the whole file, as `Code.quoted_to_algebra/2` does,
     # printed the keyword below as `[uniq: true] do`.

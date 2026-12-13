@@ -133,6 +133,117 @@ defmodule Burnish.FusionTest do
     error -> {:raised, error}
   end
 
+  defp join(source, relation \\ :raises),
+    do: source |> quoted() |> Fusion.fuse(relation) |> Macro.to_string()
+
+  test "under :raises, writes a string joined from Enum.map/2 as one call of Enum.map_join/3" do
+    assert join("xs |> Enum.map(&to_string/1) |> Enum.join(\", \")") ==
+             "xs |> Enum.map_join(\", \", &to_string/1)"
+
+    assert join("xs |> Enum.map(&inspect/1) |> Enum.join()") == "xs |> Enum.map_join(&inspect/1)"
+    assert join("Enum.join(Enum.map(xs, &{&1}), \"\")") == "Enum.map_join(xs, \"\", &{&1})"
+    assert join("Enum.map(xs, &f/1) |> Enum.join(\"-\")") == "Enum.map_join(xs, \"-\", &f/1)"
+
+    assert join("Enum.join(Enum.map(xs, fn {k, v} -> k end))") ==
+             "Enum.map_join(xs, fn {k, v} -> k end)"
+  end
+
+  test "under :raises, still writes a map built from Enum.map/2 with Map.new/2" do
+    assert join("xs |> Enum.map(&swap/1) |> Map.new()") == "xs |> Map.new(&swap/1)"
+  end
+
+  test "under :same, keeps a string joined from Enum.map/2" do
+    source = "xs |> Enum.map(&to_string/1) |> Enum.join(\", \")"
+    assert join(source, :same) == source
+  end
+
+  # The pipeline evaluates its joiner after calling `f`, and
+  # `Enum.map_join/3` before, so a joiner that runs code is kept.
+  test "keeps a joiner that is not a literal string, and a function not of one argument" do
+    for source <- [
+          "xs |> Enum.map(&to_string/1) |> Enum.join(sep)",
+          "xs |> Enum.map(&to_string/1) |> Enum.join(\"\#{sep}\")",
+          "xs |> Enum.map(&to_string/1) |> Enum.join(:sep)",
+          "xs |> Enum.map(f) |> Enum.join(\",\")",
+          "xs |> Enum.map(&{&1, &2}) |> Enum.join()",
+          "xs |> Stream.map(&to_string/1) |> Enum.join()",
+          "Enum.join(xs, \",\")"
+        ] do
+      assert Fusion.fuse(quoted(source), :raises) == quoted(source)
+    end
+  end
+
+  # Why the rewrite needs `:raises`: the pipeline calls `f` on 2, which
+  # raises, before it finds it cannot turn `{1}` into a string.
+  test "Enum.map_join/3 raises a different exception than the pipeline" do
+    f = fn
+      1 -> {1}
+      2 -> raise "two"
+    end
+
+    # credo:disable-for-next-line Credo.Check.Refactor.MapJoin
+    assert_raise RuntimeError, "two", fn -> [1, 2] |> Enum.map(f) |> Enum.join() end
+    assert_raise Protocol.UndefinedError, fn -> Enum.map_join([1, 2], f) end
+  end
+
+  # Joining keeps the relation `:raises` names: the same value where the
+  # original returns, a raise where it raises.
+  property "joined code returns what the original returns, and raises where it raises" do
+    check all(
+            subject <-
+              one_of([
+                list_of(one_of([integer(), atom(:alphanumeric), string(:alphanumeric)]),
+                  max_length: 5
+                ),
+                list_of(one_of([integer(), tuple({integer()})]), max_length: 4),
+                map_of(integer(), integer(), max_length: 4),
+                # A range reaches code the laws do not cover, so it is
+                # checked here: any bounds and step, empty or not.
+                map(tuple({integer(-3..3), integer(-3..3), member_of([1, 2, -1, -2])}), fn {a, b,
+                                                                                            s} ->
+                  a..b//s
+                end),
+                one_of([constant(:atom), constant(MapSet.new([1, 2]))])
+              ]),
+            mapper <-
+              member_of([
+                "&to_string/1",
+                "fn x -> x end",
+                "&inspect/1",
+                "fn {k, v} -> k + v end",
+                "fn x when is_integer(x) and x > 0 -> raise inspect(x); x -> x end",
+                "&{&1}"
+              ]),
+            joiner <- member_of(["", ", ", nil]),
+            shape <-
+              member_of([
+                "Enum.join(Enum.map(xs, F)J)",
+                "xs |> Enum.map(F) |> Enum.join(J)",
+                "Enum.map(xs, F) |> Enum.join(J)"
+              ]),
+            max_runs: runs(300)
+          ) do
+      j =
+        cond do
+          joiner == nil -> ""
+          String.starts_with?(shape, "Enum.join") -> ", " <> inspect(joiner)
+          true -> inspect(joiner)
+        end
+
+      original =
+        Code.string_to_quoted!(shape |> String.replace("F", mapper) |> String.replace("J", j))
+
+      joined = Fusion.fuse(original, :raises)
+
+      assert joined != original
+
+      case {outcome(original, subject), outcome(joined, subject)} do
+        {{:ok, value}, other} -> assert other == {:ok, value}
+        {{:raised, _}, other} -> assert match?({:raised, _}, other)
+      end
+    end
+  end
+
   property "is idempotent" do
     check all(
             inner <- member_of([:map, :filter, :into]),

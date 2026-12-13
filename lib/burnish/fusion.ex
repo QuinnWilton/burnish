@@ -22,9 +22,28 @@ defmodule Burnish.Fusion do
   as written, `Map` and `Enum` for Elixir's; that the file aliases no
   other module to either name is a claim `Burnish.Formatter` keeps.
 
+  `fuse/2` takes the relation the rewrite keeps. Under `:same`, the one
+  `Burnish.Lower` keeps, it is `fuse/1`. Under `:raises` it also writes
+  `xs |> Enum.map(f) |> Enum.join(joiner)` as `xs |> Enum.map_join(joiner,
+  f)`, which returns what the pipeline returns and raises whenever it
+  raises, but not always the same exception, nor after the same calls:
+  the pipeline calls `f` on every element before it turns any result into
+  a string, and `Enum.map_join/3` turns each result into a string as `f`
+  returns it, so a result `String.Chars` does not take raises there
+  before `f` sees the next element. The joiner must be a literal string,
+  as the pipeline evaluates it after calling `f` and `Enum.map_join/3`
+  before.
+
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it: `Burnish.Lower` lowers every call through `fuse/1`.
   """
+
+  @typedoc """
+  What a rewrite keeps: `:same` keeps every value, exception and call;
+  `:raises` keeps every value and whether the code raises, not which
+  exception it raises nor what it calls before it does.
+  """
+  @type relation() :: :same | :raises
 
   @doc "The modules whose calls `fuse/1` reads and writes."
   @spec modules() :: [atom()]
@@ -61,6 +80,85 @@ defmodule Burnish.Fusion do
       do: piped(empty_map(empty, mapped(mapped)), map_new(dot, alias_meta), pipe, meta, code)
 
   def fuse(code), do: code
+
+  @doc """
+  `code` as `fuse/1` writes it, and under `:raises` a string joined from
+  what `Enum.map/2` returns as one call of `Enum.map_join/3`, nested or
+  piped, with a literal string or no joiner.
+  """
+  @spec fuse(Macro.t(), relation()) :: Macro.t()
+  def fuse(code, :same), do: fuse(code)
+  def fuse(code, :raises), do: join(fuse(code))
+
+  defp join(
+         {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :join]}, meta, [mapped | joiner]} =
+           code
+       ),
+       do:
+         joined(
+           joiner(joiner, mapped(mapped)),
+           map_join(dot, enum),
+           moved(joiner, mapped),
+           meta,
+           code
+         )
+
+  defp join(
+         {:|>, pipe,
+          [mapped, {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :join]}, meta, joiner}]} =
+           code
+       ),
+       do:
+         piped_join(
+           joiner(joiner, mapped(mapped)),
+           map_join(dot, enum),
+           moved(joiner, mapped),
+           pipe,
+           meta,
+           code
+         )
+
+  defp join(code), do: code
+
+  defp joined({:call, xs, f}, map_join, joiner, meta, _code),
+    do: {map_join, meta, [xs | joiner] ++ [f]}
+
+  defp joined({:pipe, xs, f}, map_join, joiner, meta, _code),
+    do: {:|>, meta, [xs, {map_join, meta, joiner ++ [f]}]}
+
+  defp joined(_error, _map_join, _joiner, _meta, code), do: code
+
+  defp piped_join({:call, xs, f}, map_join, joiner, _pipe, meta, _code),
+    do: {map_join, meta, [xs | joiner] ++ [f]}
+
+  defp piped_join({:pipe, xs, f}, map_join, joiner, pipe, meta, _code),
+    do: {:|>, pipe, [xs, {map_join, meta, joiner ++ [f]}]}
+
+  defp piped_join(_error, _map_join, _joiner, _pipe, _meta, code), do: code
+
+  defp map_join(dot, enum), do: {:., dot, [enum, :map_join]}
+
+  # The joiner on the line of the `Enum.map/2` call it now comes before:
+  # Elixir's printer puts a call's arguments one per line where one is
+  # on a later line than the next, as the joiner of a pipeline over two
+  # lines is.
+  defp moved([{:__block__, meta, [string]}], mapped),
+    do: [{:__block__, Keyword.put(meta, :line, map_line(mapped, meta[:line])), [string]}]
+
+  defp moved(joiner, _mapped), do: joiner
+
+  defp map_line({{:., _dot, [_enum, :map]}, meta, _args}, line),
+    do: Keyword.get(meta, :line, line)
+
+  defp map_line({:|>, _pipe, [_xs, mapped]}, line), do: map_line(mapped, line)
+  defp map_line(_mapped, line), do: line
+
+  # No joiner, or a literal string: one with interpolation runs code,
+  # which the pipeline runs after `f` and `Enum.map_join/3` before.
+  defp joiner([], found), do: found
+  defp joiner([{:__block__, _meta, [string]}], found) when is_binary(string), do: found
+  defp joiner([string], found) when is_binary(string), do: found
+  defp joiner(_joiner, _found), do: :error
 
   # Each helper below returns what it is given to pass on (`found`) or
   # `:error`, deciding by patterns, so that the proof that `fuse/1`

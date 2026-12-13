@@ -73,6 +73,11 @@ engine is proved correct as far as Lynx allows. Research stage.
   `Burnish.Lower` lowers every call through `Fusion.fuse/1` and then
   `Defaults.drop/1` (`called/1`). Its helpers pass on what they are
   given or return `:error`, by patterns, for the lowering proofs.
+  `fuse/2` takes the relation a rewrite keeps (`t:Fusion.relation/0`):
+  under `:raises` it also writes `Enum.map/2` piped into `Enum.join/2`
+  as `Enum.map_join/3`, which can raise a different exception first.
+  The formatter fuses each expression by the `:relation` option before
+  lowering it; `Burnish.Lower` itself keeps `:same`.
 - `Burnish.Positions` — where the formatter may rewrite: `positions/1`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments), and `at/2` and
@@ -96,6 +101,8 @@ engine is proved correct as far as Lynx allows. Research stage.
   `mix format` prints it. Parses back
   what it prints, as Elixir's printer can change code, and retries with
   parser-style keyword keys where the printer raises on built ones.
+  The `:relation` option (`:same` or `:raises`) is passed to
+  `Fusion.fuse/2`; any other value raises.
 - `Burnish.Check` — the trusted part: replays the steps the (untrusted)
   engine hands back, deciding each rule's side condition itself, and
   refuses whatever it cannot replay rather than raising. `rewrite/2`
@@ -140,6 +147,19 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   Lynx bounds by the depth, one level a pair, where `Enum.map/2` folds.
   The lowering postlude proves `fuse/1` returns and keeps terms
   canonical, as it does `drop/1`.
+- `test/laws/join_test.exs` proves the relation the `:raises` fusion
+  keeps, from `Enum`'s own code (`test/laws/join`): `Enum.map_join/3`
+  returns a value exactly when `Enum.map/2` then `Enum.join/2` return
+  it (`Same`), on anything `is_list/1` accepts and on a map that is no
+  struct, for an `f` whose calls stop depending on the depth past some
+  `k`, at a depth a little past `k`. A range, a struct and other
+  enumerables reach code it does not cover (`Enum`'s depth-bounded
+  range recursions, the `Enumerable` protocol); the property test in
+  `test/burnish/fusion_test.exs` checks them instead.
+- `test/burnish/postludes_test.exs` refuses `sorry`, `admit`, `axiom`
+  and `native_decide` in any postlude: Lynx audits only the axioms a
+  law's proof uses, and the theorems `Defaults`, `Fusion` and the join
+  rest on are used by no law.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
   `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)

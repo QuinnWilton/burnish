@@ -760,6 +760,47 @@ one-line pipelines it reaches, a quarter use a capture like
 `&{&1.id, &1}`, admitted when `&1` is its only placeholder. A variable
 `f` stays a call: it may hold a function of any arity.
 
+
+**What does an opt-in looser relation buy, and where does it live?
+(2026-12-12)** The `:relation` option of the formatter, `:same` or
+`:raises`, in `.formatter.exs`, which `mix format` hands every plugin,
+so a project or one of its directories chooses it. Under `:raises` a
+rewrite keeps every value and whether the code raises, not which
+exception nor what it calls before raising: as the relation law shows,
+a `catch` tells those apart, so the option is the user's claim that no
+caller does, not a fact burnish proves. It lives in `Burnish.Fusion`,
+not in `Burnish.Check`: the one rewrite it admits so far,
+`Enum.map/2` piped into `Enum.join/2` as `Enum.map_join/3`, is a
+rewrite of a call, which `Fusion` makes and the engine never sees, and
+the engine has no rule that needs it. The pipeline calls `f` on every
+element before it turns any result into a string, and `map_join` turns
+each as `f` returns it, so a result `String.Chars` refuses raises before
+`f` sees the next element: when `f` returns binaries the two are
+equal, but nothing in the syntax says it does.
+
+The law (`test/laws/join`) proves the relation from `Enum`'s code on
+anything `is_list/1` accepts and on a map that is no struct. Both call
+`f` through `Enum`'s closures at different depths of the dispatcher,
+so, as with `Map.new/2` on a map, it is stated for an `f` whose calls
+stop depending on the depth. Ranges are left to the property test:
+`Enum` reaches a range through recursions Lynx bounds by the depth, with
+guards over any term, and the proof would cost much more than the
+lists and maps did. A struct or any other enumerable goes through the
+`Enumerable` protocol, which the group cuts off; that both functions
+enumerate it in the same order rests on the protocol's contract.
+
+Measured: `:raises` adds 88 calls of `Enum.map_join/3` in 63 workspace
+files and 41 in 29 corpus files, every one idempotent. Most of the
+functions joined return binaries (interpolation, `String` functions,
+`to_string/1`), where the rewrite is exact; the relation is what lets
+the formatter take the rest, and those it cannot tell apart.
+
+Writing the law found a gap: Lynx audits the axioms of each law's
+proof, but a postlude theorem no law uses is only elaborated, where
+`sorry` is a warning, and the equations `Defaults` and `Fusion` rest on
+are such theorems. None had one; `test/burnish/postludes_test.exs` now
+refuses one.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The `:relation` option chooses what a rewrite keeps: `:same`, the
+  default, keeps every value, exception and call; `:raises` keeps every
+  value and whether the code raises, but not which exception it raises
+  nor what it calls before raising. Under `:raises`, `xs |>
+  Enum.map(f) |> Enum.join(", ")` becomes `xs |> Enum.map_join(", ",
+  f)`, for a literal string or no joiner and a function of one argument
+  by its syntax: `[plugins: [Burnish.Formatter], burnish: [relation:
+  :raises]]`. Laws prove the two return the same whenever either
+  returns, on a list and on a map. An unknown relation raises.
 - `Enum.map/2` piped into `Map.new/1` or `Enum.into(_, %{})` is written
   as the one call of `Map.new/2` it runs: `xs |> Enum.map(fn {k, v} ->
   {v, k} end) |> Map.new()` becomes `xs |> Map.new(fn {k, v} -> {v, k}

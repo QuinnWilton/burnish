@@ -28,11 +28,23 @@ defmodule Burnish.Formatter do
   `:burnish` option, from those `Burnish.Check` proves:
 
       [plugins: [Burnish.Formatter], burnish: [rules: [:add_zero, :if_not]]]
+
+  And the relation a rewrite keeps with the `:relation` option
+  (`t:Burnish.Fusion.relation/0`). By default, `:same`, a rewrite keeps
+  every value, exception and call. `:raises` also lets a rewrite change
+  which exception the code raises, and what it calls before raising,
+  never whether it raises or what it returns: it writes `xs |>
+  Enum.map(f) |> Enum.join(", ")` as `xs |> Enum.map_join(", ", f)`. It
+  suits code no caller tells those exceptions apart in, which a test's
+  `assert_raise` does, so a `.formatter.exs` in `lib/` may choose it
+  where the one in `test/` does not:
+
+      [plugins: [Burnish.Formatter], burnish: [relation: :raises]]
   """
 
   @behaviour Mix.Tasks.Format
 
-  alias Burnish.{Lower, Positions, Rewrite, Simplify}
+  alias Burnish.{Fusion, Lower, Positions, Rewrite, Simplify}
 
   # Off by default: the rules that decide by a literal (`if true`, `false
   # && x`), as a literal condition is often a switch left in on purpose;
@@ -85,6 +97,7 @@ defmodule Burnish.Formatter do
     {line_length, opts} = Keyword.pop(opts, :line_length, 98)
     {burnish, opts} = Keyword.pop(opts, :burnish, [])
     rules = Keyword.get(burnish, :rules, @rules)
+    relation = relation!(Keyword.get(burnish, :relation, :same))
 
     to_quoted_opts =
       [
@@ -97,7 +110,7 @@ defmodule Burnish.Formatter do
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
 
     {rewritten, done} =
-      if opaque_calls?(forms), do: {forms, []}, else: rewrite(forms, rules, comments)
+      if opaque_calls?(forms), do: {forms, []}, else: rewrite(forms, rules, comments, relation)
 
     original = fn ->
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
@@ -189,12 +202,28 @@ defmodule Burnish.Formatter do
   defp shape(list) when is_list(list), do: Enum.map(list, &shape/1)
   defp shape(other), do: other
 
+  defp relation!(relation) when relation in [:same, :raises], do: relation
+
+  defp relation!(relation) do
+    raise ArgumentError,
+          "expected the :relation option of :burnish to be :same or :raises, got: " <>
+            inspect(relation)
+  end
+
   @doc false
-  @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()]) :: {Macro.t(), [Positions.position()]}
-  def rewrite(forms, rules \\ @rules, comments \\ []) do
+  @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()], Fusion.relation()) ::
+          {Macro.t(), [Positions.position()]}
+  def rewrite(forms, rules \\ @rules, comments \\ [], relation \\ :same) do
     aliased = Positions.aliased(forms)
     names = aliased ++ Positions.locals(forms)
-    ctx = %{rules: rules, comments: Enum.map(comments, & &1.line), aliased: aliased}
+
+    ctx = %{
+      rules: rules,
+      comments: Enum.map(comments, & &1.line),
+      aliased: aliased,
+      relation: relation
+    }
+
     passes(forms, names, ctx, [])
   end
 
@@ -252,13 +281,18 @@ defmodule Burnish.Formatter do
   # code it describes. A term no rule changed may still print smaller, as
   # a `cond` of one condition prints as an `if`. Only the engine's steps
   # are used, not the term it claims they give: `Rewrite.rewrite/2`
-  # replays them and validates what it prints.
+  # replays them and validates what it prints. Under a relation looser
+  # than `:same` the expression is first fused as that relation allows
+  # (`Fusion.fuse/2`), which `Rewrite.rewrite/2` takes as the original:
+  # that step is trusted as `Burnish.Lower`'s own fusion is, by the laws
+  # of the functions it calls rather than by a replay.
   defp simplify(ast, ctx) do
     with false <- holds_comment?(ast, ctx.comments),
          false <- calls_aliased?(ast, ctx.aliased),
-         {:ok, core} <- Lower.lower(ast),
+         fused = Fusion.fuse(ast, ctx.relation),
+         {:ok, core} <- Lower.lower(fused),
          %{steps: steps, checked?: true} <- Simplify.simplify(core, rules: ctx.rules),
-         {:ok, raised} <- Rewrite.rewrite(ast, steps),
+         {:ok, raised} <- Rewrite.rewrite(fused, steps),
          false <- statement_operand?(raised),
          true <- if_operands(raised) <= if_operands(ast),
          true <- keeps_clauses?(ast, raised),
