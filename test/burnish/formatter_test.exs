@@ -1462,6 +1462,17 @@ defmodule Burnish.FormatterTest do
                  end
   end
 
+  test "refuses an unknown rule or option" do
+    for {burnish, message} <- [
+          {[rules: [:not_nott]], ~r/unknown rules: \[:not_nott\]/},
+          {[rules: :not_not], ~r/:rules option of :burnish to be a list of rules/},
+          {[relaton: :raises], ~r/:burnish options to be among/},
+          {:raises, ~r/:burnish option to be a keyword list/}
+        ] do
+      assert_raise ArgumentError, message, fn -> Formatter.format("x\n", burnish: burnish) end
+    end
+  end
+
   test "formats an excluded file as Elixir does, without rewriting it" do
     source = "def f(a, b), do: if(a == 1, do: true, else: b)\n"
     excluded = [burnish: [exclude: ["test/fixtures"]]]

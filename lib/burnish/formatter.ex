@@ -88,7 +88,8 @@ defmodule Burnish.Formatter do
   def format(contents, opts) do
     {line_length, opts} = Keyword.pop(opts, :line_length, 98)
     {burnish, opts} = Keyword.pop(opts, :burnish, [])
-    rules = Keyword.get(burnish, :rules, @rules)
+    burnish = options!(burnish)
+    rules = rules!(Keyword.get(burnish, :rules, @rules))
     relation = relation!(Keyword.get(burnish, :relation, :same))
     excluded? = excluded?(Keyword.get(opts, :file), exclude!(Keyword.get(burnish, :exclude, [])))
 
@@ -188,6 +189,42 @@ defmodule Burnish.Formatter do
   defp shape({left, right}), do: {shape(left), shape(right)}
   defp shape(list) when is_list(list), do: Enum.map(list, &shape/1)
   defp shape(other), do: other
+
+  @options [:rules, :relation, :exclude]
+
+  defp options!(burnish) when is_list(burnish) do
+    case Enum.reject(burnish, &match?({key, _value} when key in @options, &1)) do
+      [] ->
+        burnish
+
+      unknown ->
+        raise ArgumentError,
+              "expected the :burnish options to be among #{inspect(@options)}, got: " <>
+                inspect(unknown)
+    end
+  end
+
+  defp options!(burnish) do
+    raise ArgumentError,
+          "expected the :burnish option to be a keyword list, got: " <> inspect(burnish)
+  end
+
+  defp rules!(rules) when is_list(rules) do
+    case rules -- Burnish.Check.rules() do
+      [] ->
+        rules
+
+      unknown ->
+        raise ArgumentError,
+              "expected the :rules option of :burnish to name rules of Burnish.Check.rules/0, " <>
+                "got unknown rules: " <> inspect(unknown)
+    end
+  end
+
+  defp rules!(rules) do
+    raise ArgumentError,
+          "expected the :rules option of :burnish to be a list of rules, got: " <> inspect(rules)
+  end
 
   defp relation!(relation) when relation in [:same, :raises], do: relation
 

@@ -129,8 +129,9 @@ literal patterns and structural recursion.
   Normalizes only the code a rewrite built, so the rest prints as `mix
   format` prints it. Parses back what it prints, as Elixir's printer can
   change code, and retries with parser-style keyword keys where the
-  printer raises. A `:relation` other than `:same` or `:raises` raises.
-  The default rules are `Check.rules/0` but those `@off` names.
+  printer raises. A `:relation` other than `:same` or `:raises`, a rule
+  `Check.rules/0` does not name, or an unknown option raises. The
+  default rules are `Check.rules/0` but those `@off` names.
   Files under an `:exclude` path (the `:file` `mix format` passes,
   relative to the working directory or to the nearest `.formatter.exs`,
   an umbrella app's) are formatted without rewriting.
