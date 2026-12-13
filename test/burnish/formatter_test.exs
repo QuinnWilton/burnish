@@ -958,6 +958,35 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "indexes and maps a split string with one call of Enum.with_index/2" do
+    assert format("""
+           def f(text) do
+             text
+             |> String.split("\\n")
+             |> Enum.with_index()
+             |> Enum.map(fn {line, n} -> {n + 1, line} end)
+           end
+           """) == """
+           def f(text) do
+             text
+             |> String.split("\\n")
+             |> Enum.with_index(fn line, n -> {n + 1, line} end)
+           end
+           """
+  end
+
+  test "indexes and maps any subject with Enum.with_index/2 only under the :raises relation" do
+    source = """
+    def f(xs), do: xs |> Enum.with_index() |> Enum.map(fn {x, i} -> {i, x} end)
+    """
+
+    assert format(source) == source
+
+    assert Formatter.format(source, burnish: [relation: :raises]) == """
+           def f(xs), do: xs |> Enum.with_index(fn x, i -> {i, x} end)
+           """
+  end
+
   test "keeps Enum.map/2 piped into MapSet.new/1 where MapSet is aliased" do
     source = """
     defmodule A do

@@ -661,6 +661,23 @@ one-line pipelines it reaches use a capture like `&{&1.id, &1}`,
 admitted when `&1` is its only placeholder. A variable `f` stays a call,
 as it may hold a function of any arity.
 
+**Can an indexed map be one call of `Enum.with_index/2`? (2026-12-12)**
+On a proper list, yes: `Enum.with_index(xs, f)` calls `f` on each
+element and index in turn, as mapping over `Enum.with_index(xs)` does
+(`test/laws/indexed_test.exs`), and `fn {x, i} -> body end` becomes
+`fn x, i -> body end`, which binds the same variables. Anywhere else
+the call order differs: the pipeline enumerates first and maps after,
+the fused call maps as it enumerates, so a stream's calls interleave
+with `f`'s, and an improper list raises after `f`'s first calls. Under
+`:same` the subject must be a proper list by its syntax: a list literal,
+or `String.split/2` on a literal pattern other than `""` or
+`Tuple.to_list/1`, each proved to return one or raise. `Enum` calls are
+the commonest list-returning subjects but go through the `Enumerable`
+protocol, which the laws cut off, so none is in the table. Of the 147
+indexed maps over the workspace and the corpus, 8 fuse under `:same` and
+98 under `:raises`; the rest take a nested pattern, several clauses or
+a capture.
+
 **What does an opt-in looser relation buy, and where does it live?
 (2026-12-12)** The formatter's `:relation` option, `:same` or `:raises`,
 set in `.formatter.exs`, which `mix format` hands every plugin, so a

@@ -66,7 +66,11 @@ literal patterns and structural recursion.
   lowering proofs. `fuse/2` takes
   the relation (`t:Fusion.relation/0`): under `:raises` it also writes
   `Enum.map/2` piped into `Enum.join/2` as `Enum.map_join/3`, which can
-  raise a different exception first. The formatter fuses by the
+  raise a different exception first. `Enum.map/2` over
+  `Enum.with_index/1` with `fn {x, i} -> ... end` becomes
+  `Enum.with_index/2`: under `fuse/1` only on a subject known to be a
+  proper list (`list_calls/0`, list literals), as elsewhere the calls
+  interleave with the enumeration's; under `:raises` on any subject. The formatter fuses by the
   `:relation` option before lowering; `Burnish.Lower` keeps `:same`.
 - `Burnish.Positions`: where the formatter may rewrite. `positions/1`
   gives the paths to the expressions Elixir evaluates (never a pattern,
@@ -131,6 +135,12 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/sets_test.exs`: `MapSet.new/2` is `Enum.map/2` then
   `MapSet.new/1` on any subject (`set_fused`), in a group of its own
   that never reaches `Enum.into/2`.
+- `test/laws/indexed_test.exs`: on a proper list, `Enum.map/2` over
+  `Enum.with_index/1` with `fn {x, i} -> f.(x, i) end` is
+  `Enum.with_index/2` with `f` (`indexed_list`, for an `f` whose calls
+  stop depending on the depth past `k`), and each call
+  `Fusion.list_calls/0` names returns a proper list or raises; the file
+  does not compile unless its laws name exactly `list_calls/0`.
 - `test/laws/join_test.exs`: the relation the `:raises` fusion keeps
   (`test/laws/join`). `Enum.map_join/3` returns a value exactly when
   `Enum.map/2` then `Enum.join/2` return it, on lists and non-struct

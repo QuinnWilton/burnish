@@ -36,6 +36,17 @@ defmodule Burnish.Fusion do
   must be a literal string, as the pipeline evaluates it after calling
   `f` and `Enum.map_join/3` before.
 
+  `Enum.map(Enum.with_index(xs), fn {x, i} -> body end)` becomes
+  `Enum.with_index(xs, fn x, i -> body end)`, for a single clause taking
+  a pair of distinct variables, which binds them as before. On a proper
+  list both call the function on each element and index in turn
+  (`test/laws/indexed_test.exs`). On anything else the rewrite calls it
+  as it enumerates, where the pipeline enumerates first: a stream's calls
+  interleave with the function's, and an improper list raises after the
+  function's first calls. So `fuse/1` takes only a subject known to be a
+  proper list (a literal, or a call `list_calls/0` names), and `:raises`
+  any subject.
+
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it: `Burnish.Lower` lowers every call through `fuse/1`.
   """
@@ -43,19 +54,31 @@ defmodule Burnish.Fusion do
   @typedoc """
   What a rewrite keeps: `:same` keeps every value, exception and call;
   `:raises` keeps every value and whether the code raises, but not which
-  exception or the calls before it.
+  exception, the calls before it, or the order in which an enumeration's
+  calls interleave with the function's.
   """
   @type relation() :: :same | :raises
 
   @doc "The modules whose calls `fuse/1` reads and writes."
   @spec modules() :: [atom()]
-  def modules, do: [:Enum, :Map, :MapSet]
+  def modules, do: [:Enum, :Map, :MapSet, :String, :Tuple]
+
+  @doc """
+  The calls whose result `fuse/1` takes for a proper list when it indexes
+  one, `String.split/2` only with a literal string other than `""` as
+  its pattern. `test/laws/indexed_test.exs` proves each returns a proper
+  list or raises.
+  """
+  @spec list_calls() :: [{atom(), atom(), arity()}]
+  def list_calls, do: [{:String, :split, 2}, {:Tuple, :to_list, 1}]
 
   @doc """
   `code` as one call of `Map.new/2`, if it builds a map from what
   `Enum.map/2` returns with `Map.new/1` or `Enum.into(_, %{})`, nested
   or piped, and of `MapSet.new/2` for a set built with `MapSet.new/1` or
-  `Enum.into(_, MapSet.new())`; `code` itself otherwise. A pipeline that starts from `xs`
+  `Enum.into(_, MapSet.new())`; `Enum.map/2` over `Enum.with_index/1` of
+  a proper list as one call of `Enum.with_index/2`; `code` itself
+  otherwise. A pipeline that starts from `xs`
   keeps its pipe: `xs |> Enum.map(f) |> Map.new()` becomes
   `xs |> Map.new(f)`.
   """
@@ -109,16 +132,38 @@ defmodule Burnish.Fusion do
       ),
       do: piped(empty_map(empty, mapped(mapped)), map_new(dot, alias_meta), pipe, meta, code)
 
+  def fuse({{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, meta, [indexed, f]} = code),
+    do: indexed(listed(with_index(indexed)), pairless(f), meta, code)
+
+  def fuse(
+        {:|>, pipe, [indexed, {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, meta, [f]}]} =
+          code
+      ),
+      do: piped_indexed(listed(with_index(indexed)), pairless(f), pipe, meta, code)
+
   def fuse(code), do: code
 
   @doc """
   `code` as `fuse/1` writes it, and under `:raises` a string joined from
   what `Enum.map/2` returns as one call of `Enum.map_join/3`, nested or
-  piped, with a literal string or no joiner.
+  piped, with a literal string or no joiner, and an indexed map as one
+  call of `Enum.with_index/2` on any subject.
   """
   @spec fuse(Macro.t(), relation()) :: Macro.t()
   def fuse(code, :same), do: fuse(code)
-  def fuse(code, :raises), do: join(fuse(code))
+  def fuse(code, :raises), do: join(index(fuse(code)))
+
+  # `fuse/1`'s `Enum.with_index/2` clauses for any subject.
+  defp index({{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, meta, [indexed, f]} = code),
+    do: indexed(with_index(indexed), pairless(f), meta, code)
+
+  defp index(
+         {:|>, pipe, [indexed, {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, meta, [f]}]} =
+           code
+       ),
+       do: piped_indexed(with_index(indexed), pairless(f), pipe, meta, code)
+
+  defp index(code), do: code
 
   defp join(
          {{:., dot, [{:__aliases__, _alias, [:Enum]} = enum, :join]}, meta, [mapped | joiner]} =
@@ -209,6 +254,107 @@ defmodule Burnish.Fusion do
   defp piped({:call, xs, f}, new, _pipe, meta, _code), do: {new, meta, [xs, f]}
   defp piped({:pipe, xs, f}, new, pipe, meta, _code), do: {:|>, pipe, [xs, {new, meta, [f]}]}
   defp piped(_error, _new, _pipe, _meta, code), do: code
+
+  defp indexed({:call, xs, with_index}, {:fn, _meta, _clauses} = f, meta, _code),
+    do: {with_index, meta, [xs, f]}
+
+  defp indexed({:pipe, xs, with_index}, {:fn, _meta, _clauses} = f, meta, _code),
+    do: {:|>, meta, [xs, {with_index, meta, [f]}]}
+
+  defp indexed(_indexed, _f, _meta, code), do: code
+
+  defp piped_indexed({:call, xs, with_index}, {:fn, _meta, _clauses} = f, _pipe, meta, _code),
+    do: {with_index, meta, [xs, f]}
+
+  defp piped_indexed({:pipe, xs, with_index}, {:fn, _meta, _clauses} = f, pipe, meta, _code),
+    do: {:|>, pipe, [xs, {with_index, meta, [f]}]}
+
+  defp piped_indexed(_indexed, _f, _pipe, _meta, code), do: code
+
+  defp with_index(
+         {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :with_index]} = with_index, _meta, [xs]}
+       ),
+       do: {:call, xs, with_index}
+
+  defp with_index(
+         {:|>, _pipe,
+          [
+            xs,
+            {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :with_index]} = with_index, _meta, []}
+          ]}
+       ),
+       do: {:pipe, xs, with_index}
+
+  defp with_index(_code), do: :error
+
+  # Where the subject is not a proper list, `Enum.with_index/2` calls
+  # the function as it enumerates, and the pipeline only after: a
+  # stream's calls interleave with the function's, and an improper
+  # list raises after the function's first calls. Hence the subjects
+  # `test/laws/indexed_test.exs` proves proper lists.
+  defp listed({_tag, xs, _with_index} = found), do: list(xs, found)
+  defp listed(error), do: error
+
+  defp list({:__block__, _meta, [xs]}, found), do: proper(xs, found)
+  defp list([], found), do: found
+  defp list([_x | _rest] = xs, found), do: proper(xs, found)
+
+  defp list({{:., _dot, [{:__aliases__, _alias, [:Tuple]}, :to_list]}, _meta, [_tuple]}, found),
+    do: found
+
+  defp list(
+         {:|>, _pipe,
+          [_tuple, {{:., _dot, [{:__aliases__, _alias, [:Tuple]}, :to_list]}, _meta, []}]},
+         found
+       ),
+       do: found
+
+  defp list(
+         {{:., _dot, [{:__aliases__, _alias, [:String]}, :split]}, _meta, [_string, pattern]},
+         found
+       ),
+       do: nonempty(pattern, found)
+
+  defp list(
+         {:|>, _pipe,
+          [_string, {{:., _dot, [{:__aliases__, _alias, [:String]}, :split]}, _meta, [pattern]}]},
+         found
+       ),
+       do: nonempty(pattern, found)
+
+  defp list(_xs, _found), do: :error
+
+  defp proper([{:|, _meta, _args}], _found), do: :error
+  defp proper([_x | rest], found), do: proper(rest, found)
+  defp proper([], found), do: found
+  defp proper(_xs, _found), do: :error
+
+  # `String.split/2` on `""` splits into graphemes, which the laws leave
+  # out.
+  defp nonempty({:__block__, _meta, [pattern]}, found), do: nonempty(pattern, found)
+  defp nonempty("", _found), do: :error
+  defp nonempty(pattern, found) when is_binary(pattern), do: found
+  defp nonempty(_pattern, _found), do: :error
+
+  # `fn {x, i} -> body end` as `fn x, i -> body end`. Each variable is
+  # bound to what it was, so the body runs as it did, and the clause
+  # matches every pair `Enum.with_index/1` gives: no guard, and two
+  # distinct variables, as a repeated one would match only equal ones.
+  defp pairless({:fn, meta, [{:->, arrow, [[{:__block__, _pair, [{x, i}]}], body]}]}),
+    do: pair(meta, arrow, x, i, body)
+
+  defp pairless({:fn, meta, [{:->, arrow, [[{x, i}], body]}]}), do: pair(meta, arrow, x, i, body)
+  defp pairless(_f), do: :error
+
+  defp pair(meta, arrow, {x, _x_meta, x_context} = xv, {i, _i_meta, i_context} = iv, body)
+       when is_atom(x) and is_atom(x_context) and is_atom(i) and is_atom(i_context),
+       do: distinct(x, i, {:fn, meta, [{:->, arrow, [[xv, iv], body]}]})
+
+  defp pair(_meta, _arrow, _x, _i, _body), do: :error
+
+  defp distinct(:_, :_, found), do: found
+  defp distinct(same, same, _found), do: :error
+  defp distinct(_x, _i, found), do: found
 
   defp map_new(dot, alias_meta), do: {:., dot, [{:__aliases__, alias_meta, [:Map]}, :new]}
 

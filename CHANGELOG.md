@@ -19,6 +19,12 @@
   becomes one call of `MapSet.new/2`, for a function of one argument by
   its syntax: `rows |> Enum.map(& &1.id) |> MapSet.new()` becomes
   `rows |> MapSet.new(& &1.id)`. Proved from `MapSet`'s and `Enum`'s code.
+- `Enum.with_index/1` piped into `Enum.map/2` with `fn {x, i} -> ... end`
+  becomes `Enum.with_index(xs, fn x, i -> ... end)` where `xs` is known
+  to be a proper list (a list literal, `String.split/2` on a literal
+  pattern, `Tuple.to_list/1`), and on any subject under
+  `relation: :raises`, which now also allows a stream's calls to
+  interleave with the function's. Proved on proper lists.
 - A conditional whose value is thrown away (a block's expression other
   than its last) stays a conditional instead of becoming `&&` or `||`.
 - A `case` lowers to an `if`, so the rules simplify it, when it has a

@@ -260,6 +260,134 @@ defmodule Burnish.FusionTest do
     end
   end
 
+  test "writes a list indexed then mapped as one call of Enum.with_index/2" do
+    assert fuse("Enum.map(Enum.with_index([a, b]), fn {x, i} -> {i, x} end)") ==
+             "Enum.with_index([a, b], fn x, i -> {i, x} end)"
+
+    assert fuse(
+             "s |> String.split(\"\\n\") |> Enum.with_index() |> Enum.map(fn {l, n} -> {n, l} end)"
+           ) ==
+             "s |> String.split(\"\\n\") |> Enum.with_index(fn l, n -> {n, l} end)"
+
+    assert fuse("Enum.with_index(Tuple.to_list(t)) |> Enum.map(fn {x, _} -> x end)") ==
+             "Enum.with_index(Tuple.to_list(t), fn x, _ -> x end)"
+  end
+
+  # The subject must be a proper list by its syntax, and the function
+  # one clause taking a pair of distinct variables.
+  test "keeps an indexed map it cannot show calls in the same order" do
+    for source <- [
+          "xs |> Enum.with_index() |> Enum.map(fn {x, i} -> {i, x} end)",
+          "Enum.map(Enum.with_index([a | b]), fn {x, i} -> {i, x} end)",
+          "String.split(s, \"\") |> Enum.with_index() |> Enum.map(fn {x, i} -> {i, x} end)",
+          "String.split(s, p) |> Enum.with_index() |> Enum.map(fn {x, i} -> {i, x} end)",
+          "Enum.map(Enum.with_index([a]), fn {x, x} -> x end)",
+          "Enum.map(Enum.with_index([a]), fn {x, i} when i > 0 -> x end)",
+          "Enum.map(Enum.with_index([a]), fn {x, i} -> x; _ -> nil end)",
+          "Enum.map(Enum.with_index([a]), fn {x, {i}} -> x end)",
+          "Enum.map(Enum.with_index([a]), &elem(&1, 0))",
+          "Enum.map(Enum.with_index([a], 1), fn {x, i} -> {i, x} end)"
+        ] do
+      assert kept?(source)
+    end
+  end
+
+  test "under :raises, writes any subject indexed then mapped with Enum.with_index/2" do
+    assert join("xs |> Enum.with_index() |> Enum.map(fn {x, i} -> {i, x} end)") ==
+             "xs |> Enum.with_index(fn x, i -> {i, x} end)"
+
+    assert join("Enum.map(Enum.with_index(xs), fn {x, i} -> {i, x} end)") ==
+             "Enum.with_index(xs, fn x, i -> {i, x} end)"
+  end
+
+  # Each call of the function sends its arguments, so the outcome holds
+  # the calls in order.
+  property "indexed code calls the function as the original does on a proper list" do
+    check all(
+            subject <-
+              one_of([
+                map(
+                  list_of(integer(), max_length: 5),
+                  &{"[" <> Enum.map_join(&1, ", ", fn x -> "#{x}" end) <> "]", nil}
+                ),
+                map(list_of(integer(), max_length: 5), &{"Tuple.to_list(xs)", List.to_tuple(&1)}),
+                map(
+                  list_of(member_of(["a", "b", ""]), max_length: 5),
+                  &{"String.split(xs, \",\")", Enum.join(&1, ",")}
+                ),
+                constant({"Tuple.to_list(xs)", :not_a_tuple})
+              ]),
+            mapper <-
+              member_of([
+                "fn {x, i} -> send(self(), {x, i}); {i, x} end",
+                "fn {x, _} -> send(self(), x); if x == 3, do: raise(\"three\"), else: x end",
+                "fn {_, _} -> send(self(), :called) end"
+              ]),
+            shape <-
+              member_of([
+                "Enum.map(Enum.with_index(XS), F)",
+                "XS |> Enum.with_index() |> Enum.map(F)",
+                "Enum.with_index(XS) |> Enum.map(F)"
+              ]),
+            max_runs: runs(300)
+          ) do
+      {xs, value} = subject
+
+      original =
+        Code.string_to_quoted!(shape |> String.replace("XS", xs) |> String.replace("F", mapper))
+
+      fused = Fusion.fuse(original)
+
+      assert fused != original
+      assert calls(fused, value) == calls(original, value)
+    end
+  end
+
+  property "under :raises, indexed code returns what the original returns, and raises where it raises" do
+    check all(
+            subject <-
+              one_of([
+                list_of(integer(), max_length: 5),
+                map_of(integer(), integer(), max_length: 4),
+                map(tuple({integer(-3..3), integer(-3..3), member_of([1, -1, 2])}), fn {a, b, s} ->
+                  a..b//s
+                end),
+                map(list_of(integer(), max_length: 4), &Stream.map(&1, fn x -> x * 2 end)),
+                constant([1, 2 | 3]),
+                constant(:atom)
+              ]),
+            mapper <-
+              member_of([
+                "fn {x, i} -> {i, x} end",
+                "fn {x, _} -> if x == 3, do: raise(\"three\"), else: x end"
+              ]),
+            max_runs: runs(300)
+          ) do
+      original = Code.string_to_quoted!("xs |> Enum.with_index() |> Enum.map(#{mapper})")
+      fused = Fusion.fuse(original, :raises)
+
+      assert fused != original
+
+      case {outcome(original, subject), outcome(fused, subject)} do
+        {{:ok, value}, other} -> assert other == {:ok, value}
+        {{:raised, _}, other} -> assert match?({:raised, _}, other)
+      end
+    end
+  end
+
+  defp calls(code, subject) do
+    result = outcome(code, subject)
+    {result, received([])}
+  end
+
+  defp received(messages) do
+    receive do
+      message -> received([message | messages])
+    after
+      0 -> Enum.reverse(messages)
+    end
+  end
+
   property "is idempotent" do
     check all(
             inner <- member_of([:map, :filter, :into]),

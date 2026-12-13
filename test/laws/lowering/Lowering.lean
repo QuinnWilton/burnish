@@ -305,6 +305,115 @@ theorem bind_empty {c e r : Term} {k : Term → Except Exception Term} {P : Term
   obtain ⟨r', he, hm'⟩ := empty_mapped e c r hm
   simpa [he] using h r' hm'
 
+theorem distinct_pass (x i found : Term) : Pass found («distinct/3» x i found) := by
+  unfold «distinct/3»
+  split
+  · simp [Pass]
+  · simp only [Lynx.Except.guard, Erlang.erlang.«=:=/2»]
+    split <;> simp [Pass]
+
+/-- The `fn` of two arguments `pair/5` builds. -/
+abbrev pairTerm (m a x i b : Term) : Term :=
+  .tuple #[.atom "fn", m, Term.list [.tuple #[.atom "->", a, Term.list [Term.list [x, i], b]]]]
+
+theorem pair_pass (m a x i b : Term) : Pass (pairTerm m a x i b) («pair/5» m a x i b) := by
+  unfold «pair/5»
+  split
+  · next x xm xc i im ic =>
+    rcases fusion_atom_bool x with h1 | h1 <;> rcases fusion_atom_bool xc with h2 | h2 <;>
+      rcases fusion_atom_bool i with h3 | h3 <;> rcases fusion_atom_bool ic with h4 | h4 <;>
+      simp only [Lynx.Except.guard, Lynx.Except.andAlso_eq, h1, h2, h3, h4] <;>
+      first | exact distinct_pass _ _ _ | simp [Pass]
+  · simp [Pass]
+
+theorem pairless_spec (f : Term) :
+    ∃ g, «pairless/1» f = .ok g ∧ (Term.Canonical f → Term.Canonical g) := by
+  unfold «pairless/1»
+  split
+  all_goals first
+    | exact ⟨_, rfl, fun _ => Term.Canonical.atom _⟩
+    | (rcases pair_pass .. with h | h <;> refine ⟨_, h, fun hf => ?_⟩
+       · simp_all [Term.list]
+       · exact Term.Canonical.atom _)
+
+theorem with_index_spec (c : Term) : ∃ r, «with_index/1» c = .ok r ∧ Mapped c r := by
+  unfold «with_index/1»
+  split
+  · exact ⟨_, rfl, fun tag xs f e hc => by simp_all⟩
+  · exact ⟨_, rfl, fun tag xs f e hc => by simp_all⟩
+  · exact ⟨_, rfl, fun _ _ _ e => by simp at e⟩
+
+theorem proper_pass (xs found : Term) : Pass found («proper/2» xs found) := by
+  induction xs with
+  | cons x rest _ ih =>
+    rw [«proper/2».eq_def]
+    split
+    · simp [Pass]
+    · next h => simp only [Term.cons.injEq] at h; obtain ⟨-, rfl⟩ := h; exact ih
+    · simp at *
+    · simp [Pass]
+  | _ => rw [«proper/2».eq_def]; split <;> simp_all [Pass]
+
+theorem nonempty_pass (p found : Term) : Pass found («nonempty/2» p found) := by
+  induction p using «nonempty/2».induct with
+  | case1 _ _ ih => rw [«nonempty/2».eq_1]; exact ih
+  | _ => rw [«nonempty/2».eq_def]; split <;> simp_all [Pass]
+
+theorem list_pass (xs found : Term) : Pass found («list/2» xs found) := by
+  unfold «list/2»
+  split
+  all_goals first
+    | exact proper_pass _ _
+    | exact nonempty_pass _ _
+    | simp [Pass]
+
+theorem listed_mapped (c r : Term) (h : Mapped c r) : ∃ r', «listed/1» r = .ok r' ∧ Mapped c r' := by
+  unfold «listed/1»
+  split
+  · rcases list_pass _ _ with h' | h'
+    · exact ⟨_, h', h⟩
+    · exact ⟨_, h', fun _ _ _ e => by simp at e⟩
+  · exact ⟨_, rfl, h⟩
+
+theorem indexed_goal {c f r g md code : Term} (hm : Mapped c r) (hg : Term.Canonical f → Term.Canonical g)
+    (hk : Term.Canonical code → Term.Canonical md ∧ Term.Canonical c ∧ Term.Canonical f) :
+    ∃ y, «indexed/4» r g md code = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  unfold «indexed/4»
+  split
+  all_goals first
+    | exact ⟨_, rfl, id⟩
+    | exact ⟨_, rfl, fun hx => by
+        obtain ⟨hmd, hc, hf⟩ := hk hx; have := hm _ _ _ rfl hc; have := hg hf; simp_all [Term.list]⟩
+
+theorem piped_indexed_goal {c f r g pipe md code : Term} (hm : Mapped c r)
+    (hg : Term.Canonical f → Term.Canonical g)
+    (hk : Term.Canonical code → Term.Canonical pipe ∧ Term.Canonical md ∧ Term.Canonical c ∧ Term.Canonical f) :
+    ∃ y, «piped_indexed/5» r g pipe md code = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  unfold «piped_indexed/5»
+  split
+  all_goals first
+    | exact ⟨_, rfl, id⟩
+    | exact ⟨_, rfl, fun hx => by
+        obtain ⟨hp, hmd, hc, hf⟩ := hk hx; have := hm _ _ _ rfl hc; have := hg hf; simp_all [Term.list]⟩
+
+theorem indexed_step {c f md code : Term}
+    (hk : Term.Canonical code → Term.Canonical md ∧ Term.Canonical c ∧ Term.Canonical f) :
+    ∃ y, («with_index/1» c >>= fun r => «listed/1» r >>= fun r' => «pairless/1» f >>= fun g =>
+      «indexed/4» r' g md code) = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  obtain ⟨r, hr, hm⟩ := with_index_spec c
+  obtain ⟨r', hr', hm'⟩ := listed_mapped c r hm
+  obtain ⟨g, hg, hcg⟩ := pairless_spec f
+  simpa [hr, hr', hg] using indexed_goal hm' hcg hk
+
+theorem piped_indexed_step {c f pipe md code : Term}
+    (hk : Term.Canonical code → Term.Canonical pipe ∧ Term.Canonical md ∧ Term.Canonical c ∧ Term.Canonical f) :
+    ∃ y, («with_index/1» c >>= fun r => «listed/1» r >>= fun r' => «pairless/1» f >>= fun g =>
+      «piped_indexed/5» r' g pipe md code) = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  obtain ⟨r, hr, hm⟩ := with_index_spec c
+  obtain ⟨r', hr', hm'⟩ := listed_mapped c r hm
+  obtain ⟨g, hg, hcg⟩ := pairless_spec f
+  simpa [hr, hr', hg] using piped_indexed_goal hm' hcg hk
+
 /-- `fuse/1` returns, and keeps a canonical term canonical. -/
 theorem fuse_spec (x : Term) : ∃ y, «fuse/1» x = .ok y ∧ (Term.Canonical x → Term.Canonical y) := by
   unfold «fuse/1»
@@ -319,6 +428,8 @@ theorem fuse_spec (x : Term) : ∃ y, «fuse/1» x = .ok y ∧ (Term.Canonical x
     | exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
         simp only [«map_new/2», pure_bind]
         exact piped_goal hm' (fun hx => by simp_all [Term.list])
+    | exact indexed_step (fun hx => by simp_all)
+    | exact piped_indexed_step (fun hx => by simp_all)
 
 end Fusion
 

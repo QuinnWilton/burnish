@@ -25,9 +25,11 @@ defmodule Burnish.Formatter do
   The `:relation` option (`t:Burnish.Fusion.relation/0`) chooses what a
   rewrite keeps. Under the default, `:same`, it keeps every value,
   exception and call. `:raises` also lets a rewrite change which
-  exception the code raises and what it calls before raising, never
-  whether it raises or what it returns: it writes
-  `xs |> Enum.map(f) |> Enum.join(", ")` as `xs |> Enum.map_join(", ", f)`.
+  exception the code raises, what it calls before raising, and how a
+  stream's calls interleave with a function's, never whether it raises
+  or what it returns: it writes `xs |> Enum.map(f) |> Enum.join(", ")`
+  as `xs |> Enum.map_join(", ", f)`, and indexes any subject with
+  `Enum.with_index/2`.
   A test's `assert_raise` tells those exceptions apart, so a
   `.formatter.exs` in `lib/` may choose `:raises` where the one in
   `test/` does not:
