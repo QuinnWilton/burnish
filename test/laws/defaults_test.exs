@@ -19,15 +19,39 @@ defmodule Burnish.DefaultsLawsTest do
   # module and function (`map_get`), proved by rewriting with the shorter
   # function's definition: `rfl` proves any default where the longer
   # function is cut off, as a cutoff ignores its arguments.
-  for {module, name, arity, _index, _default} <- Burnish.Defaults.defaults() do
+  #
+  # The equation's arguments are checked too: the longer function's are
+  # the shorter's with the table's default, written in Lean, put at the
+  # table's index (after the dispatcher, for a function that takes one).
+  lean_default = fn
+    nil -> "(.atom \"nil\")"
+    [] -> ".nil"
+    "" -> "empty"
+    atom when is_atom(atom) -> "(.atom \"#{atom}\")"
+    integer when is_integer(integer) -> "(.integer #{integer})"
+  end
+
+  arguments = fn text -> Regex.scan(~r/\([^()]*\)|\S+/, text) |> List.flatten() end
+
+  for {module, name, arity, index, default} <- Burnish.Defaults.defaults() do
     theorem = "#{Macro.underscore(Atom.to_string(module))}_#{name}"
     short = "Elixir.#{module}.«#{name}/#{arity - 1}»"
     long = "Elixir.#{module}.«#{name}/#{arity}»"
 
-    unless File.read!(@postlude) =~
-             ~r/theorem #{theorem}\b[^\n]*:\n\s*#{Regex.escape(short)}[^=\n]*= #{Regex.escape(long)}[^\n]*:= by rw \[#{Regex.escape(short)}\]\n/ do
-      raise "#{@postlude} states no equation #{theorem} between #{short} and #{long}, " <>
-              "proved by rewriting with #{short}"
+    equation =
+      ~r/theorem #{theorem}\b[^\n]*:\n\s*#{Regex.escape(short)} ([^=\n]*) = #{Regex.escape(long)} ([^\n]*) := by rw \[#{Regex.escape(short)}\]\n/
+
+    with [_, short_args, long_args] <- Regex.run(equation, File.read!(@postlude)),
+         short_args = arguments.(short_args),
+         offset = if(List.first(short_args) == "d", do: 1, else: 0),
+         true <-
+           arguments.(long_args) ==
+             List.insert_at(short_args, index + offset, lean_default.(default)) do
+      :ok
+    else
+      _ ->
+        raise "#{@postlude} states no equation #{theorem} that #{short} is #{long} with " <>
+                "#{inspect(default)} at argument #{index}, proved by rewriting with #{short}"
     end
   end
 

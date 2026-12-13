@@ -160,8 +160,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   applied to the default; the file does not compile unless the
   equations name exactly `Defaults.defaults/0`. Prove each by rewriting
   with the shorter function: `rfl` equates any default where Lynx cuts
-  the longer function off, as a cutoff ignores its arguments. One law
-  reaches every pair, as Lynx translates only what a law reaches.
+  the longer function off, as a cutoff ignores its arguments. The file
+  also checks each equation's arguments against the table's default and
+  its index. One law reaches every pair, as Lynx translates only what a
+  law reaches.
 - `test/laws/fusion_test.exs`: the equations `Burnish.Fusion` rests on,
   from `Map`'s and `Enum`'s code (`test/laws/fusion`). `Map.new/1` and
   `Enum.into(_, %{})` agree on what `Enum.map/2` returns. `Map.new/2` is
@@ -204,10 +206,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `k`, at a depth a little past `k`. Ranges, structs and other
   enumerables are checked by the property test in
   `test/burnish/fusion_test.exs` instead.
-- `test/burnish/postludes_test.exs` refuses `sorry`, `admit`, `axiom`
-  and `native_decide` in any postlude: Lynx audits only the axioms a
-  law's proof uses, and no law uses the theorems `Defaults`, `Fusion`
-  and the join rest on.
+- `test/burnish/postludes_test.exs` refuses `sorry`, `admit`, `axiom`,
+  `native_decide`, `+native`, `ofReduceBool` and `trustCompiler` in any
+  postlude: Lynx audits only the axioms a law's proof uses, and no law
+  uses the theorems `Defaults`, `Fusion` and the join rest on.
 - `test/laws/core_test.exs`: the `integer?/1` and `total?/1` analyses
   are sound. `boolean?/1` is proved with the checker, the only group
   that reaches it.
