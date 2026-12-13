@@ -41,7 +41,7 @@ defmodule Burnish.FusionLawsTest do
   end
 
   laws "fusion" do
-    postlude "fusion"
+    postlude ["lists", "fusion"]
 
     # Enumerating a list or a map is what the equations are about; any
     # other enumerable reaches the same `Enum.map/2` call on both sides.

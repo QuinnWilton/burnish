@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.CountedLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -23,6 +24,7 @@ depending on the depth past some `k`.
 namespace CountedLaws
 
 open Lynx
+open Lists
 open Elixir.Burnish.CountedLawsTest
 
 abbrev D (n : Nat) := Dispatcher.ofTable Erlang.program.fun_table n
@@ -49,13 +51,6 @@ theorem counts_put (e : List (Term × Term)) (key : Term) (i : Int)
   split at hq
   · cases hq; exact ⟨i, rfl⟩
   · exact he q v hq
-
-theorem found_some {e : List (Term × Term)} {key v : Term} (h : Term.mapLookup e key = some v) :
-    (e.find? fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1).isSome = true := by
-  unfold Term.mapLookup at h
-  cases hf : e.find? (fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1) with
-  | none => rw [hf] at h; cases h
-  | some p => rfl
 
 /-- From a map of counts, the step returns another. -/
 theorem freq_counts (key acc : Term) (hc : Counts acc) :

@@ -252,8 +252,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   Lynx's terms alone); `test/laws/semantics` (each form stated with
   `andThen`, and evaluation never exhausts) for the groups that reason
   about `Burnish.Core`; `test/laws/lowering` (`lower/1` returns and
-  keeps canonical terms canonical) for the groups that lower; and
-  `test/laws/analyses` (the analyses are sound). Lynx translates only
+  keeps canonical terms canonical) for the groups that lower;
+  `test/laws/analyses` (the analyses are sound); and `test/laws/lists`
+  (facts about lists and `:lists.reverse/2` that mention only Lynx) for
+  the groups about `Enum` and `Map` over lists. Lynx translates only
   what a group reaches, and a postlude may mention nothing else.
 
 Lynx's limits as burnish meets them are in `docs/lynx-limitations.md`:

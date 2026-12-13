@@ -43,7 +43,7 @@ defmodule Burnish.CountedLawsTest do
   def mapped(xs, f), do: Enum.frequencies(Enum.map(xs, fn x -> f.(x) end))
 
   laws "counted" do
-    postlude "counted"
+    postlude ["lists", "counted"]
 
     cutoff_impls Enumerable, except: [List]
     cutoff_impls String.Chars, except: [BitString]

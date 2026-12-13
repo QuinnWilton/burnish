@@ -28,7 +28,7 @@ defmodule Burnish.JoinLawsTest do
   end
 
   laws "join" do
-    postlude "join"
+    postlude ["lists", "join"]
 
     # A list and a map are what the relation is proved on.
     cutoff_impls Enumerable, except: [List, Map]

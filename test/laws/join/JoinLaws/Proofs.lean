@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.JoinLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -30,6 +31,7 @@ in this group).
 
 namespace JoinLaws
 open Lynx
+open Lists
 
 /-- Two runs return the same value whenever either returns one, and so
 raise together, perhaps not the same exception. -/
@@ -59,12 +61,6 @@ theorem Same.bind {a b : Except Exception Term} {k k' : Term → Except Exceptio
 /-- A run that never returns is `Same` as any other that never returns. -/
 theorem Same.of_fails {a b : Except Exception Term} (ha : ∀ v, a ≠ .ok v) (hb : ∀ v, b ≠ .ok v) :
     Same a b := fun v => ⟨fun h => absurd h (ha v), fun h => absurd h (hb v)⟩
-
-/-- A list cell or the empty list, what `is_list/1` accepts. -/
-def IsCell : Term → Prop
-  | .nil => True
-  | .cons _ _ => True
-  | _ => False
 
 theorem lmap_list (d : Dispatcher) (f : Term) (G : Term → Except Exception Term)
     (hG : ∀ x, d.pure f #[x] = G x)
@@ -381,22 +377,6 @@ theorem joined_list (k n : Nat) (xs f : Term) (b : ByteArray) (h : Term.Bitstrin
   · have hi : ∀ l, xs ≠ Term.list l := fun l he => hp ⟨l, he⟩
     exact Same.of_fails (fails_bind (mi_improper _ _ _ _ hi)) (fails_bind (lmap_improper _ _ _ hi))
 
-theorem mapM_head (g : Term → Option Term) (k : Term) (ks : List Term) (v : Term) (vs : List Term)
-    (h : ((k :: ks).mapM g).getD [] = v :: vs) : (([k] : List Term).mapM g).getD [] = [v] := by
-  simp only [List.mapM_cons, List.mapM_nil] at *
-  cases hk : g k with
-  | none => simp [hk] at h
-  | some w =>
-    cases hr : ks.mapM g with
-    | none => simp [hk, hr] at h
-    | some ws => simp_all [Option.bind]
-
-theorem keys_head (k : Term) (ks : List Term) (m : Term) (v : Term) (vs : List Term)
-    (h : Term.getMapKeys (k :: ks) m = v :: vs) : Term.getMapKeys [k] m = [v] := by
-  cases m
-  all_goals simp only [Term.getMapKeys] at h ⊢
-  all_goals first | exact mapM_head _ _ _ _ _ h | simp at h
-
 /-- `Enum.map/2` on a map that is no struct folds it, then reverses. -/
 theorem enum_map_plain (d : Dispatcher) (es : List (Term × Term)) (f : Term)
     (hp : ∀ n, Term.getMapKeys [.atom "__struct__"] (.map es) ≠ [.atom n]) :
@@ -426,39 +406,6 @@ theorem enum_map_plain (d : Dispatcher) (es : List (Term × Term)) (f : Term)
   · rw [h1 _ rfl]
     simp
   · rfl
-
-theorem foldlM_cons {α : Type} (g : α → Except Exception Term) (ps : List α) : ∀ acc : Term,
-    ps.foldlM (fun acc p => g p >>= fun y => pure (Term.cons y acc)) acc =
-      (ps.mapM g >>= fun ys => pure (ys.foldl (fun a y => Term.cons y a) acc)) := by
-  induction ps with
-  | nil => intro acc; rfl
-  | cons p rest ih =>
-    intro acc
-    simp only [List.foldlM_cons, List.mapM_cons]
-    cases g p with
-    | error e => rfl
-    | ok y =>
-      simp only [bind, Except.bind, pure, Except.pure] at ih ⊢
-      rw [ih]
-      cases List.mapM g rest <;> rfl
-
-theorem foldl_cons_list (ys zs : List Term) :
-    ys.foldl (fun a y => Term.cons y a) (Term.list zs) = Term.list (ys.reverse ++ zs) := by
-  induction ys generalizing zs with
-  | nil => rfl
-  | cons y ys ih => simp only [List.foldl_cons, List.reverse_cons, List.append_assoc, List.cons_append,
-      List.nil_append]; exact ih (y :: zs)
-
-/-- Each binding of the map in turn, as a `{key, value}` pair. -/
-abbrev pairs (es : List (Term × Term)) : List Term := (Term.mapEntries es).map fun e => .tuple #[e.1, e.2]
-
-theorem mapM_pairs (G : Term → Except Exception Term) (es : List (Term × Term)) :
-    (pairs es).mapM G = (Term.mapEntries es).mapM fun e => G (.tuple #[e.1, e.2]) := by
-  unfold pairs
-  generalize Term.mapEntries es = l
-  induction l with
-  | nil => rfl
-  | cons e rest ih => simp only [List.map_cons, List.mapM_cons, ih]
 
 theorem fold_plain (n : Nat) (es : List (Term × Term)) (f : Term) :
     Erlang.maps.«fold/3» (Dispatcher.ofTable Erlang.program.fun_table (n + 2))

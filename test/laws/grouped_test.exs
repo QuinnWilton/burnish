@@ -29,7 +29,7 @@ defmodule Burnish.GroupedLawsTest do
   def grouped(xs), do: Enum.group_by(xs, fn {k, _} -> k end, fn {_, v} -> v end)
 
   laws "grouped" do
-    postlude "grouped"
+    postlude ["lists", "grouped"]
 
     cutoff_impls Enumerable, except: [List]
     cutoff_impls String.Chars, except: [BitString]

@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.SetsLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -16,18 +17,7 @@ as in the fusion postlude). So the two are one on any subject.
 namespace SetsLaws
 
 open Lynx
-
-/-- A list cell or the empty list, what `is_list/1` accepts. -/
-def IsCell : Term → Prop
-  | .nil => True
-  | .cons _ _ => True
-  | _ => False
-
-theorem reverse2_cons (l a b : Term) : ∀ r, Erlang.lists.«reverse/2» l (.cons a b) = .ok r → ∃ c e, r = .cons c e := by
-  induction l generalizing a b with
-  | nil => intro r h; simp [Erlang.lists.«reverse/2»] at h; exact ⟨_, _, h.symm⟩
-  | cons x rest _ ih => intro r h; rw [Erlang.lists.«reverse/2»] at h; exact ih _ _ r h
-  | _ => intro r h; simp [Erlang.lists.«reverse/2»] at h
+open Lists
 
 theorem reverse1_cell (x r : Term) (h : Erlang.lists.«reverse/1» x = .ok r) : IsCell r := by
   unfold Erlang.lists.«reverse/1» at h

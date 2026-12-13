@@ -187,16 +187,6 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
 
 /-! Canonical terms. -/
 
-@[simp] theorem canonical_tuple_iff (es : Array Term) :
-    Term.Canonical (.tuple es) ↔ ∀ x ∈ es.toList, Term.Canonical x := by
-  constructor
-  · intro h
-    cases h with
-    | tuple _ hx => exact fun x m => hx x (Array.mem_def.mpr m)
-  · exact fun h => .tuple _ fun x m => h x (Array.mem_def.mp m)
-
-@[simp] theorem canonical_atom (s : String) : Term.Canonical (.atom s) := .atom s
-
 @[simp] theorem canonical_integer (n : Int) : Term.Canonical (.integer n) := .integer n
 
 /-- One step of `at/2` into a child: what holds of the child holds of the

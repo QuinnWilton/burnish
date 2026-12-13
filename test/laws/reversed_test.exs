@@ -57,7 +57,7 @@ defmodule Burnish.ReversedLawsTest do
   def comprehended_not(xs, c, f), do: for(x <- xs, !c.(x), do: f.(x))
 
   laws "reversed" do
-    postlude "reversed"
+    postlude ["lists", "reversed"]
 
     cutoff_impls Enumerable, except: [List]
     cutoff_impls String.Chars, except: [BitString]

@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.GroupedLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -19,6 +20,7 @@ raises on it whatever the map so far.
 namespace GroupedLaws
 
 open Lynx
+open Lists
 open Elixir.Burnish.GroupedLawsTest
 
 abbrev D (n : Nat) := Dispatcher.ofTable Erlang.program.fun_table n
@@ -98,13 +100,6 @@ theorem vals_cons (ps : List (Term × Term)) (k v q : Term) :
 
 theorem holds_nil : Holds [] (.map []) :=
   ⟨[], rfl, fun q => by simp [Term.mapLookup, look, vals]⟩
-
-theorem found_some {e : List (Term × Term)} {key v : Term} (h : Term.mapLookup e key = some v) :
-    (e.find? fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1).isSome = true := by
-  unfold Term.mapLookup at h
-  cases hf : e.find? (fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1) with
-  | none => rw [hf] at h; cases h
-  | some p => rfl
 
 theorem found_exists {e : List (Term × Term)} {key v : Term} (h : Term.mapLookup e key = some v) :
     ∃ a, (∃ x, (a, x) ∈ e) ∧ Term.compareExact (Term.fuel key a) key a = .eq := by
@@ -231,13 +226,6 @@ theorem appended_steps (m : Nat) (l : List Term) :
   rw [← foldl]
   unfold Elixir.Enum.«reduce/3»
   cases l <;> simp [Term.list, Erlang.erlang.«is_list/1», Term.true]
-
-theorem foldl_cons_list (ys zs : List Term) :
-    ys.foldl (fun a y => Term.cons y a) (Term.list zs) = Term.list (ys.reverse ++ zs) := by
-  induction ys generalizing zs with
-  | nil => rfl
-  | cons y ys ih => simp only [List.foldl_cons, List.reverse_cons, List.append_assoc, List.cons_append,
-      List.nil_append]; exact ih (y :: zs)
 
 theorem enum_reverse_list (d : Dispatcher) (l : List Term) :
     Elixir.Enum.«reverse/1» d (Term.list l) = .ok (Term.list l.reverse) := by

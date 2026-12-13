@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.ReversedLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -22,6 +23,7 @@ stated for functions whose calls stop depending on the depth past some
 namespace ReversedLaws
 
 open Lynx
+open Lists
 open Elixir.Burnish.ReversedLawsTest
 
 abbrev D (n : Nat) := Dispatcher.ofTable Erlang.program.fun_table n
@@ -73,13 +75,6 @@ theorem reduce_list (d : Dispatcher) (l : List Term) (acc fn : Term) :
     Elixir.Enum.«reduce/3» d (Term.list l) acc fn = Elixir.Enum.«-reduce/3-lists^foldl/2-/3» d (Term.list l) acc fn := by
   unfold Elixir.Enum.«reduce/3»
   cases l <;> simp [Term.list, Erlang.erlang.«is_list/1», Term.true]
-
-theorem foldl_cons_list (ys zs : List Term) :
-    ys.foldl (fun a y => Term.cons y a) (Term.list zs) = Term.list (ys.reverse ++ zs) := by
-  induction ys generalizing zs with
-  | nil => rfl
-  | cons y ys ih => simp only [List.foldl_cons, List.reverse_cons, List.append_assoc, List.cons_append,
-      List.nil_append]; exact ih (y :: zs)
 
 theorem reverse1_list (l : List Term) : Erlang.lists.«reverse/1» (Term.list l) = .ok (Term.list l.reverse) := by
   match l with

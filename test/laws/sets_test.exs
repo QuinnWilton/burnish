@@ -20,7 +20,7 @@ defmodule Burnish.SetsLawsTest do
   def reached(xs, f, list), do: {MapSet.new(xs, f), MapSet.new(list)}
 
   laws "sets" do
-    postlude "sets"
+    postlude ["lists", "sets"]
 
     cutoff_impls Enumerable, except: [List, Map]
     cutoff_impls String.Chars, except: [BitString]

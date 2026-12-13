@@ -2,6 +2,7 @@ module
 
 public import Elixir.Burnish.FusionLawsTest
 public import Erlang.program
+public import Lists
 
 @[expose] public section
 
@@ -39,12 +40,7 @@ refuses, so it is cut off here and `test/laws/sets` proves the rest.
 namespace FusionLaws
 
 open Lynx
-
-/-- A list cell or the empty list, what `is_list/1` accepts. -/
-def IsCell : Term → Prop
-  | .nil => True
-  | .cons _ _ => True
-  | _ => False
+open Lists
 
 theorem new_cell (d : Dispatcher) (l : Term) (h : IsCell l) :
     Elixir.Map.«new/1» d l = Erlang.maps.«from_list/1» l := by
@@ -55,12 +51,6 @@ theorem into_cell (d : Dispatcher) (l : Term) (h : IsCell l) :
   cases l <;> simp_all [IsCell, Elixir.Enum.«into/2», Elixir.Enum.«into_map/1», Erlang.erlang.«is_list/1»,
     Erlang.erlang.«is_map_key/2», Erlang.erlang.«map_get/2», Term.getMapKeys, Lynx.Except.andAlso_eq,
     Erlang.erlang.«map_size/1», Erlang.erlang.«==/2», Term.mapLookup]
-
-theorem reverse2_cons (l a b : Term) : ∀ r, Erlang.lists.«reverse/2» l (.cons a b) = .ok r → ∃ c e, r = .cons c e := by
-  induction l generalizing a b with
-  | nil => intro r h; simp [Erlang.lists.«reverse/2»] at h; exact ⟨_, _, h.symm⟩
-  | cons x rest _ ih => intro r h; rw [Erlang.lists.«reverse/2»] at h; exact ih _ _ r h
-  | _ => intro r h; simp [Erlang.lists.«reverse/2»] at h
 
 theorem reverse1_cell (x r : Term) (h : Erlang.lists.«reverse/1» x = .ok r) : IsCell r := by
   unfold Erlang.lists.«reverse/1» at h
@@ -143,22 +133,6 @@ theorem fused_not_map (d : Dispatcher) (xs f : Term)
   unfold Elixir.Map.«new/2»
   cases xs <;> simp_all [Term.getMapKeys]
 
-theorem mapM_head (g : Term → Option Term) (k : Term) (ks : List Term) (v : Term) (vs : List Term)
-    (h : ((k :: ks).mapM g).getD [] = v :: vs) : (([k] : List Term).mapM g).getD [] = [v] := by
-  simp only [List.mapM_cons, List.mapM_nil] at *
-  cases hk : g k with
-  | none => simp [hk] at h
-  | some w =>
-    cases hr : ks.mapM g with
-    | none => simp [hk, hr] at h
-    | some ws => simp_all [Option.bind]
-
-theorem keys_head (k : Term) (ks : List Term) (m : Term) (v : Term) (vs : List Term)
-    (h : Term.getMapKeys (k :: ks) m = v :: vs) : Term.getMapKeys [k] m = [v] := by
-  cases m
-  all_goals simp only [Term.getMapKeys] at h ⊢
-  all_goals first | exact mapM_head _ _ _ _ _ h | simp at h
-
 /-- `Enum.map/2` on a map that is no struct folds it, then reverses. -/
 theorem enum_map_plain (d : Dispatcher) (es : List (Term × Term)) (f : Term)
     (hp : ∀ n, Term.getMapKeys [.atom "__struct__"] (.map es) ≠ [.atom n]) :
@@ -189,28 +163,6 @@ theorem enum_map_plain (d : Dispatcher) (es : List (Term × Term)) (f : Term)
     simp
   · rfl
 
-theorem foldlM_cons {α : Type} (g : α → Except Exception Term) (ps : List α) : ∀ acc : Term,
-    ps.foldlM (fun acc p => g p >>= fun y => pure (Term.cons y acc)) acc =
-      (ps.mapM g >>= fun ys => pure (ys.foldl (fun a y => Term.cons y a) acc)) := by
-  induction ps with
-  | nil => intro acc; rfl
-  | cons p rest ih =>
-    intro acc
-    simp only [List.foldlM_cons, List.mapM_cons]
-    cases g p with
-    | error e => rfl
-    | ok y =>
-      simp only [bind, Except.bind, pure, Except.pure] at ih ⊢
-      rw [ih]
-      cases List.mapM g rest <;> rfl
-
-theorem foldl_cons_list (ys zs : List Term) :
-    ys.foldl (fun a y => Term.cons y a) (Term.list zs) = Term.list (ys.reverse ++ zs) := by
-  induction ys generalizing zs with
-  | nil => rfl
-  | cons y ys ih => simp only [List.foldl_cons, List.reverse_cons, List.append_assoc, List.cons_append,
-      List.nil_append]; exact ih (y :: zs)
-
 theorem reverse1_list (l : List Term) : Erlang.lists.«reverse/1» (Term.list l) = .ok (Term.list l.reverse) := by
   match l with
   | [] => rfl
@@ -222,9 +174,6 @@ theorem reverse1_list (l : List Term) : Erlang.lists.«reverse/1» (Term.list l)
     simp only [Term.list] at this
     rw [this, foldl_cons_list (c :: rest) [b, a]]
     simp
-
-/-- Each binding of the map in turn, as a `{key, value}` pair. -/
-abbrev pairs (es : List (Term × Term)) : List Term := (Term.mapEntries es).map fun e => .tuple #[e.1, e.2]
 
 theorem do_map_list (f : Term) (k : Nat) (G : Term → Except Exception Term)
     (hs : ∀ m, k ≤ m → ∀ x, (Dispatcher.ofTable Erlang.program.fun_table m).pure f #[x] = G x)
@@ -252,14 +201,6 @@ theorem do_map_list (f : Term) (k : Nat) (G : Term → Except Exception Term)
       have h2 := congrArg (· >>= fun t => (pure (Term.cons y t) : Except Exception Term)) hrest
       simp only [bind_assoc, pure_bind] at h2
       simpa [Term.list, bind_assoc, pure_bind] using h2
-
-theorem mapM_pairs (G : Term → Except Exception Term) (es : List (Term × Term)) :
-    (pairs es).mapM G = (Term.mapEntries es).mapM fun e => G (.tuple #[e.1, e.2]) := by
-  unfold pairs
-  generalize Term.mapEntries es = l
-  induction l with
-  | nil => rfl
-  | cons e rest ih => simp only [List.map_cons, List.mapM_cons, ih]
 
 theorem new_from_map_eq (d : Dispatcher) (es : List (Term × Term)) (f : Term)
     (hf : Erlang.erlang.«is_function/2» f (.integer 1) = .ok Term.true) :
