@@ -217,22 +217,6 @@ functional induction then gives one case per clause.
 - Would help: translating membership guards over literal lists into
   match arms, or split lemmas for the guard shape.
 
-## A guard that makes recursion terminate is invisible to Lean
-
-`Burnish.UnionFind.find/2` recurses only on a parent that is a smaller
-non-negative integer, checked in the clause's guard, so the id is a
-decreasing measure. Lean still fails to show termination: the guard is
-translated to `Lynx.Except.guard (...) (fun _ => «find/2» ...)`, so the
-recursive call's context carries no hypothesis that the guard held, and
-no `termination_by`/`decreasing_by` suffix can use it.
-
-- Hit in: `test/laws/union_find_test.exs`.
-- Instead: `partial_fixpoint`, and termination proved as a theorem by
-  strong induction on the id, unfolding the fixpoint's equation.
-- Would help: guards translated so their success is a hypothesis in the
-  body (`if h : … then`, or `match h : …`), which would let a
-  `termination_by` suffix name the measure the code already checks.
-
 ## A closure argument lifts a function to the `apply` level
 
 `Burnish.EGraph.term/2` maps over a node's children with
@@ -291,6 +275,34 @@ closes only by reducible `rfl`, which does not unfold the cutoff.
 A cutoff as an `opaque` constant, or one taking its arguments into an
 uninterpreted function, would let such a statement be false where it is
 false.
+
+## A guard's success arrives as `guardPassed`, with no lemma to take it apart
+
+`Burnish.UnionFind.find/2` recurses only on a parent that is a smaller
+non-negative integer, checked in the clause's guard.
+`Lynx.Except.guard_wf` rewrites a guard to an `if` before Lean checks
+termination, so a `decreasing_by` sees that the guard passed, but as
+`guardPassed (andAlso …) = true`. Lynx's lemmas about guards, such as
+`andAlso_eq_true`, are stated over `= .ok (.atom "true")`, and nothing
+links the two, so the proof starts with a lemma of its own:
+
+```lean
+have bridge : ∀ c : Except Lynx.Exception Lynx.Term,
+    Lynx.Except.guardPassed c = true → c = .ok (.atom "true") := by
+  intro c h
+  unfold Lynx.Except.guardPassed at h
+  split at h
+  · simp_all
+  · contradiction
+```
+
+- Hit in: `test/laws/union_find_test.exs`, which proves `find/2`
+  terminates by hand under `partial_fixpoint`. A `termination_by` on
+  the id, `(0, n)` for an integer `n` and `(1, 0)` otherwise (a parent
+  below an id that is no integer may be any integer), works with the
+  lemma above at Lynx `2c7da11`.
+- Would help: `guardPassed c = true ↔ c = .ok Term.true` in Lynx, so a
+  guard's hypothesis takes apart as its operators do.
 
 ## Smaller frictions
 
