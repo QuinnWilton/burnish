@@ -14,57 +14,9 @@ defmodule Burnish.Simplify do
   @type option() ::
           {:iterations, pos_integer()} | {:nodes, pos_integer()} | {:rules, [Check.rule()]}
 
-  @rules [
-    :add_zero,
-    :mul_zero,
-    :add_comm,
-    :if_same,
-    :fold_add,
-    :mul_one,
-    :sub_zero,
-    :sub_same,
-    :eq_same,
-    :if_not,
-    :if_lit,
-    :if_negate,
-    :and_lit,
-    :or_lit,
-    :and_same,
-    :or_same,
-    :not_not,
-    :eq_true,
-    :eq_false,
-    :if_bool,
-    :and_true,
-    :or_false,
-    :if_or,
-    :if_and,
-    :not_eq,
-    :not_ne,
-    :not_lt,
-    :not_gt,
-    :not_le,
-    :not_ge,
-    :ne_same,
-    :ne_true,
-    :ne_false,
-    :if_true,
-    :if_false,
-    :if_not_and,
-    :if_not_or,
-    :nested_and,
-    :nested_or,
-    :and_assoc,
-    :or_assoc,
-    :match_var,
-    :case_subject,
-    :match_self,
-    :match_same
-  ]
-
   @doc "The rules `simplify/2` uses unless given others."
   @spec rules() :: [Check.rule()]
-  def rules, do: @rules
+  def rules, do: Check.rules()
 
   @typedoc "What a simplification gives, and how the checker got there."
   @type result() :: %{term: Core.t(), steps: [Check.step()], checked?: boolean()}
@@ -74,7 +26,7 @@ defmodule Burnish.Simplify do
   def simplify(term, opts \\ []) do
     {g, root} = EGraph.add(EGraph.new(), term)
     written = g.next
-    rules = Keyword.get(opts, :rules, @rules)
+    rules = Keyword.get(opts, :rules, Check.rules())
     budget = Keyword.get(opts, :nodes, 2_000)
     g = saturate(g, Keyword.get(opts, :iterations, 6), budget, rules)
     best = extract(g, EGraph.find(g, root), written)

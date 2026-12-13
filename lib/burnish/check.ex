@@ -15,53 +15,58 @@ defmodule Burnish.Check do
 
   alias Burnish.Core
 
+  # Every rule, in the order `rewrite/2` dispatches on them. The dispatch
+  # clauses, the type and `rules/0` all come from this list.
+  @rules [
+    :add_zero,
+    :mul_zero,
+    :add_comm,
+    :if_same,
+    :fold_add,
+    :mul_one,
+    :sub_zero,
+    :sub_same,
+    :eq_same,
+    :if_not,
+    :if_lit,
+    :if_negate,
+    :and_lit,
+    :or_lit,
+    :and_same,
+    :or_same,
+    :not_not,
+    :eq_true,
+    :eq_false,
+    :if_bool,
+    :and_true,
+    :or_false,
+    :if_or,
+    :if_and,
+    :not_eq,
+    :not_ne,
+    :not_lt,
+    :not_gt,
+    :not_le,
+    :not_ge,
+    :ne_same,
+    :ne_true,
+    :ne_false,
+    :if_true,
+    :if_false,
+    :if_not_and,
+    :if_not_or,
+    :nested_and,
+    :nested_or,
+    :and_assoc,
+    :or_assoc,
+    :match_var,
+    :case_subject,
+    :match_self,
+    :match_same
+  ]
+
   @typedoc "A rewrite rule."
-  @type rule() ::
-          :add_zero
-          | :mul_zero
-          | :add_comm
-          | :if_same
-          | :fold_add
-          | :mul_one
-          | :sub_zero
-          | :sub_same
-          | :eq_same
-          | :if_not
-          | :if_lit
-          | :if_negate
-          | :and_lit
-          | :or_lit
-          | :and_same
-          | :or_same
-          | :not_not
-          | :eq_true
-          | :eq_false
-          | :if_bool
-          | :and_true
-          | :or_false
-          | :if_or
-          | :if_and
-          | :not_eq
-          | :not_ne
-          | :not_lt
-          | :not_gt
-          | :not_le
-          | :not_ge
-          | :ne_same
-          | :ne_true
-          | :ne_false
-          | :if_true
-          | :if_false
-          | :if_not_and
-          | :if_not_or
-          | :nested_and
-          | :nested_or
-          | :and_assoc
-          | :or_assoc
-          | :match_var
-          | :case_subject
-          | :match_self
-          | :match_same
+  @type rule() :: unquote(Enum.reduce(Enum.reverse(@rules), &{:|, [], [&1, &2]}))
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -191,53 +196,16 @@ defmodule Burnish.Check do
   # One function per rule, so each rule's proof is its own theorem: one
   # match over every rule's pattern is more than Lean elaborates in its
   # budget.
+  @doc "Every rule `rewrite/2` knows, each proved by its own theorem."
+  @spec rules() :: [rule()]
+  def rules, do: @rules
+
   @doc "What `rule` rewrites `expr` to, or `:error` if it does not apply."
   @spec rewrite(rule(), Core.t()) :: {:ok, Core.t()} | :error
-  def rewrite(:add_zero, expr), do: add_zero(expr)
-  def rewrite(:mul_zero, expr), do: mul_zero(expr)
-  def rewrite(:add_comm, expr), do: add_comm(expr)
-  def rewrite(:if_same, expr), do: if_same(expr)
-  def rewrite(:fold_add, expr), do: fold_add(expr)
-  def rewrite(:mul_one, expr), do: mul_one(expr)
-  def rewrite(:sub_zero, expr), do: sub_zero(expr)
-  def rewrite(:sub_same, expr), do: sub_same(expr)
-  def rewrite(:eq_same, expr), do: eq_same(expr)
-  def rewrite(:if_not, expr), do: if_not(expr)
-  def rewrite(:if_lit, expr), do: if_lit(expr)
-  def rewrite(:if_negate, expr), do: if_negate(expr)
-  def rewrite(:and_lit, expr), do: and_lit(expr)
-  def rewrite(:or_lit, expr), do: or_lit(expr)
-  def rewrite(:and_same, expr), do: and_same(expr)
-  def rewrite(:or_same, expr), do: or_same(expr)
-  def rewrite(:not_not, expr), do: not_not(expr)
-  def rewrite(:eq_true, expr), do: eq_true(expr)
-  def rewrite(:eq_false, expr), do: eq_false(expr)
-  def rewrite(:if_bool, expr), do: if_bool(expr)
-  def rewrite(:and_true, expr), do: and_true(expr)
-  def rewrite(:or_false, expr), do: or_false(expr)
-  def rewrite(:if_or, expr), do: if_or(expr)
-  def rewrite(:if_and, expr), do: if_and(expr)
-  def rewrite(:not_eq, expr), do: not_eq(expr)
-  def rewrite(:not_ne, expr), do: not_ne(expr)
-  def rewrite(:not_lt, expr), do: not_lt(expr)
-  def rewrite(:not_gt, expr), do: not_gt(expr)
-  def rewrite(:not_le, expr), do: not_le(expr)
-  def rewrite(:not_ge, expr), do: not_ge(expr)
-  def rewrite(:ne_same, expr), do: ne_same(expr)
-  def rewrite(:ne_true, expr), do: ne_true(expr)
-  def rewrite(:ne_false, expr), do: ne_false(expr)
-  def rewrite(:if_true, expr), do: if_true(expr)
-  def rewrite(:if_false, expr), do: if_false(expr)
-  def rewrite(:if_not_and, expr), do: if_not_and(expr)
-  def rewrite(:if_not_or, expr), do: if_not_or(expr)
-  def rewrite(:nested_and, expr), do: nested_and(expr)
-  def rewrite(:nested_or, expr), do: nested_or(expr)
-  def rewrite(:and_assoc, expr), do: and_assoc(expr)
-  def rewrite(:or_assoc, expr), do: or_assoc(expr)
-  def rewrite(:match_var, expr), do: match_var(expr)
-  def rewrite(:case_subject, expr), do: case_subject(expr)
-  def rewrite(:match_self, expr), do: match_self(expr)
-  def rewrite(:match_same, expr), do: match_same(expr)
+  for rule <- @rules do
+    def rewrite(unquote(rule), expr), do: unquote(rule)(expr)
+  end
+
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do

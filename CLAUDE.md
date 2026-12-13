@@ -128,6 +128,7 @@ literal patterns and structural recursion.
   format` prints it. Parses back what it prints, as Elixir's printer can
   change code, and retries with parser-style keyword keys where the
   printer raises. A `:relation` other than `:same` or `:raises` raises.
+  The default rules are `Check.rules/0` but those `@off` names.
   Files under an `:exclude` path (the `:file` `mix format` passes,
   relative to the working directory or to the nearest `.formatter.exs`,
   an umbrella app's) are formatted without rewriting.
@@ -135,8 +136,10 @@ literal patterns and structural recursion.
   steps, deciding each side condition itself, and refuses rather than
   raises on whatever it cannot replay. `rewrite/2` dispatches to one
   function per rule, each proved by its own theorem (`NAME_spec` in
-  `test/laws/check`). Adding a rule means a function, a dispatch clause,
-  a theorem and a `Simplify` matcher. The binder rules' side conditions
+  `test/laws/check`). The rules are one list, `@rules` (`rules/0`), from
+  which the dispatch clauses and `t:rule/0` are generated. Adding a rule
+  means a function, an entry in that list, a theorem and a `Simplify`
+  matcher that finds its left side. The binder rules' side conditions
   (`rebuilds?/2`: plain literals only, tuples of at most 255 elements)
   are what their theorems could prove.
 

@@ -53,48 +53,25 @@ defmodule Burnish.Formatter do
   # Kernel's forms that bind or read their caller's variables by name.
   @scoping [:destructure, :binding, :var!]
 
-  # Off by default: rules that decide by a literal (`if true`,
-  # `false && x`), as a literal condition is often a deliberate switch,
-  # and rules that remove a probable mistake (`x - x`, `x == x`, `a && a`),
+  # Off by default: rules that decide by a literal, as a literal condition
+  # is often a deliberate switch, and rules that remove a probable mistake,
   # as a formatter should not hide what a linter would flag.
-  @rules [
-    :add_zero,
-    :mul_zero,
-    :mul_one,
-    :sub_zero,
-    :add_comm,
-    :if_same,
-    :if_not,
-    :if_negate,
-    :not_not,
-    :eq_true,
-    :eq_false,
-    :if_bool,
-    :and_true,
-    :or_false,
-    :if_or,
-    :if_and,
-    :not_eq,
-    :not_ne,
-    :not_lt,
-    :not_gt,
-    :not_le,
-    :not_ge,
-    :ne_true,
-    :ne_false,
-    :if_true,
-    :if_false,
-    :if_not_and,
-    :if_not_or,
-    :nested_and,
-    :nested_or,
-    :and_assoc,
-    :or_assoc,
-    :match_var,
-    :case_subject,
-    :match_self,
-    :match_same
+  @off [
+    # `1 + 2`: `60 + 60 + 345` says where `465` came from.
+    :fold_add,
+    # `if true`, `false && x`, `true || x`.
+    :if_lit,
+    :and_lit,
+    :or_lit,
+    # `x - x`, `x == x`, `x != x`, `a && a`, `a || a`.
+    :sub_same,
+    :eq_same,
+    :ne_same,
+    :and_same,
+    :or_same
   ]
+
+  @rules Burnish.Check.rules() -- @off
 
   @doc "The rules `format/2` uses unless `:rules` names others."
   @spec default_rules() :: [Burnish.Check.rule()]
