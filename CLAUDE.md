@@ -96,7 +96,9 @@ literal patterns and structural recursion.
   the rest prints as `mix format` prints it. Parses back what it prints,
   as Elixir's printer can change code, and retries with parser-style
   keyword keys where the printer raises. A `:relation` other than
-  `:same` or `:raises` raises.
+  `:same` or `:raises` raises. Files under an `:exclude` path (the
+  `:file` `mix format` passes, relative to the project root) are
+  formatted without rewriting.
 - `Burnish.Check`: the trusted part. Replays the untrusted engine's
   steps, deciding each side condition itself, and refuses rather than
   raises on whatever it cannot replay. `rewrite/2` dispatches to one

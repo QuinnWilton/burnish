@@ -1135,6 +1135,20 @@ defmodule Burnish.FormatterTest do
                  end
   end
 
+  test "formats an excluded file as Elixir does, without rewriting it" do
+    source = "def f(a, b), do: if(a == 1, do: true, else: b)\n"
+    excluded = [burnish: [exclude: ["test/fixtures"]]]
+
+    assert Formatter.format(source, [file: "test/fixtures/shape.ex"] ++ excluded) == source
+    assert Formatter.format(source, [file: "test/fixtures_test.exs"] ++ excluded) =~ "a == 1 || b"
+    assert Formatter.format(source, [file: "lib/shape.ex"] ++ excluded) =~ "a == 1 || b"
+    assert Formatter.format(source, excluded) =~ "a == 1 || b"
+
+    assert_raise ArgumentError, ~r/:exclude option of :burnish to be a list of paths/, fn ->
+      Formatter.format(source, burnish: [exclude: "test/fixtures"])
+    end
+  end
+
   test "prints the code it did not rewrite as Elixir does" do
     # Normalizing the whole file, as `Code.quoted_to_algebra/2` does,
     # printed the keyword below as `[uniq: true] do`.

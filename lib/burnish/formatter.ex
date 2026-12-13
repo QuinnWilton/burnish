@@ -35,6 +35,12 @@ defmodule Burnish.Formatter do
   `test/` does not:
 
       [plugins: [Burnish.Formatter], burnish: [relation: :raises]]
+
+  The `:exclude` option names paths, relative to the project root, whose
+  files burnish formats as Elixir's formatter does without rewriting
+  them: test fixtures written in one shape on purpose, say.
+
+      [plugins: [Burnish.Formatter], burnish: [exclude: ["test/fixtures"]]]
   """
 
   @behaviour Mix.Tasks.Format
@@ -93,6 +99,7 @@ defmodule Burnish.Formatter do
     {burnish, opts} = Keyword.pop(opts, :burnish, [])
     rules = Keyword.get(burnish, :rules, @rules)
     relation = relation!(Keyword.get(burnish, :relation, :same))
+    excluded? = excluded?(Keyword.get(opts, :file), exclude!(Keyword.get(burnish, :exclude, [])))
 
     to_quoted_opts =
       [
@@ -105,7 +112,9 @@ defmodule Burnish.Formatter do
     {forms, comments} = Code.string_to_quoted_with_comments!(contents, to_quoted_opts)
 
     {rewritten, done} =
-      if opaque_calls?(forms), do: {forms, []}, else: rewrite(forms, rules, comments, relation)
+      if excluded? or opaque_calls?(forms),
+        do: {forms, []},
+        else: rewrite(forms, rules, comments, relation)
 
     original = fn ->
       forms |> Code.Formatter.to_algebra([comments: comments] ++ opts) |> render(line_length)
@@ -197,6 +206,27 @@ defmodule Burnish.Formatter do
             inspect(relation)
   end
 
+  defp exclude!(paths) when is_list(paths) do
+    if Enum.all?(paths, &is_binary/1), do: paths, else: exclude_error!(paths)
+  end
+
+  defp exclude!(paths), do: exclude_error!(paths)
+
+  defp exclude_error!(paths) do
+    raise ArgumentError,
+          "expected the :exclude option of :burnish to be a list of paths, got: " <>
+            inspect(paths)
+  end
+
+  # `mix format` names the file it formats; a string given to
+  # `Code.format_string!/2` has none, and is never excluded.
+  defp excluded?(nil, _paths), do: false
+
+  defp excluded?(file, paths) do
+    parts = file |> Path.expand() |> Path.relative_to_cwd() |> Path.split()
+    Enum.any?(paths, &List.starts_with?(parts, Path.split(&1)))
+  end
+
   @doc false
   @spec rewrite(Macro.t(), [Burnish.Check.rule()], [map()], Fusion.relation()) ::
           {Macro.t(), [Positions.position()]}
@@ -236,7 +266,7 @@ defmodule Burnish.Formatter do
   defp pass(forms, names, ctx) do
     # An expression is tried whole before its parts. The positions come
     # from the code as the pass starts, so a rewrite lands only where
-    # `positions/1` still gives the position for the code as it stands,
+    # `positions/2` still gives the position for the code as it stands,
     # which the laws prove evaluated.
     forms
     |> Positions.positions(names)
