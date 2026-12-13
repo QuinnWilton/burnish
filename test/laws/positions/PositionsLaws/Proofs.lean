@@ -264,18 +264,21 @@ theorem call_every (al c f args : Term) (ih : Below al args) :
       have := size_head (.tuple ⟨[f', m', a']⟩) .nil
       have := size_head left (.cons (.tuple ⟨[f', m', a']⟩) .nil)
       have := size_tail left (.cons (.tuple ⟨[f', m', a']⟩) .nil)
-      obtain ⟨rL, hL, eL⟩ := ih left (by omega)
-      obtain ⟨r13, h13, e13⟩ := under_every (.integer 0) rL eL
       rcases is_list_bool a' with hl | hl
       · rcases evaluates_bool f' (.cons left a') al with he | he
-        · obtain ⟨rA, hA, eA⟩ := ih a' (by omega)
+        · obtain ⟨rL, hL, eL⟩ := ih left (by omega)
+          obtain ⟨r13, h13, e13⟩ := under_every (.integer 0) rL eL
+          obtain ⟨rA, hA, eA⟩ := ih a' (by omega)
           obtain ⟨r8, h8, e8⟩ := under_every (.integer 2) rA eA
           obtain ⟨r10, h10, e10⟩ := under_every (.integer 0) r8 e8
           obtain ⟨r11, h11, e11⟩ := under_every (.integer 1) r10 e10
           obtain ⟨r14, h14, e14⟩ := concat_every (P := fun q =>
               «argument?/5» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q al =
                 .ok (.atom "true")) r13 r11
-            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/5».eq_def]; exact hq) r13 e13)
+            (every_mono (by
+              rintro p ⟨q, rfl, hq⟩
+              rw [«argument?/5».eq_def]
+              simp [hl, he, hq, Lynx.Except.guard_ok]) r13 e13)
             (every_mono (by
               rintro p ⟨q1, rfl, q0, rfl, q2, rfl, hq⟩
               rw [«argument?/5».eq_def]
@@ -284,36 +287,10 @@ theorem call_every (al c f args : Term) (ih : Below al args) :
           refine ⟨.cons .nil r15, ?_, Or.inl rfl,
             every_mono (by rintro p ⟨q, rfl, hq⟩; exact Or.inr ⟨q, rfl, hq⟩) r15 e15⟩
           simp [hl, he, hL, hA, h8, h10, h11, h13, h14, h15, Lynx.Except.guard_ok]
-        · obtain ⟨r10, h10, e10⟩ := under_every (P := fun _ => False) (.integer 0) .nil every_nil
-          obtain ⟨r11, h11, e11⟩ := under_every (.integer 1) r10 e10
-          obtain ⟨r14, h14, e14⟩ := concat_every (P := fun q =>
-              «argument?/5» (.atom "pipe") f (.cons left (.cons (.tuple ⟨[f', m', a']⟩) .nil)) q al =
-                .ok (.atom "true")) r13 r11
-            (every_mono (by rintro p ⟨q, rfl, hq⟩; rw [«argument?/5».eq_def]; exact hq) r13 e13)
-            (every_mono (by rintro p ⟨q1, rfl, q0, rfl, ⟨⟩⟩) r11 e11)
-          obtain ⟨r15, h15, e15⟩ := under_every (.integer 2) r14 e14
-          refine ⟨.cons .nil r15, ?_, Or.inl rfl,
-            every_mono (by rintro p ⟨q, rfl, hq⟩; exact Or.inr ⟨q, rfl, hq⟩) r15 e15⟩
-          simp [hl, he, hL, h10, h11, h13, h14, h15, Lynx.Except.guard_ok]
-      · obtain ⟨r15, h15, e15⟩ := under_every (.integer 2) r13 e13
-        refine ⟨.cons .nil r15, ?_, Or.inl rfl, every_mono ?_ r15 e15⟩
-        · simp [hl, hL, h13, h15, Lynx.Except.guard_ok]
-        · rintro p ⟨q, rfl, q0, rfl, hq⟩
-          refine Or.inr ⟨_, rfl, ?_⟩
-          rw [«argument?/5».eq_def]
-          exact hq
+        · exact ⟨_, by simp [hl, he, Lynx.Except.guard_ok], every_one (Or.inl rfl)⟩
+      · exact ⟨_, by simp [hl, Lynx.Except.guard_ok], every_one (Or.inl rfl)⟩
     · split
-      · rename_i form left right _ _ _
-        obtain ⟨rL, hL, eL⟩ := ih left (by
-          have := size_head left (.cons right .nil); omega)
-        obtain ⟨r13, h13, e13⟩ := under_every (.integer 0) rL eL
-        obtain ⟨r15, h15, e15⟩ := under_every (.integer 2) r13 e13
-        refine ⟨.cons .nil r15, ?_, Or.inl rfl, every_mono ?_ r15 e15⟩
-        · simp [hL, h13, h15]
-        · rintro p ⟨q, rfl, q0, rfl, hq⟩
-          refine Or.inr ⟨_, rfl, ?_⟩
-          rw [«argument?/5».eq_def]
-          exact hq
+      · exact ⟨_, rfl, every_one (Or.inl rfl)⟩
       · rcases evaluates_bool f args al with he | he
         · obtain ⟨rA, hA, eA⟩ := ih args (Nat.le_refl _)
           obtain ⟨r2, h2, e2⟩ := under_every (.integer 2) rA eA

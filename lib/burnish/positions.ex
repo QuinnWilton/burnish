@@ -105,19 +105,29 @@ defmodule Burnish.Positions do
   defp call(:quote, _form, _args, _aliased), do: []
 
   # A pipe's right is not an expression of its own, as the pipe adds an
-  # argument to it; only its arguments may be.
+  # argument to it; only its arguments may be. Its left is the call's
+  # first argument, so a macro there receives it as code (`x |> dbg()`)
+  # and it is a position only where the call's arguments are.
   defp call(:pipe, _form, [left, {form, _meta, args}], aliased) when is_list(args) do
-    call =
-      case evaluates_arguments?(form, [left | args], aliased) do
-        true -> under(2, positions(args, aliased))
-        false -> []
-      end
+    case evaluates_arguments?(form, [left | args], aliased) do
+      true ->
+        [
+          []
+          | under(
+              2,
+              concat(
+                under(0, positions(left, aliased)),
+                under(1, under(0, under(2, positions(args, aliased))))
+              )
+            )
+        ]
 
-    [[] | under(2, concat(under(0, positions(left, aliased)), under(1, under(0, call))))]
+      false ->
+        [[]]
+    end
   end
 
-  defp call(:pipe, _form, [left, _right], aliased),
-    do: [[] | under(2, under(0, positions(left, aliased)))]
+  defp call(:pipe, _form, [_left, _right], _aliased), do: [[]]
 
   defp call(:call, form, args, aliased) do
     case evaluates_arguments?(form, args, aliased) do

@@ -34,6 +34,14 @@ defmodule Burnish.PositionsTest do
            ]
   end
 
+  test "a pipe into a call that may be a macro has neither side tried" do
+    # The macro receives the left as code: `dbg` prints it, and `assert`
+    # quotes it in its failure message.
+    assert tried("(x + 0) |> dbg()") == ["(x + 0) |> dbg()"]
+    assert tried("!(a == b) |> assert()") == ["!(a == b) |> assert()"]
+    assert tried("(x + 0) |> foo") == ["(x + 0) |> foo"]
+  end
+
   test "a name is a function only at a function's arity" do
     # `put_in/2` is a macro reading a path; `put_in/3` is a function.
     assert tried("put_in(m[1 + 0], v)") == ["put_in(m[1 + 0], v)"]

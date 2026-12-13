@@ -927,6 +927,17 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  describe "code the core cannot see" do
+    test "keeps a pipe into a macro as written" do
+      for source <- [
+            "def f(a, b), do: !(a == b) |> assert()\n",
+            "def f(xs), do: xs |> Enum.map(fn x -> {x, x} end) |> Map.new() |> dbg()\n"
+          ] do
+        assert format(source) == source
+      end
+    end
+  end
+
   describe "binders" do
     test "writes nested cases that pass on what they do not match as one with" do
       # Ash's `Ash.Type.Union.cast_input/3`.

@@ -11,6 +11,7 @@
 - The formatter turns down three rewrites it used to take, each found reading what burnish did to real code. It writes a `with` only for clauses that match `{:ok, ...}`, so a `case` that matches an error (`{:error, reason} -> throw(...)`) or a shape (`{line, _column} -> line`) and passes the rest on stays a `case`. It no longer leaves out an `else: nil` by negating the condition with `!`: `if valid?(x), do: nil, else: reject(x)` stays, while `if x == :a, do: nil, else: y` still becomes `if x != :a, do: y`. And it leaves a reduce alone that would become a `for` over a pipe, which would print the pipe inside the generator.
 - A `for` that burnish builds keeps its filter on the generator's line.
 - A `cond` of several conditions keeps its clauses wherever it is in the code a rewrite takes, not only where it is the whole of it: one inside a `with` or a `case` clause is no longer merged into an `if` on `||`.
+- A pipe into a call that may be a macro is left as written, its left side included: `!(a == b) |> assert()` and `xs |> Enum.map(f) |> Map.new() |> dbg()` were rewritten inside the macro's argument. The positions law states the corrected table.
 
 ## 0.1.0
 

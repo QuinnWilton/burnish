@@ -100,7 +100,9 @@ literal patterns and structural recursion.
   than proved (`docs/research.md`): without compiling, any call may be a
   macro. A standard module's name the file aliases elsewhere
   (`aliased/1`) is distrusted; a local call to a function the file's one
-  module defines (`locals/1`) is trusted.
+  module defines (`locals/1`) is trusted. A pipe's left is the right
+  call's first argument, so it is a position only where that call's
+  arguments are.
 - `Burnish.Formatter`: the `mix format` plugin. Tries each position
   outermost first, replacing one only if it is still a position of the
   rewritten code and does not call a module by a name the file aliases
@@ -234,8 +236,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   prints instead, and a property test holds the pipeline end to end.
 - `test/laws/positions_test.exs`: every position `Positions.positions/2`
   gives is evaluated, by a table the law states (`evaluated?/3`),
-  whatever the file aliases. `Positions.put/3` puts its code where
-  `at/2` finds it and leaves every other position as it was.
+  whatever the file aliases. A pipe's left counts only where the call
+  on its right evaluates its arguments. `Positions.put/3` puts its code
+  where `at/2` finds it and leaves every other position as it was.
 - Postludes: `test/laws/sides` (what `name?/1` computes, `same_of_eq`)
   for the groups that use `rule/3`; `test/laws/terms` (facts about
   Lynx's terms alone); `test/laws/semantics` (each form stated with

@@ -26,16 +26,20 @@ defmodule Burnish.PositionsLawsTest do
   # Whether the code at `position` in a call's arguments is evaluated. A
   # function's body runs when called, and a clause's, a match's or a
   # generator's right when reached; their heads and lefts are patterns.
-  # Quoted code is data. A pipe runs its left and the arguments of the
-  # call on its right, passing its left as that call's first argument; the
-  # call itself is not an expression of its own. Any other call runs its
+  # Quoted code is data. A pipe passes its left as the first argument of
+  # the call on its right, so it runs its left and that call's arguments
+  # only if the call is a function, or a form that runs them; the call
+  # itself is not an expression of its own. Any other call runs its
   # arguments if it is a function, or a form that runs them.
   @doc false
   def argument?(:binder, _form, [_left, right], [1, 0 | rest], aliased),
     do: evaluated?(right, rest, aliased)
 
-  def argument?(:pipe, _form, [left, _right], [0 | rest], aliased),
-    do: evaluated?(left, rest, aliased)
+  def argument?(:pipe, _form, [left, {form, _meta, args}], [0 | rest], aliased)
+      when is_list(args),
+      do:
+        Positions.evaluates_arguments?(form, [left | args], aliased) and
+          evaluated?(left, rest, aliased)
 
   def argument?(:pipe, _form, [left, {form, _meta, args}], [1, 0, 2 | rest], aliased)
       when is_list(args),
