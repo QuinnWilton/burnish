@@ -588,3 +588,45 @@ goal's `if`.
 
 - Instead: the comparisons in a helper whose returning is already
   proved (`kept/3`), or one `===` per `case`.
+
+## A cutoff cannot cover a call into a module that does not exist
+
+Lynx loaded a callee's module before it looked at the cutoffs, so a
+call into a module the system lacks failed with "unknown module" even
+when the group cut the module off. Elixir 1.20 has no `Dict`, but
+`Enum.group_by/3` keeps a deprecated clause that calls `Dict.update/4`,
+so no law could reach `Enum.group_by/3` at all.
+
+- Hit in: `test/laws/grouped_test.exs`.
+- Fixed in the fork burnish depends on (quinnwilton/lynx,
+  `fix/beam-box/cutoff-unloaded`): such a call is cut off when the
+  module or the function is. `cutoff Dict` still refuses a module that
+  doesn't exist, as it checks for typos, so the group writes
+  `cutoff &:Dict.update/4`.
+
+## `split` reduces one match on a value and leaves its twin
+
+Both sides of the reversed laws branch on the same truthiness test,
+`Term.isMember v [false, nil]`. `split` cases on the first match it
+finds and reduces it, but leaves the same match on the other side of
+the equation unreduced, and `rfl` then fails between a branch and a
+match.
+
+- Instead: generalize the shared subject and case on it once, closing
+  each case on both sides together (the `picked` tactic in
+  `test/laws/reversed`).
+- Would help: a lemma per translated `if` that states it as a Lean
+  `if` on `truthy v`, so both sides rewrite the same way.
+
+## Two translations of one fold
+
+Lynx inlines `Enum.reduce/3`'s list fold into each function that calls
+it under a name of its own (`-frequencies/1-lists^foldl/2-/3`,
+`-frequencies_by/2-...`, `-group_by/3-...`), so each needs its own
+lemma that it is the model's fold, with the same proof.
+
+- Instead: one model (`count`, `steps`) and a short lemma per
+  translation.
+- Would help: the fold translated once and called, or a lemma Lynx
+  emits relating each copy to the one model.
+

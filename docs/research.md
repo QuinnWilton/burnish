@@ -816,6 +816,81 @@ statement must stay. burnish's own Lynx-translated modules keep their
 `case`s, as their proofs follow each translation clause by clause; the
 test that formats burnish with itself runs without the binder rules.
 
+**Can burnish rewrite the loops real code writes by hand? (2026-12-13)**
+Five of them, each proved from `Enum`'s and `Map`'s own code:
+
+- A `case` on `Map.fetch/2` that gives back the value, or a literal where
+  the key is missing, becomes `Map.get/3` (Phoenix's presence tracker).
+- A list `Enum.reduce/3` that conses up from `[]` and is reversed becomes
+  `Enum.map/2` (Lightning's run history, Glific's export).
+- The same with a step that skips some elements becomes a `for` with a
+  filter (Glific's out-of-office days).
+- A reduce that counts with `Map.update(acc, key, 1, &(&1 + 1))` becomes
+  `Enum.frequencies_by/2`, or `Enum.frequencies/1` where the key is the
+  element (Credo's line endings check). A count of what `Enum.map/2`
+  returns becomes a count by the function (Glific's survey results).
+- Under `:raises`, values appended per key with
+  `Map.update(acc, key, [value], &(&1 ++ [value]))` become
+  `Enum.group_by/3` (kafka_ex's round robin assignment).
+
+None of them goes through the engine. They rewrite syntax with a body,
+which the core keeps opaque, so they live in `Fusion.fuse/2` on the
+formatter's path, beside the `:raises` fusions, and `fuse/1`, which
+lowering uses, is unchanged with its proofs. `fuse/2` runs them until
+none applies, as one can open the way to another: Glific maps and then
+counts, which becomes one count by the mapping function. Each makes the
+code smaller, so this ends.
+
+Each law quantifies over closures standing for the parts the rewrite
+moves: the step's condition, the values it conses, the key. The reduce
+and the map or `for` call those closures at the same dispatcher depth,
+so the reversed laws hold for any closure. A `for` compiles to the same
+`reduce` followed by `:lists.reverse/1`, which made the filtered case
+the same proof as the plain one. The counting and grouping laws compare
+a call made directly with one made through `Enum`'s own closure, a level
+deeper, so they hold for closures whose calls stop depending on the
+depth, as the join law does.
+
+The two that gather into a map rest on an invariant rather than on
+steps being equal. From a map of integer counts, `Map.update/4` adding
+one is `Enum.frequencies/1`'s own step, and that step never raises, so
+a count can wait for every call `Enum.map/2` makes first. Appending per
+key and `Enum.group_by/3` don't build the same map at all:
+`group_by` reverses the list and prepends, so it binds its keys in the
+order of their last appearance, where the reduce binds them in the
+order of their first. The law says the maps are equal by `===`, from
+their lookups (`map_compareExact_eq_of_lookup`), not that they are the
+same term. Proving it needed a Lynx fix: `group_by` keeps a deprecated
+clause that calls `Dict`, which Elixir 1.20 no longer has, and Lynx
+loaded a callee's module before it looked at the cutoffs.
+
+The laws cover proper lists. On another enumerable both sides run the
+same `Enumerable.reduce/3`, with steps whose results agree, which a
+property test checks with a stream whose elements send messages, so the
+interleaving of the enumeration's effects with the step's is checked
+too. `group_by` is the exception: it enumerates everything before its
+first step, which is why it needs `:raises`, along with the different
+exception an unmatched element raises.
+
+The syntax checks carry the rest. A step reads its accumulator only
+where the shape says; any other mention of the accumulator's name, or a
+call of `binding/0` or `var!/1`, which could reach it, keeps the
+reduce. That a call in the step is not a macro that reads it some other
+way is the same claim `Positions` makes for every call. Keys and values
+of `group_by` are variables the pattern binds once, so calling them in
+the other order changes nothing, and the pattern keeps every other
+variable as `_`, as a variable named twice would compare.
+
+Run over the real files, every rewrite landed and a second run changed
+nothing, except in Credo's counter and ex_doc's listing, which hold a
+comment inside the reduce: the formatter leaves an expression with a
+comment in it alone. Without the comment, both rewrite. ex_doc's then
+reads worse: its subject is a pipe, which the `for` prints inside its
+generator. Whether to take such a rewrite is the formatter's taste,
+and it doesn't weigh this yet. Built
+code takes only the line of what it replaces, so the comments around it
+stay where they were.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

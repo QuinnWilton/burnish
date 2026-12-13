@@ -81,8 +81,17 @@ literal patterns and structural recursion.
   `Enum.with_index/1` with `fn {x, i} -> ... end` becomes
   `Enum.with_index/2`: under `fuse/1` only on a subject known to be a
   proper list (`list_calls/0`, list literals), as elsewhere the calls
-  interleave with the enumeration's; under `:raises` on any subject. The formatter fuses by the
-  `:relation` option before lowering; `Burnish.Lower` keeps `:same`.
+  interleave with the enumeration's; under `:raises` on any subject.
+  `fuse/2` also rewrites what has a body, which `fuse/1` must not, as
+  its lowering proofs keep it to calls: a `case` on `Map.fetch/2` with
+  a literal fallback as `Map.get/3`, a list reduce that conses and is
+  reversed as `Enum.map/2` or a filtered `for`, a reduce counting with
+  `Map.update/4` as `Enum.frequencies_by/2` or `Enum.frequencies/1`,
+  and, under `:raises`, lists appended per key as `Enum.group_by/3`.
+  These run until none applies (`settled/1`), and decide by syntax
+  that the step reads its accumulator nowhere else (`free?/2`). The
+  formatter fuses by the `:relation` option before lowering;
+  `Burnish.Lower` keeps `:same`.
 - `Burnish.Positions`: where the formatter may rewrite. `positions/2`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments); `at/2` and
@@ -158,6 +167,22 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   stop depending on the depth past `k`), and each call
   `Fusion.list_calls/0` names returns a proper list or raises; the file
   does not compile unless its laws name exactly `list_calls/0`.
+- `test/laws/reversed_test.exs`: on a proper list, a reduce that
+  conses up from `[]` and `Enum.reverse/1` equal `Enum.map/2`, or the
+  `for` with the step's filter, for any closures standing for the
+  step's parts; a `for` compiles to the same reduce and
+  `:lists.reverse/1`.
+- `test/laws/counted_test.exs`: on a proper list, counting with
+  `Map.update/4` is `Enum.frequencies_by/2` or `Enum.frequencies/1`, and
+  a count of `Enum.map/2`'s result is a count by its function, from a
+  map of integer counts (`Counts`) on which the update is `frequencies`'
+  own step and never raises.
+- `test/laws/grouped_test.exs`: the relation the `:raises` group_by
+  rewrite keeps. On a proper list, whenever the reduce appending per
+  key or `Enum.group_by/3` returns a map, the other returns one equal
+  by `===` (not the same term: they bind keys in different orders).
+  Needs the Lynx fork in `mix.exs`, which cuts off the `Dict` call in
+  `group_by`'s deprecated clause (`cutoff &:Dict.update/4`).
 - `test/laws/join_test.exs`: the relation the `:raises` fusion keeps
   (`test/laws/join`). `Enum.map_join/3` returns a value exactly when
   `Enum.map/2` then `Enum.join/2` return it, on lists and non-struct
