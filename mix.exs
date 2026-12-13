@@ -10,11 +10,13 @@ defmodule Burnish.MixProject do
       version: @version,
       elixir: "~> 1.18",
       start_permanent: Mix.env() == :prod,
-      deps: deps() ++ laws_deps(),
+      deps: tooling(deps()) ++ laws_deps(),
       elixirc_paths: elixirc_paths(Mix.env()),
       # Argus reads the beams the Elixir compiler just emitted, so it runs
       # last, and only where it is a dependency.
-      compilers: Mix.compilers() ++ if(Mix.env() in [:dev, :test], do: [:argus], else: []),
+      compilers:
+        Mix.compilers() ++
+          if(Mix.env() in [:dev, :test] and tooling?(), do: [:argus], else: []),
       # The laws load only where Lynx is a dependency (`laws_deps/0`).
       test_load_filters: [&(String.ends_with?(&1, "_test.exs") and not laws_without_lynx?(&1))],
       test_ignore_filters: [&laws_without_lynx?/1],
@@ -56,6 +58,24 @@ defmodule Burnish.MixProject do
       {:stream_data, "~> 1.0", only: [:dev, :test]}
     ]
   end
+
+  # The workspace's tooling: argus, also run as the `:argus` compiler, and
+  # presubmit's commit hooks. Both need Elixir 1.19 and OTP 28, newer than
+  # the oldest toolchains burnish supports, which build without them.
+  # They stay in `deps/0`'s list, where presubmit reads the dependencies.
+  @tooling [:argus_beam, :presubmit]
+
+  defp tooling(deps) do
+    case tooling?() do
+      true -> deps
+      false -> Enum.reject(deps, &(elem(&1, 0) in @tooling))
+    end
+  end
+
+  defp tooling?,
+    do:
+      Version.match?(System.version(), ">= 1.19.0") and
+        String.to_integer(System.otp_release()) >= 28
 
   # Laws proved in Lean (`test/laws`). Lynx builds its Lean library when it
   # compiles, which takes Lean's toolchain and minutes, so it is a
