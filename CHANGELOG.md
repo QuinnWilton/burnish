@@ -8,6 +8,7 @@
 - A list `Enum.reduce/3` conses up from `[]` and `Enum.reverse/1` turns around becomes `Enum.map/2` where every step conses, as in Lightning's run history, and a `for` with a filter where a step skips the element instead, as in Glific's out-of-office settings. The step may branch with `if`, but must not read the accumulator any other way.
 - A list `Enum.reduce/3` that counts into `%{}` with `Map.update(acc, key, 1, &(&1 + 1))` becomes `Enum.frequencies_by/2`, or `Enum.frequencies/1` where the key is the element, as in Credo's line endings check, and a count of what `Enum.map/2` returns becomes a count by the function, as in Glific's survey results. The formatter's rewrites now run until none applies, so one can open the way to the next.
 - Under `:raises`, a list built per key with `Map.update(acc, key, [value], &(&1 ++ [value]))` in a `Enum.reduce/3` from `%{}` becomes `Enum.group_by/3`, as in kafka_ex's round robin assignment, where the key and value are variables the element's pattern binds. An element the pattern doesn't match raises a different exception, after the whole enumeration.
+- A `for` that burnish builds keeps its filter on the generator's line.
 
 ## 0.1.0
 

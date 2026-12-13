@@ -1026,6 +1026,45 @@ defmodule Burnish.FormatterTest do
     end
   end
 
+  describe "loops" do
+    test "writes a reversed reduce that skips elements as a for" do
+      # Glific's `Partners.set_out_of_office_values/1`.
+      assert format("""
+             def f(out_of_office) do
+               Enum.reduce(out_of_office.enabled_days, [], fn x, acc ->
+                 if x.enabled, do: [x.id | acc], else: acc
+               end)
+               |> Enum.reverse()
+             end
+             """) == """
+             def f(out_of_office) do
+               for x <- out_of_office.enabled_days, x.enabled do
+                 x.id
+               end
+             end
+             """
+
+      assert format("""
+             def f(paths, output) do
+               Enum.reduce(paths, [], fn path, acc ->
+                 if File.dir?(path) do
+                   acc
+                 else
+                   [Path.relative_to(path, output) | acc]
+                 end
+               end)
+               |> Enum.reverse()
+             end
+             """) == """
+             def f(paths, output) do
+               for path <- paths, !File.dir?(path) do
+                 Path.relative_to(path, output)
+               end
+             end
+             """
+    end
+  end
+
   test "leaves alone a case on an integer or with a clause that binds" do
     # `case x do 1 -> ...` does not match `1.0`, which `x == 1` takes.
     for source <- [

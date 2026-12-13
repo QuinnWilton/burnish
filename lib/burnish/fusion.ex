@@ -550,16 +550,23 @@ defmodule Burnish.Fusion do
     do: {:|>, pipe, [xs, {map, meta, [{:fn, fm, [{:->, am, [[x], body]}]}]}]}
 
   defp stepped({:keep, x, c, e}, _map, meta, xs, _pipe, _code),
-    do: {:for, line(meta), [{:<-, [], [x, xs]}, c, [do: e]]}
+    do: {:for, line(meta), [{:<-, [], [x, xs]}, at_line(c, meta), [do: e]]}
 
   defp stepped({:drop, x, c, e}, _map, meta, xs, _pipe, _code),
-    do: {:for, line(meta), [{:<-, [], [x, xs]}, {:!, [], [c]}, [do: e]]}
+    do: {:for, line(meta), [{:<-, [], [x, xs]}, {:!, line(meta), [at_line(c, meta)]}, [do: e]]}
 
   defp stepped(_error, _map, _meta, _xs, _pipe, code), do: code
 
   # Only the line, so that comments stay where they were and the `for`
   # prints as one written afresh would.
   defp line(meta), do: Keyword.take(meta, [:line])
+
+  # The filter moves up from the step's `if` to the `for`'s line: on the
+  # line it had, Elixir's printer would start it on a line of its own.
+  defp at_line({form, filter_meta, args}, meta) when is_list(filter_meta),
+    do: {form, Keyword.merge(filter_meta, line(meta)), args}
+
+  defp at_line(filter, _meta), do: filter
 
   # `fn x, acc -> body end` of one clause, two distinct variables and a
   # body that reads `acc` only as the tail it conses onto.
