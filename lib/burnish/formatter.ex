@@ -314,6 +314,9 @@ defmodule Burnish.Formatter do
          true <- if_operands(raised) <= if_operands(ast),
          true <- mixed_junctions(raised) <= mixed_junctions(ast),
          true <- bare_withs(raised) <= bare_withs(ast),
+         true <- unhappy_withs(raised) <= unhappy_withs(ast),
+         true <- negated_conditions(raised) <= negated_conditions(ast),
+         true <- piped_generators(raised) <= piped_generators(ast),
          true <- long_operands(raised) <= long_operands(ast),
          true <- keeps_clauses?(ast, raised),
          true <- keeps_statement?(ast, raised, ctx.discarded?),
@@ -425,6 +428,87 @@ defmodule Burnish.Formatter do
 
     count
   end
+
+  # A `with` reads as the steps of a success: each clause matches
+  # `{:ok, ...}` and anything else is passed on. One that matches an error
+  # (`with {:error, reason} <- query(x)`) or a shape (`with {line, _} <-
+  # location(t)`) reads backwards, and the `case` it came from showed both
+  # sides. A rewrite may keep such clauses but not make them.
+  defp unhappy_withs(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {:with, _meta, [_ | _] = args} = node, count ->
+          {node, count + Enum.count(args, &unhappy_clause?/1)}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  defp unhappy_clause?({:<-, _meta, [pattern, _value]}), do: not ok_tuple?(pattern)
+  defp unhappy_clause?(_arg), do: false
+
+  # `{:ok, x}`, or a tuple that leads with one: kafka_ex's
+  # `{{:ok, metadata}, state}` is a success with the state beside it.
+  defp ok_tuple?({:__block__, _meta, [single]}), do: ok_tuple?(single)
+  defp ok_tuple?({tag, _second}), do: ok?(tag) or ok_tuple?(tag)
+  defp ok_tuple?({:{}, _meta, [tag | _rest]}), do: ok?(tag) or ok_tuple?(tag)
+  defp ok_tuple?(_pattern), do: false
+
+  defp ok?({:__block__, _meta, [single]}), do: ok?(single)
+  defp ok?(tag), do: tag == :ok
+
+  # Leaving out an `else: nil` costs a negation: `if valid?(x), do: nil,
+  # else: reject(x)` as `if !valid?(x), do: reject(x)`. The author put
+  # the case that does nothing first, and the `!` makes the condition
+  # read the other way round. A comparison turns round without one
+  # (`if x != :a`), which is fine. The conditions of `if`, `unless` and
+  # `cond` are counted together, so a `cond` clause on `not x` may still
+  # become an `if not x`: a rewrite may move a negated condition but not
+  # make one.
+  defp negated_conditions(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {form, _meta, [condition | _]} = node, count when form in [:if, :unless] ->
+          {node, count + negations([condition])}
+
+        {:cond, _meta, [[{_do, clauses}]]} = node, count when is_list(clauses) ->
+          {node, count + negations(for {:->, _arrow, [[c], _body]} <- clauses, do: c)}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  defp negations(conditions), do: Enum.count(conditions, &negation?/1)
+
+  defp negation?({:__block__, _meta, [single]}), do: negation?(single)
+  defp negation?({op, _meta, [_operand]}) when op in [:!, :not], do: true
+  defp negation?(_condition), do: false
+
+  # A pipe that led into a reduce reads top to bottom, but as a `for`'s
+  # generator it prints between `<-` and the filter, split over lines
+  # (ex_doc's `copy_assets/2`). A rewrite may keep such a generator but
+  # not make one.
+  defp piped_generators(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {:for, _meta, args} = node, count when is_list(args) ->
+          {node, count + Enum.count(args, &piped_generator?/1)}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  defp piped_generator?({:<-, _meta, [_pattern, {:|>, _pipe_meta, [_, _]}]}), do: true
+  defp piped_generator?(_arg), do: false
 
   defp binding_clause?({:<-, _meta, [pattern, _value]}) do
     case Lower.pattern(pattern) do

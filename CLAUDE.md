@@ -109,8 +109,13 @@ literal patterns and structural recursion.
   bind nothing (`bare_withs/1`), a junction of a boolean and a value
   (`ok? && insert(x)`, `mixed_junctions/1`), a junction whose operand
   prints over several lines, a `cond` of several conditions anything but
-  a `cond` of as many clauses (`keeps_clauses?/2`), or a discarded
-  conditional anything but a conditional (`keeps_statement?/3`).
+  a `cond` of as many clauses (`keeps_clauses?/2`), a discarded
+  conditional anything but a conditional (`keeps_statement?/3`), a `with`
+  clause matching anything but `{:ok, ...}` (`unhappy_withs/1`), an `if`
+  or `cond` clause on a `!` or `not` (`negated_conditions/1`), or a `for`
+  whose generator is a pipe (`piped_generators/1`). Each such check
+  counts its shape and refuses a rewrite that adds one, so an author's
+  own is kept.
   Normalizes only the code a rewrite built, so the rest prints as `mix
   format` prints it. Parses back what it prints, as Elixir's printer can
   change code, and retries with parser-style keyword keys where the

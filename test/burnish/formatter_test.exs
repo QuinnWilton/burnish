@@ -66,26 +66,37 @@ defmodule Burnish.FormatterTest do
     assert format("unless ok?(x), do: run(x)\n") == "unless ok?(x), do: run(x)\n"
   end
 
-  test "leaves out an else of nil, negating the condition" do
-    source = """
-    if valid?(x) do
-      nil
-    else
-      reject(x)
-    end
-    """
-
-    assert format(source) == """
-           if !valid?(x) do
-             reject(x)
-           end
-           """
-
+  test "leaves out an else of nil where the condition turns round without a negation" do
     assert format("if x == :a, do: nil, else: y\n") == "if x != :a, do: y\n"
     assert format("if offset > size, do: nil, else: y\n") == "if offset <= size, do: y\n"
 
-    # A negation in parentheses reads no better than the `nil` it drops.
+    # A negation the author wrote may move from a `cond` to an `if`
+    # (haruspex's `ADT.check_positive/2`).
+    assert format("""
+           cond do
+             not mentions_any?(names, type) -> :ok
+             true -> check(names, type)
+           end
+           """) == """
+           if not mentions_any?(names, type) do
+             :ok
+           else
+             check(names, type)
+           end
+           """
+
     for kept <- [
+          # A `!` makes the condition read the other way round, and the
+          # author put the case that does nothing first.
+          """
+          if valid?(x) do
+            nil
+          else
+            reject(x)
+          end
+          """,
+          "if Runtime.module?(mod), do: nil, else: InstrId.func_id(mod, name, arity)\n",
+          # A negation in parentheses reads no better than the `nil` it drops.
           "if a or b, do: nil, else: y\n",
           "if x in xs, do: nil, else: y\n",
           "if x && y, do: nil, else: z\n"
@@ -944,6 +955,24 @@ defmodule Burnish.FormatterTest do
              """
     end
 
+    test "writes a with for a success that carries more beside it" do
+      # kafka_ex's `Client.update_metadata/2`.
+      assert format("""
+             def f(ctx, state) do
+               case handle_request_with_retry(ctx, state) do
+                 {{:ok, metadata}, updated} -> {{:ok, metadata}, %{updated | metadata: metadata}}
+                 error_result -> error_result
+               end
+             end
+             """) == """
+             def f(ctx, state) do
+               with {{:ok, metadata}, updated} <- handle_request_with_retry(ctx, state) do
+                 {{:ok, metadata}, %{updated | metadata: metadata}}
+               end
+             end
+             """
+    end
+
     test "drops a with or a case that gives back what it matched" do
       # Pleroma's `SideEffects.handle_object_creation/3`.
       assert format("""
@@ -1019,6 +1048,25 @@ defmodule Burnish.FormatterTest do
                 other -> other
               end
             end
+            """,
+            # A `with` that matches an error reads backwards (roux's
+            # `Runtime.query!/3`).
+            """
+            def f(db, name, key) do
+              case query(db, name, key) do
+                {:error, reason} -> throw({:roux_query_error, reason})
+                result -> result
+              end
+            end
+            """,
+            # So does one that matches a shape rather than a success.
+            """
+            def f(token) do
+              case :erl_scan.location(token) do
+                {line, _column} -> line
+                line -> line
+              end
+            end
             """
           ] do
         assert format(source) == source
@@ -1062,6 +1110,27 @@ defmodule Burnish.FormatterTest do
                end
              end
              """
+    end
+
+    test "leaves a reduce alone that a for would take a pipe into" do
+      # ex_doc's `Formatter.copy_assets/2`: the pipe would print between
+      # `<-` and the filter.
+      source = """
+      def f(dir_or_files, target_dir, output) do
+        dir_or_files
+        |> File.cp_r!(target_dir, dereference_symlinks: true)
+        |> Enum.reduce([], fn path, acc ->
+          if File.dir?(path) do
+            acc
+          else
+            [Path.relative_to(path, output) | acc]
+          end
+        end)
+        |> Enum.reverse()
+      end
+      """
+
+      assert format(source) == source
     end
   end
 
@@ -1439,7 +1508,7 @@ defmodule Burnish.FormatterTest do
     # The clause's binding is the clause's alone, so it is one call.
     source = """
     def f(c, x) do
-      if c do
+      if c == :a do
         nil
       else
         y = g(x)
@@ -1450,7 +1519,7 @@ defmodule Burnish.FormatterTest do
 
     assert format(source) == """
            def f(c, x) do
-             if !c do
+             if c != :a do
                y = g(x)
                h(y)
              end
