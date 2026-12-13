@@ -58,6 +58,10 @@ defmodule Burnish.Check do
           | :nested_or
           | :and_assoc
           | :or_assoc
+          | :match_var
+          | :case_subject
+          | :match_self
+          | :match_same
 
   @typedoc """
   One step of a rewrite: a rule and the path of what it rewrites, or a
@@ -230,6 +234,10 @@ defmodule Burnish.Check do
   def rewrite(:nested_or, expr), do: nested_or(expr)
   def rewrite(:and_assoc, expr), do: and_assoc(expr)
   def rewrite(:or_assoc, expr), do: or_assoc(expr)
+  def rewrite(:match_var, expr), do: match_var(expr)
+  def rewrite(:case_subject, expr), do: case_subject(expr)
+  def rewrite(:match_self, expr), do: match_self(expr)
+  def rewrite(:match_same, expr), do: match_same(expr)
   def rewrite(_rule, _expr), do: :error
 
   defp add_zero({:op, :add, x, {:lit, 0}}) do
@@ -519,4 +527,61 @@ defmodule Burnish.Check do
 
   defp or_assoc({:or, a, {:or, b, c}}), do: {:ok, {:or, {:or, a, b}, c}}
   defp or_assoc(_expr), do: :error
+
+  defp match_var({:match, {:pvar, v}, {:var, w}, _e}) do
+    case v === w do
+      true -> {:ok, {:subject}}
+      false -> :error
+    end
+  end
+
+  defp match_var(_expr), do: :error
+
+  defp case_subject({:case, s, {:subject}}), do: {:ok, s}
+  defp case_subject(_expr), do: :error
+
+  defp match_self({:match, p, t, e}) do
+    names = Core.names(p, [])
+
+    case rebuilds?(p, t) and Core.distinct?(names) and not Core.member?(0, names) do
+      true -> {:ok, {:match, p, {:subject}, e}}
+      false -> :error
+    end
+  end
+
+  defp match_self(_expr), do: :error
+
+  defp match_same({:match, p, {:subject}, {:subject}}) do
+    case Core.member?(0, Core.names(p, [])) do
+      false -> {:ok, {:subject}}
+      true -> :error
+    end
+  end
+
+  defp match_same(_expr), do: :error
+
+  @doc """
+  Whether `expr` builds what `pattern` matched, from its variables and
+  literals. A literal is an atom, an integer or `[]`, which only itself
+  matches exactly; another term can be `===` to a literal without being
+  it (a map's keys in another order). A tuple's elements are a short
+  closed list, so the tuple matched is one `List.to_tuple/1` can build.
+  """
+  @spec rebuilds?(Core.pattern(), Core.t()) :: boolean()
+  def rebuilds?({:pvar, v}, {:var, w}), do: v === w
+  def rebuilds?({:plit, l}, {:lit, m}), do: plain?(l) and l === m
+  def rebuilds?({:pcons, ph, pt}, {:cons, h, t}), do: rebuilds?(ph, h) and rebuilds?(pt, t)
+  def rebuilds?({:ptuple, pl}, {:tuple, l}), do: elements(pl) <= 255 and rebuilds?(pl, l)
+  def rebuilds?(_pattern, _expr), do: false
+
+  defp plain?(l), do: is_atom(l) or is_integer(l) or l === []
+
+  # The number of elements of a list pattern that ends in `[]`, or more
+  # than a tuple pattern may have.
+  defp elements({:pcons, _h, t}), do: 1 + elements(t)
+  defp elements({:plit, []}), do: 0
+  defp elements(_pattern), do: 256
+
+  defdelegate names(pattern, acc), to: Core
+  defdelegate distinct?(names), to: Core
 end

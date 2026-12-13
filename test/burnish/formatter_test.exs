@@ -898,6 +898,134 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  describe "binders" do
+    test "writes nested cases that pass on what they do not match as one with" do
+      # Ash's `Ash.Type.Union.cast_input/3`.
+      assert format("""
+             def f(types, type, cast_fn, value) do
+               case Keyword.fetch(types, type) do
+                 {:ok, config} ->
+                   case cast_fn.(config[:type], value, config[:constraints]) do
+                     {:ok, casted_value} ->
+                       {:ok, %Ash.Union{value: casted_value, type: type}}
+
+                     other ->
+                       other
+                   end
+
+                 other ->
+                   other
+               end
+             end
+             """) == """
+             def f(types, type, cast_fn, value) do
+               with {:ok, config} <- Keyword.fetch(types, type),
+                    {:ok, casted_value} <- cast_fn.(config[:type], value, config[:constraints]) do
+                 {:ok, %Ash.Union{value: casted_value, type: type}}
+               end
+             end
+             """
+    end
+
+    test "writes a case that passes on what it does not match as a with" do
+      assert format("""
+             def f(x) do
+               case Repo.insert(x) do
+                 {:ok, user} -> {:ok, Map.put(user, :new, true)}
+                 other -> other
+               end
+             end
+             """) == """
+             def f(x) do
+               with {:ok, user} <- Repo.insert(x) do
+                 {:ok, Map.put(user, :new, true)}
+               end
+             end
+             """
+    end
+
+    test "drops a with or a case that gives back what it matched" do
+      # Pleroma's `SideEffects.handle_object_creation/3`.
+      assert format("""
+             def f(object, meta) do
+               with {:ok, object, meta} <- Pipeline.common_pipeline(object, meta) do
+                 {:ok, object, meta}
+               end
+             end
+             """) == """
+             def f(object, meta) do
+               Pipeline.common_pipeline(object, meta)
+             end
+             """
+
+      assert format("""
+             def f(x) do
+               case g(x) do
+                 {:ok, y} -> {:ok, y}
+                 other -> other
+               end
+             end
+             """) == """
+             def f(x) do
+               g(x)
+             end
+             """
+    end
+
+    test "leaves alone what a with would change or make harder to read" do
+      for source <- [
+            # A `case` raises on what no clause matches, where a `with`
+            # would give it back.
+            """
+            def f(x) do
+              case g(x) do
+                {:ok, y} -> h(y)
+                :error -> :error
+              end
+            end
+            """,
+            # A pattern that names a variable twice compares the two.
+            """
+            def f(x) do
+              case g(x) do
+                {:ok, y, y} -> h(y)
+                other -> other
+              end
+            end
+            """,
+            # A match in a pattern, which the core does not model.
+            """
+            def f(x) do
+              case g(x) do
+                {:ok, y} -> h(y)
+                {:error, _} = e -> e
+              end
+            end
+            """,
+            # A `with` whose clauses bind nothing reads as a test.
+            """
+            def f(x) do
+              case g(x) do
+                nil -> h(x)
+                found -> found
+              end
+            end
+            """,
+            # A guard.
+            """
+            def f(x) do
+              case g(x) do
+                {:ok, y} when y > 0 -> h(y)
+                other -> other
+              end
+            end
+            """
+          ] do
+        assert format(source) == source
+      end
+    end
+  end
+
   test "leaves alone a case on an integer or with a clause that binds" do
     # `case x do 1 -> ...` does not match `1.0`, which `x == 1` takes.
     for source <- [
@@ -1252,9 +1380,14 @@ defmodule Burnish.FormatterTest do
   test "prints a file with nothing to simplify as Elixir's formatter does" do
     # burnish's own modules keep a `case` where a `with` would do, as
     # Lynx translates them and the Lean proofs follow each translation.
+    rules = Formatter.default_rules() -- [:match_var, :case_subject, :match_self, :match_same]
+
     for file <- Path.wildcard("lib/**/*.ex") do
       source = File.read!(file)
-      assert format(source) == IO.iodata_to_binary([Code.format_string!(source), ?\n]), file
+
+      assert Formatter.format(source, burnish: [rules: rules]) ==
+               IO.iodata_to_binary([Code.format_string!(source), ?\n]),
+             file
     end
   end
 

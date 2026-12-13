@@ -55,7 +55,11 @@ defmodule Burnish.Simplify do
     :nested_and,
     :nested_or,
     :and_assoc,
-    :or_assoc
+    :or_assoc,
+    :match_var,
+    :case_subject,
+    :match_self,
+    :match_same
   ]
 
   @doc "The rules `simplify/2` uses unless given others."
@@ -377,6 +381,51 @@ defmodule Burnish.Simplify do
              {tag, {tag, a_any, b1_any}, b2_any}}
 
     lit ++ same ++ unit ++ assoc
+  end
+
+  # A clause that gives back its variable, or builds its pattern again,
+  # gives back the subject.
+  defp matches(g, {:match, p, t, e}, w, m) do
+    e_any = witness(g, w, e)[:any]
+
+    var =
+      case p do
+        {:pvar, v} ->
+          if {:var, v} in Map.get(m, EGraph.find(g, t), []),
+            do: [{:match_var, {:match, p, {:var, v}, e_any}, {:subject}}],
+            else: []
+
+        _other ->
+          []
+      end
+
+    t_any = witness(g, w, t)[:any]
+    names = Core.names(p, [])
+    bare? = not Core.member?(0, names)
+
+    self =
+      if Check.rebuilds?(p, t_any) and Core.distinct?(names) and bare?,
+        do: [{:match_self, {:match, p, t_any, e_any}, {:match, p, {:subject}, e_any}}],
+        else: []
+
+    subject_class = Map.get(m, EGraph.find(g, t), [])
+    else_class = Map.get(m, EGraph.find(g, e), [])
+
+    same =
+      if bare? and {:subject} in subject_class and {:subject} in else_class,
+        do: [{:match_same, {:match, p, {:subject}, {:subject}}, {:subject}}],
+        else: []
+
+    var ++ self ++ same
+  end
+
+  defp matches(g, {:case, s, c}, w, m) do
+    if {:subject} in Map.get(m, EGraph.find(g, c), []) do
+      s_any = witness(g, w, s)[:any]
+      [{:case_subject, {:case, s_any, {:subject}}, s_any}]
+    else
+      []
+    end
   end
 
   defp matches(_g, _node, _w, _m), do: []

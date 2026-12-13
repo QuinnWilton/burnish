@@ -598,6 +598,314 @@ theorem match_keeps (p x env : Term) : ∀ e, env = .map e →
       | (exfalso; excluded n1) | (exfalso; excluded n2) | (exfalso; excluded n3)
       | (exfalso; excluded n4) | (exfalso; excluded n5)
 
+/-! A clause body that builds back what its pattern matched gives the
+subject. -/
+
+theorem proper_list (L : List Term) : «proper?/1» (Term.list L) = .ok (.atom "true") := by
+  induction L with
+  | nil => rw [«proper?/1».eq_def]; simp [Term.list, pure, Except.pure]
+  | cons h t ih => rw [«proper?/1».eq_def]; simpa [Term.list] using ih
+
+theorem elements_int (pl : Term) : ∃ k : Int, 0 ≤ k ∧ «elements/1» pl = .ok (.integer k) := by
+  induction pl using «elements/1».induct with
+  | case1 h t ih =>
+    obtain ⟨k, hk, e⟩ := ih
+    refine ⟨1 + k, by omega, ?_⟩
+    rw [«elements/1».eq_def]
+    simp [e, bind, Except.bind]
+  | case2 => exact ⟨0, by omega, by rw [«elements/1».eq_def]; rfl⟩
+  | case3 pl n1 n2 =>
+    refine ⟨256, by omega, ?_⟩
+    rw [«elements/1».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · exact (n2 rfl).elim
+    · rfl
+
+/-- A list pattern of few elements matches only a list of as many. -/
+theorem short_length (L : List Term) : ∀ pl (k : Int) env b, «elements/1» pl = .ok (.integer k) →
+    k ≤ 255 → «match/3» pl (Term.list L) env = .ok (.tuple ⟨[.atom "ok", b]⟩) →
+    (L.length : Int) ≤ k := by
+  induction L with
+  | nil =>
+    intro pl k env b he _ _
+    obtain ⟨k', hk', e⟩ := elements_int pl
+    rw [e] at he; simp at he; subst he
+    simpa using hk'
+  | cons a L' ih =>
+    intro pl k env b he hk hm
+    rw [«elements/1».eq_def] at he
+    split at he
+    · rename_i h t
+      obtain ⟨k', hk', e⟩ := elements_int t
+      simp [e, bind, Except.bind] at he
+      subst he
+      rw [«match/3».eq_def] at hm
+      simp only [Term.list] at hm
+      try dsimp only at hm
+      cases h1 : «match/3» h a env with
+      | error e => simp [h1, bind, Except.bind] at hm
+      | ok r =>
+        simp only [h1, bind, Except.bind] at hm
+        split at hm
+        · have := ih t k' _ b e (by omega) hm
+          simp; omega
+        · simp [pure, Except.pure] at hm
+        · simp at hm
+    · rw [«match/3».eq_def] at hm
+      simp [Term.list, bind, Except.bind, Erlang.erlang.«=:=/2», pure, Except.pure] at hm
+    · simp [pure, Except.pure] at he
+      omega
+
+theorem plain_bool (l : Term) : IsBool («plain?/1» l) := by
+  unfold «plain?/1»
+  cases l <;> simp [IsBool, Erlang.erlang.«is_atom/1», Erlang.erlang.«is_integer/1»,
+    Erlang.erlang.«=:=/2», Term.true, Term.false]
+  all_goals (split <;> simp)
+
+theorem rebuilds_bool (p t : Term) : IsBool («rebuilds?/2» p t) := by
+  induction p, t using «rebuilds?/2».induct with
+  | case1 v w => rw [«rebuilds?/2».eq_def]; exact exact_bool v w
+  | case2 l m => rw [«rebuilds?/2».eq_def]; exact andAlso_bool (plain_bool l) (exact_bool l m)
+  | case3 ph pt h t ih1 ih2 => rw [«rebuilds?/2».eq_def]; exact andAlso_bool ih1 ih2
+  | case4 pl l ih =>
+    rw [«rebuilds?/2».eq_def]
+    obtain ⟨k, -, e⟩ := elements_int pl
+    simp only [e, bind, Except.bind, Erlang.erlang.«=</2_integers»]
+    refine andAlso_bool ?_ ih
+    split <;> simp [IsBool, Term.true, Term.false]
+  | case5 p t n1 n2 n3 n4 =>
+    rw [«rebuilds?/2».eq_def]
+    split
+    all_goals first
+      | exact (n1 _ _ rfl rfl).elim | exact (n2 _ _ rfl rfl).elim
+      | exact (n3 _ _ _ _ rfl rfl).elim | exact (n4 _ _ rfl rfl).elim
+      | simp [IsBool, pure, Except.pure, Term.false]
+
+theorem distinct_bool (l : Term) : IsBool («distinct?/1» l) := by
+  induction l using «distinct?/1».induct with
+  | case1 o rest ih =>
+    rw [«distinct?/1».eq_def]
+    rcases Lowering.member_bool' o rest with h | h <;>
+      simp [h, bind, Except.bind, Erlang.erlang.«not/1», IsBool, Term.true, Term.false]
+    exact ih
+  | case2 l n1 =>
+    rw [«distinct?/1».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · simp [IsBool, pure, Except.pure]
+
+/-- What `rebuilds?/2` accepts evaluates, where the pattern's names have
+what the match bound them to, to what the pattern matched. -/
+theorem rebuild (p t : Term) : «rebuilds?/2» p t = .ok (.atom "true") →
+    ∀ acc l, «names/2» p acc = .ok l → «distinct?/1» l = .ok (.atom "true") →
+    ∀ x e e1, «match/3» p x (.map e) = .ok (.tuple ⟨[.atom "ok", .map e1]⟩) →
+    ∀ e', (∀ q, Bound q p → Term.mapLookup e' q = Term.mapLookup e1 q) →
+    ∀ st, «eval/3» t (.map e') st = .ok (R x st) := by
+  induction p, t using «rebuilds?/2».induct with
+  | case1 v w =>
+    intro hr acc l hl hd x e e1 hm e' agree st
+    rw [«rebuilds?/2».eq_def] at hr
+    have hvw := (exact_true_iff v w).mp hr
+    rw [«match/3».eq_def] at hm
+    simp [bind, Except.bind, pure, Except.pure] at hm
+    subst hm
+    have hb : Bound w (.tuple ⟨[.atom "pvar", v]⟩) :=
+      ⟨_, by rw [«names/2».eq_def]; rfl, by simp [member_cons_true, exact_symm hvw]⟩
+    rw [eval_var, map_get, agree w hb, Term.mapLookup_mapPut]
+    simp [exact_symm hvw, pure, Except.pure]
+  | case2 l m =>
+    intro hr acc l' hl hd x e e1 hm e' agree st
+    rw [«rebuilds?/2».eq_def] at hr
+    simp only [Lynx.Except.andAlso_eq_true] at hr
+    obtain ⟨hp, hlm⟩ := hr
+    rw [«match/3».eq_def] at hm
+    rcases exact_bool x l with h | h
+    · simp only [h, bind, Except.bind, pure, Except.pure, Term.true] at hm
+      have hxl := (exact_true_iff x l).mp h
+      have hlm := (exact_true_iff l m).mp hlm
+      unfold «plain?/1» at hp
+      have same : x = l ∧ m = l := by
+        cases l <;> simp [Erlang.erlang.«is_atom/1», Erlang.erlang.«is_integer/1»,
+          Erlang.erlang.«=:=/2», Term.true, Term.false] at hp
+        all_goals first
+          | (exact ⟨by simpa using hxl, by simpa using exact_symm hlm⟩)
+          | (split at hp <;> simp_all)
+      obtain ⟨rfl, rfl⟩ := same
+      simp
+    · simp [h, bind, Except.bind, pure, Except.pure, Term.false] at hm
+  | case3 ph pt h t ih1 ih2 =>
+    intro hr acc l hl hd x e e1 hm e' agree st
+    rw [«rebuilds?/2».eq_def] at hr
+    simp only [Lynx.Except.andAlso_eq_true] at hr
+    obtain ⟨hr1, hr2⟩ := hr
+    rw [«names/2».eq_def] at hl
+    obtain ⟨lt, hlt⟩ := Lowering.names_returns pt acc
+    simp only [hlt, bind, Except.bind] at hl
+    obtain ⟨hdt, hph⟩ := distinct_acc ph lt l hl hd
+    cases x with
+    | cons xh xt =>
+      rw [«match/3».eq_def] at hm
+      try dsimp only at hm
+      rcases match_keeps ph xh (.map e) e rfl with h1 | ⟨e2, h1, k1⟩
+      · simp [h1, bind, Except.bind, pure, Except.pure] at hm
+      · simp only [h1, bind, Except.bind] at hm
+        obtain ⟨lt0, hlt0⟩ := Lowering.names_returns pt .nil
+        obtain ⟨lh0, hlh0⟩ := Lowering.names_returns ph .nil
+        obtain ⟨l0, hl0⟩ := Lowering.names_returns ph lt0
+        have hpc : «names/2» (.tuple ⟨[.atom "pcons", ph, pt]⟩) .nil = .ok l0 := by
+          rw [«names/2».eq_def]; simp [hlt0, hl0, bind, Except.bind]
+        have bh : ∀ q, Bound q ph → Bound q (.tuple ⟨[.atom "pcons", ph, pt]⟩) :=
+          fun q ⟨l', hl', hm'⟩ => by
+            obtain rfl : lh0 = l' := Except.ok.inj (hlh0.symm.trans hl')
+            exact ⟨l0, hpc, (names_acc ph lt0 l0 lh0 hl0 hlh0 q).mpr (.inl hm')⟩
+        have bt : ∀ q, Bound q pt → Bound q (.tuple ⟨[.atom "pcons", ph, pt]⟩) :=
+          fun q ⟨l', hl', hm'⟩ => by
+            obtain rfl : lt0 = l' := Except.ok.inj (hlt0.symm.trans hl')
+            exact ⟨l0, hpc, (names_acc ph lt0 l0 lh0 hl0 hlh0 q).mpr (.inr hm')⟩
+        rcases match_keeps pt xt (.map e2) e2 rfl with h2 | ⟨e3, h2, k2⟩
+        · rw [h2] at hm; simp at hm
+        · rw [h2] at hm
+          simp at hm
+          subst hm
+          have nt : ∀ q, Bound q ph → ¬ Bound q pt := fun q hb ⟨l', hl', hm'⟩ => by
+            obtain rfl : lt0 = l' := Except.ok.inj (hlt0.symm.trans hl')
+            have hn := hph q hb
+            have := (names_acc pt acc lt lt0 hlt hlt0 q).mpr (.inl hm')
+            simp_all
+          have eh := ih1 hr1 lt l hl hd xh e e2 h1 e'
+            (fun q hb => (agree q (bh q hb)).trans (k2 q (nt q hb))) st
+          have et := ih2 hr2 acc lt hlt hdt xt e2 _ h2 e' (fun q hb => agree q (bt q hb)) st
+          rw [eval_cons, eh, andThen_R, et, andThen_R]
+    | _ =>
+      rw [«match/3».eq_def] at hm
+      simp at hm
+  | case4 pl l ih =>
+    intro hr acc l' hl hd x e e1 hm e' agree st
+    rw [«rebuilds?/2».eq_def] at hr
+    obtain ⟨k, -, ek⟩ := elements_int pl
+    simp only [ek, bind, Except.bind, Erlang.erlang.«=</2_integers», Lynx.Except.andAlso_eq_true] at hr
+    obtain ⟨hs, hr⟩ := hr
+    have hk : k ≤ 255 := by split at hs <;> simp_all [Term.true, Term.false]
+    rw [«names/2».eq_def] at hl
+    cases x with
+    | tuple es =>
+      rw [«match/3».eq_def] at hm
+      simp only [Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_to_list/1», bind, Except.bind,
+        Term.true] at hm
+      try dsimp only at hm
+      have hlen := short_length es.toList pl k _ _ ek hk hm
+      have el := ih hr acc l' hl hd _ e e1 hm e' (fun q ⟨l0, hl0, hq⟩ => agree q
+        ⟨l0, by rw [«names/2».eq_def]; exact hl0, hq⟩) st
+      rw [eval_tuple, el, andThen_R]
+      unfold «tupled/1»
+      simp only [proper_list, bind, Except.bind, Erlang.erlang.«list_to_tuple/1»,
+        Term.properList?_list]
+      have : es.toList.toArray.size < 2 ^ 24 := by simp at hlen ⊢; omega
+      simp [this, pure, Except.pure]
+    | _ =>
+      rw [«match/3».eq_def] at hm
+      simp [Erlang.erlang.«is_tuple/1», bind, Except.bind, pure, Except.pure, Term.false] at hm
+  | case5 p t n1 n2 n3 n4 =>
+    intro hr
+    exfalso
+    rw [«rebuilds?/2».eq_def] at hr
+    split at hr
+    all_goals first
+      | exact n1 _ _ rfl rfl | exact n2 _ _ rfl rfl | exact n3 _ _ _ _ rfl rfl
+      | exact n4 _ _ rfl rfl | simp [pure, Except.pure] at hr
+
+/-- A name bound to the subject and read straight back is the subject:
+`case s do x -> x end` gives `s`. -/
+theorem match_var_spec (s : Term) (hc : Term.Canonical s) : Spec s («match_var/1» s) := by
+  unfold «match_var/1»
+  split
+  · rename_i v w e
+    rcases exact_bool v w with h | h
+    · right
+      have hvw := (exact_true_iff v w).mp h
+      refine ⟨.tuple #[.atom "subject"], by simp [h, bind, Except.bind, pure, Except.pure, Term.true],
+        by simp, fun env hm st => ?_⟩
+      obtain ⟨en, rfl⟩ := map_env hm
+      rw [eval_match, eval_subject, map_get]
+      simp [bind, Except.bind, pure, Except.pure, eval_var, map_get, Term.mapLookup_mapPut,
+        exact_symm hvw]
+    · left; simp [h, bind, Except.bind, pure, Except.pure, Term.false]
+  · left; rfl
+
+/-- A `case` whose clauses give back the subject is the subject. -/
+theorem case_subject_spec (s : Term) (hc : Term.Canonical s) : Spec s («case_subject/1» s) := by
+  unfold «case_subject/1»
+  split
+  · rename_i x
+    refine .inr ⟨x, rfl, by simp_all, fun env hm st => ?_⟩
+    obtain ⟨en, rfl⟩ := map_env hm
+    rw [eval_case]
+    apply andThen_self
+    intro v s1 _
+    simp [bind, Except.bind, eval_subject, map_get, pure, Except.pure]
+  · left; rfl
+
+/-- The subject is the same in a clause whose pattern binds no name for
+it. -/
+theorem free_zero {p l : Term} (hl : «names/2» p .nil = .ok l)
+    (hm : «member?/2» (.integer 0) l = .ok (.atom "false")) : ¬ Bound (.integer 0) p :=
+  fun ⟨l', hl', hm'⟩ => by
+    obtain rfl : l = l' := Except.ok.inj (hl.symm.trans hl'); simp_all
+
+/-- A clause that gives back the subject, before clauses that give it
+back, gives it back whether it matches or not. -/
+theorem match_same_spec (s : Term) (hc : Term.Canonical s) : Spec s («match_same/1» s) := by
+  unfold «match_same/1»
+  split
+  · rename_i p
+    obtain ⟨l, hl⟩ := Lowering.names_returns p .nil
+    rcases Lowering.member_bool' (.integer 0) l with h | h
+    · left; simp [hl, h, bind, Except.bind, pure, Except.pure]
+    · right
+      refine ⟨.tuple #[.atom "subject"], by simp [hl, h, bind, Except.bind, pure, Except.pure],
+        by simp, fun env hm st => ?_⟩
+      obtain ⟨en, rfl⟩ := map_env hm
+      rw [eval_match, map_get]
+      simp only [bind, Except.bind]
+      rcases match_keeps p ((Term.mapLookup en (.integer 0)).getD (.atom "nil")) (.map en) en rfl with hk | ⟨e1, hk, k⟩
+      · rw [hk]; rfl
+      · rw [hk]
+        dsimp only
+        simp [eval_subject, map_get, k _ (free_zero hl h), bind, Except.bind, pure, Except.pure]
+  · left; rfl
+
+/-- A clause whose body builds back what its pattern matched gives back
+the subject instead. -/
+theorem match_self_spec (s : Term) (hc : Term.Canonical s) : Spec s («match_self/1» s) := by
+  unfold «match_self/1»
+  split
+  · rename_i p t e
+    obtain ⟨l, hl⟩ := Lowering.names_returns p .nil
+    simp only [hl, bind, Except.bind]
+    rcases rebuilds_bool p t with hr | hr
+    rotate_left
+    · left; simp [hr, pure, Except.pure]
+    rcases distinct_bool l with hd | hd
+    rotate_left
+    · left; simp [hr, hd, pure, Except.pure]
+    rcases Lowering.member_bool' (.integer 0) l with h0 | h0
+    · left; simp [hr, hd, h0, Erlang.erlang.«not/1», bind, Except.bind, pure, Except.pure]
+    · right
+      refine ⟨.tuple #[.atom "match", p, .tuple #[.atom "subject"], e],
+        by simp [hr, hd, h0, Erlang.erlang.«not/1», bind, Except.bind, pure, Except.pure], by simp_all,
+        fun env hm st => ?_⟩
+      obtain ⟨en, rfl⟩ := map_env hm
+      rw [eval_match, eval_match, map_get]
+      simp only [bind, Except.bind]
+      rcases match_keeps p ((Term.mapLookup en (.integer 0)).getD (.atom "nil")) (.map en) en rfl with hk | ⟨e1, hk, k⟩
+      · rw [hk]; rfl
+      · rw [hk]
+        show «eval/3» t (.map e1) st = «eval/3» (.tuple #[.atom "subject"]) (.map e1) st
+        rw [rebuild p t hr .nil l hl hd _ en e1 hk e1 (fun _ _ => rfl) st]
+        simp [eval_subject, map_get, k _ (free_zero hl h0), bind, Except.bind, pure, Except.pure]
+  · left; rfl
+
 /-- What the integer arithmetic of the core gives. -/
 local macro "arith" : tactic => `(tactic|
   simp [«attempt/3», «apply_op/3», Erlang.erlang.«==/2», Erlang.erlang.«/=/2», bind, Except.bind,
@@ -1243,6 +1551,10 @@ theorem rewrite_spec (r s : Term) (hc : Term.Canonical s) : Spec s («rewrite/2�
     | exact nested_or_spec _ hc
     | exact and_assoc_spec _ hc
     | exact or_assoc_spec _ hc
+    | exact match_var_spec _ hc
+    | exact case_subject_spec _ hc
+    | exact match_self_spec _ hc
+    | exact match_same_spec _ hc
 
 /-! Congruence. -/
 

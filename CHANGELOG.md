@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- burnish now rewrites `case` and `with`. Nested `case`s that each pass on what they don't match become one `with`, so Ash's union casting reads as two clauses instead of two levels of nesting. A `with` or `case` that gives back exactly what it matched becomes the call it matched on: `with {:ok, o, m} <- f(o, m) do {:ok, o, m} end` is `f(o, m)`. The patterns it models are variables, `_`, literals, tuples and lists; a pin, a map, a guard, a match inside a pattern or a variable named twice leaves the code alone.
+- A `case` stays a `case` where a `with` would only test values (`nil <- find(x)`), or where it raises on a value no clause matches, which a `with` would give back instead.
+
 ## 0.1.0
 
 The first release.

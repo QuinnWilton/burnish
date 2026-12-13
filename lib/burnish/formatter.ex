@@ -83,8 +83,16 @@ defmodule Burnish.Formatter do
     :nested_and,
     :nested_or,
     :and_assoc,
-    :or_assoc
+    :or_assoc,
+    :match_var,
+    :case_subject,
+    :match_self,
+    :match_same
   ]
+
+  @doc "The rules `format/2` uses unless `:rules` names others."
+  @spec default_rules() :: [Burnish.Check.rule()]
+  def default_rules, do: @rules
 
   # The operators the core models, whose operands a rewrite may build.
   @operators [:+, :-, :*, :==, :!=, :<, :>, :<=, :>=, :!, :&&, :||]
@@ -305,6 +313,7 @@ defmodule Burnish.Formatter do
          false <- statement_operand?(raised),
          true <- if_operands(raised) <= if_operands(ast),
          true <- mixed_junctions(raised) <= mixed_junctions(ast),
+         true <- bare_withs(raised) <= bare_withs(ast),
          true <- long_operands(raised) <= long_operands(ast),
          true <- keeps_clauses?(ast, raised),
          true <- keeps_statement?(ast, raised, ctx.discarded?),
@@ -334,7 +343,9 @@ defmodule Burnish.Formatter do
   defp keeps_statement?(ast, raised, true), do: not conditional?(ast) or conditional?(raised)
   defp keeps_statement?(_ast, _raised, false), do: true
 
-  defp conditional?({form, _meta, [_ | _]}) when form in [:if, :unless, :case, :cond], do: true
+  defp conditional?({form, _meta, [_ | _]}) when form in [:if, :unless, :case, :cond, :with],
+    do: true
+
   defp conditional?(_ast), do: false
 
   # `Burnish.Core.returns_boolean?/1` takes `Map.has_key?(m, k)` for
@@ -397,6 +408,32 @@ defmodule Burnish.Formatter do
 
     count
   end
+
+  # A `with` reads as matches that each bind what comes after; one whose
+  # clauses bind nothing (`with nil <- find(x)`) reads as a test of
+  # values, which the `case` it came from showed better.
+  defp bare_withs(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {:with, _meta, [_ | _] = args} = node, count ->
+          bare = if Enum.any?(args, &binding_clause?/1), do: 0, else: 1
+          {node, count + bare}
+
+        node, count ->
+          {node, count}
+      end)
+
+    count
+  end
+
+  defp binding_clause?({:<-, _meta, [pattern, _value]}) do
+    case Lower.pattern(pattern) do
+      {:ok, core} -> Core.names(core, []) != []
+      :error -> true
+    end
+  end
+
+  defp binding_clause?(_arg), do: false
 
   # `c && x` with a boolean `c` returns `false` or `x`, a value of two
   # kinds where the `if` it came from read as a choice: `ok? && insert(x)`
