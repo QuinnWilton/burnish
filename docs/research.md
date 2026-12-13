@@ -493,7 +493,8 @@ sixty more files over the workspace and the corpus, about one rewritten
 `cond` in three nested. The two refusals above take the nesting and the
 `if` operands. Merging undoes a layout chosen clause by clause, so a
 `cond` of several conditions is rewritten only into one of as many
-clauses (`keeps_clauses?/2`). That leaves a negated last condition
+clauses (`keeps_clauses?/2`, since `cond_clauses/1`, which counts a
+`cond` nested anywhere in the rewritten expression). That leaves a negated last condition
 turned around with the `true` clause (`!same_actor -> error; true ->
 cng` into `same_actor -> cng; true -> error`) and a nested `if` merged
 into its clause's condition: a dozen workspace files and four corpus

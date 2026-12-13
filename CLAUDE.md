@@ -108,9 +108,10 @@ literal patterns and structural recursion.
   does not make a block or an `if` an operand, a `with` whose clauses
   bind nothing (`bare_withs/1`), a junction of a boolean and a value
   (`ok? && insert(x)`, `mixed_junctions/1`), a junction whose operand
-  prints over several lines, a `cond` of several conditions anything but
-  a `cond` of as many clauses (`keeps_clauses?/2`), a discarded
-  conditional anything but a conditional (`keeps_statement?/3`), a `with`
+  prints over several lines, a `cond` of several conditions anywhere in
+  it anything but a `cond` of as many clauses (`cond_clauses/1`), a
+  discarded conditional anything but a conditional
+  (`keeps_statement?/3`), a `with`
   clause matching anything but `{:ok, ...}` (`unhappy_withs/1`), an `if`
   or `cond` clause on a `!` or `not` (`negated_conditions/1`), or a `for`
   whose generator is a pipe (`piped_generators/1`). Each such check

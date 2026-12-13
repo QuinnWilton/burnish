@@ -318,7 +318,7 @@ defmodule Burnish.Formatter do
          true <- negated_conditions(raised) <= negated_conditions(ast),
          true <- piped_generators(raised) <= piped_generators(ast),
          true <- long_operands(raised) <= long_operands(ast),
-         true <- keeps_clauses?(ast, raised),
+         true <- cond_clauses(raised) == cond_clauses(ast),
          true <- keeps_statement?(ast, raised, ctx.discarded?),
          true <- weight(raised) < weight(ast) do
       {:ok, raised}
@@ -383,18 +383,22 @@ defmodule Burnish.Formatter do
 
   # Merging clauses with one body (`a -> 3; b -> 3` into `a || b -> 3`),
   # or a `cond` into `||`s, undoes a layout the author chose clause by
-  # clause.
-  defp keeps_clauses?({:cond, _meta, [[{_k, [_, _, _ | _] = clauses}]]}, raised) do
-    case raised do
-      {:cond, _raised_meta, [[{_rk, raised_clauses}]]} ->
-        length(raised_clauses) == length(clauses)
+  # clause. The clauses of every `cond` of several conditions are counted,
+  # wherever it is in the expression, so one inside a `with` or a `case`
+  # clause (argus's `Prebuilt.musl_target/0`) keeps its clauses too. A
+  # `cond` of one condition and a `true` reads as the `if` it may become.
+  defp cond_clauses(ast) do
+    {_ast, count} =
+      Macro.prewalk(ast, 0, fn
+        {:cond, _meta, [[{_do, [_, _, _ | _] = clauses}]]} = node, count ->
+          {node, count + length(clauses)}
 
-      _other ->
-        false
-    end
+        node, count ->
+          {node, count}
+      end)
+
+    count
   end
-
-  defp keeps_clauses?(_ast, _raised), do: true
 
   # Each `if` or `unless` operand prints as a block mid-expression
   # (`a || if b do ... end`), which a rewrite may keep but not make:

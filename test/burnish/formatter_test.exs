@@ -394,6 +394,24 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "keeps the clauses of a cond nested in what it rewrites" do
+    # argus's `Prebuilt.musl_target/0`: the `cond` is the body of a `with`,
+    # and merging its clauses into `||` would undo them.
+    source = """
+    def f do
+      with {:ok, triple} <- platform() do
+        cond do
+          not String.ends_with?(triple, "-linux-musl") -> :ok
+          Toolchain.build_target() == triple -> :ok
+          true -> {:error, {:needs_target, triple}}
+        end
+      end
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "leaves an if alone that turning around would nest" do
     # `if c` with the `if` that was the `else` as its `do` nests one
     # deeper, for the negation it saves.
