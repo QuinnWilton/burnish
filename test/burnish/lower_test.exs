@@ -2,6 +2,8 @@ defmodule Burnish.LowerTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Burnish.Test.Runs, only: [runs: 1]
+
   alias Burnish.Lower
   alias Burnish.Test.CoreGen
 
@@ -119,7 +121,7 @@ defmodule Burnish.LowerTest do
   end
 
   property "lowering what raise_ast/2 builds gives back the expression" do
-    check all(expr <- CoreGen.expr(), max_runs: 300) do
+    check all(expr <- CoreGen.expr(), max_runs: runs(300)) do
       assert Lower.lower(Lower.raise_ast(expr, [])) == {:ok, expr}
     end
   end

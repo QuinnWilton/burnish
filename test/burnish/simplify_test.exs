@@ -2,6 +2,8 @@ defmodule Burnish.SimplifyTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Burnish.Test.Runs, only: [runs: 1]
+
   alias Burnish.{Check, Core, Simplify}
   alias Burnish.Test.CoreGen
 
@@ -94,7 +96,7 @@ defmodule Burnish.SimplifyTest do
     end
 
     property "every explanation the engine gives, the checker accepts" do
-      check all(term <- CoreGen.expr(), max_runs: 300) do
+      check all(term <- CoreGen.expr(), max_runs: runs(300)) do
         result = Simplify.simplify(term)
         assert result.checked?, "refused: #{inspect(term)}"
         assert Simplify.cost(result.term) <= Simplify.cost(term)
@@ -110,7 +112,7 @@ defmodule Burnish.SimplifyTest do
               term <- CoreGen.expr(),
               env <- CoreGen.env(),
               state <- CoreGen.state(),
-              max_runs: 300
+              max_runs: runs(300)
             ) do
         assert outcome(Simplify.simplify(term).term, env, state) === outcome(term, env, state)
       end

@@ -2,6 +2,8 @@ defmodule Burnish.FormatterTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Burnish.Test.Runs, only: [runs: 1]
+
   alias Burnish.{Formatter, Lower, Simplify}
   alias Burnish.Test.CoreGen
 
@@ -1159,7 +1161,7 @@ defmodule Burnish.FormatterTest do
             seed <- StreamData.integer(),
             env <- CoreGen.env(),
             state <- CoreGen.state(),
-            max_runs: 500
+            max_runs: runs(500)
           ) do
       :rand.seed(:exsss, seed)
       source = template.(Macro.to_string(respell(Lower.raise_ast(expr, []))))

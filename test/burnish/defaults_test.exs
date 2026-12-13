@@ -2,6 +2,8 @@ defmodule Burnish.DefaultsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Burnish.Test.Runs, only: [runs: 1]
+
   alias Burnish.Defaults
 
   defp drop(source) do
@@ -61,7 +63,8 @@ defmodule Burnish.DefaultsTest do
               list_of(one_of([constant(nil), constant(""), constant(0), atom(:alphanumeric)]),
                 max_length: 4
               ),
-            piped <- boolean()
+            piped <- boolean(),
+            max_runs: runs(100)
           ) do
       call = {{:., [], [{:__aliases__, [], [module]}, name]}, [], args}
       code = if piped, do: {:|>, [], [:subject, call]}, else: call

@@ -186,6 +186,7 @@ needs, and the questions answered and open, are in `docs/research.md`.
 
 ```bash
 mix test                      # run all tests
+BURNISH_RUNS=20000 mix test --only property  # check each property deeper
 mix format                    # format code
 mix format --check-formatted  # check formatting
 mix credo --strict            # lint
