@@ -449,7 +449,15 @@ defmodule Burnish.FusionTest do
   property "Map.get/3 returns what the case on Map.fetch/2 returns, and raises as it raises" do
     check all(
             m <-
-              one_of([map_of(member_of([:a, :b, 1, 1.0]), integer(), max_length: 3), integer()]),
+              one_of([
+                # Built from pairs, as `map_of/3` gives up on drawing distinct
+                # keys from so few.
+                map(
+                  list_of(tuple({member_of([:a, :b, 1, 1.0]), integer()}), max_length: 3),
+                  &Map.new/1
+                ),
+                integer()
+              ]),
             k <- member_of([:a, :b, 1, 1.0]),
             default <- member_of(["0", "nil", "%{}", ":error", "\"x\""]),
             max_runs: runs(300)
