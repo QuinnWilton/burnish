@@ -7,6 +7,10 @@
   `verify(p) == true || {:error, :unverified}`), nor makes an operand of
   `&&` or `||` that runs over several lines: those stay an `if` or a
   `case`.
+- Where two rewrites weigh the same, the one keeping the author's branch
+  order wins: `unless tag == :ok do error else ... end` becomes
+  `if tag != :ok do error else ... end`, not the `if` with its branches
+  swapped.
 - The `:relation` option sets what a rewrite must keep. `:same`, the
   default, keeps every value, exception and call. `:raises` keeps every
   value and whether the code raises, but not which exception or the

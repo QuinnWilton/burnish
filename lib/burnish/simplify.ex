@@ -518,15 +518,26 @@ defmodule Burnish.Simplify do
   defp own({:not, a}), do: if(parenthesized?(a), do: 2, else: 1)
   defp own(_term), do: 1
 
-  # Among terms of one size, extraction prefers the fewest nodes the rules
-  # made (ids from `written` on): otherwise `add_comm` could hand back
-  # `b + a` where the author wrote `a + b`, for nothing.
+  # Among terms of one size, extraction prefers first the fewest `if`s
+  # whose branches the author wrote in the other order, then the fewest
+  # nodes the rules made (ids from `written` on). Otherwise
+  # `unless a == b do x else y end` could become `if a == b do y else x
+  # end` where `if a != b do x else y end` weighs the same, and `add_comm`
+  # could hand back `b + a` where the author wrote `a + b`, for nothing.
   defp extract(g, root, written) do
-    {term, _cost} = Map.fetch!(best(g, %{}, written), root)
+    {term, _cost} = Map.fetch!(best(g, %{}, written, swapped(g, written)), root)
     term
   end
 
-  defp best(g, known, written) do
+  # The branches of each `if` the author wrote, else first.
+  defp swapped(g, written) do
+    for {id, {:if, _c, t, e}} <- g.nodes,
+        id < written,
+        into: MapSet.new(),
+        do: {EGraph.find(g, e), EGraph.find(g, t)}
+  end
+
+  defp best(g, known, written, swapped) do
     next =
       Enum.reduce(g.nodes, known, fn {id, node}, acc ->
         kids = Enum.map(EGraph.children(node), &EGraph.find(g, &1))
@@ -535,10 +546,12 @@ defmodule Burnish.Simplify do
           picked = Enum.map(kids, &Map.fetch!(acc, &1))
           term = rebuild_term(node, Enum.map(picked, &elem(&1, 0)))
           made = if id >= written, do: 1, else: 0
+          reordered = if reordered?(node, kids, swapped), do: 1, else: 0
 
           cost =
-            Enum.reduce(picked, {own(term), made}, fn {_, {size, novel}}, {s, n} ->
-              {s + size, n + novel}
+            Enum.reduce(picked, {own(term), reordered, made}, fn {_, {size, flips, novel}},
+                                                                 {s, f, n} ->
+              {s + size, f + flips, n + novel}
             end)
 
           Map.update(acc, EGraph.find(g, id), {term, cost}, fn {_, old} = kept ->
@@ -549,8 +562,11 @@ defmodule Burnish.Simplify do
         end
       end)
 
-    if next == known, do: known, else: best(g, next, written)
+    if next == known, do: known, else: best(g, next, written, swapped)
   end
+
+  defp reordered?({:if, _c, _t, _e}, [_c_id, t, e], swapped), do: {t, e} in swapped
+  defp reordered?(_node, _kids, _swapped), do: false
 
   defp rebuild_term({:lit, _} = node, []), do: node
   defp rebuild_term({:var, _} = node, []), do: node

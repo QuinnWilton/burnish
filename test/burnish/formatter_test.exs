@@ -582,9 +582,9 @@ defmodule Burnish.FormatterTest do
            """) == """
            def f(x, y, m) do
              a =
-               case x > y do
-                 true -> :big
-                 false -> :small
+               case x <= y do
+                 true -> :small
+                 false -> :big
                end
 
              b =
@@ -673,6 +673,28 @@ defmodule Burnish.FormatterTest do
     """
 
     assert format(source) == source
+  end
+
+  test "keeps the branches in the order the author wrote them" do
+    assert format("""
+           def f(tag, state) do
+             unless tag == :upper_ident do
+               {:error, tag}
+             else
+               state = advance(state)
+               parse(state)
+             end
+           end
+           """) == """
+           def f(tag, state) do
+             if tag != :upper_ident do
+               {:error, tag}
+             else
+               state = advance(state)
+               parse(state)
+             end
+           end
+           """
   end
 
   test "prints a strict operator only where its left operand is a boolean" do

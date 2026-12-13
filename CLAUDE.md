@@ -29,7 +29,9 @@ literal patterns and structural recursion.
   two members.
 - `Burnish.Simplify`: saturates with the checker's rules, extracts the
   smallest term and has `Burnish.Check` replay its explanation; a
-  refused explanation keeps the original.
+  refused explanation keeps the original. Among terms of one size it
+  prefers the fewest `if`s with the author's branches swapped, then the
+  fewest nodes the rules made.
 - `Burnish.Lower`: Elixir AST to the core and back. Code it does not
   model becomes a call, unless it binds a variable outside a scope of
   its own (an `if`'s or `unless`'s clause, a clause's body, the right
