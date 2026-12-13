@@ -604,6 +604,19 @@ whose `else` is an `if`, some hundred and seventy written as `if ...
 else if ...`, lowers to the same term as the `cond` it could be printed
 as, so recasting it is a choice of layout, not of meaning.
 
+Which calls would rewrites need known to give a boolean? Over the same
+terms, each call replaced by a distinct `is_atom/1` (which the engine
+knows gives one): about a thousand terms then simplify. The calls they
+hold are mostly not predicates at all (`opts[:key]`, which is
+`Access.get/2`, alone or in nearly a fifth; a field; a pin), so no law
+could type them. The standard predicates among them are each rare:
+`Code.ensure_loaded?/1` and `function_exported?/3` about a dozen each,
+which call the runtime Lynx does not model; `MapSet.member?/2` and
+`Enum.any?/2` ten, the first held back by `:sets`' model (version 1
+sets exhaust) and the second by its protocol (`lynx-limitations.md`);
+`File.exists?/1`, `Enum.member?/2`, `String.match?/2` and
+`Enum.empty?/1` fewer.
+
 **Can the strict operators join the core?** The same way, and they are
 the commonest boolean forms the workspace's code writes. `a and b`,
 `a or b` and `not a` raise on a left operand that is not a boolean
