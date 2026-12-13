@@ -293,6 +293,14 @@ The shapes counted since, and where they led:
   raises on a non-boolean, as an `if` would not; one over `nil` and a
   variable binds that variable.
 
+**How much does it slow `mix format`?** Timed file by file over argus,
+roux, burnish and ash (2026-12-12, one process): burnish takes twice
+what Elixir's formatter alone does. Half the files cost it under a
+millisecond and ninety-nine in a hundred under 25; the slowest, ash's
+265 KB `changeset.ex`, half a second against Elixir's fifty
+milliseconds, as burnish lowers and saturates each position and parses
+back each rewrite it prints.
+
 **Is a formatter's output stable?** Checking that burnish's output is
 stable under a second run found that Elixir's own formatter is not, on
 one shape of call: since 1.19, a call without parentheses whose first
