@@ -24,7 +24,7 @@ case Keyword.fetch(types, type) do
 end
 ```
 
-Each `case` passes on what it doesn't match, which is what `with` does, so after `mix format`:
+After `mix format` it gets rewritten like this:
 
 ```elixir
 with {:ok, config} <- Keyword.fetch(types, type),
@@ -33,7 +33,7 @@ with {:ok, config} <- Keyword.fetch(types, type),
 end
 ```
 
-Some rewrites are only right because of a fact about the code. `if(q === r, do: true, else: member?(q, rest))` can become `q === r || member?(q, rest)` because `===` always returns a boolean. When burnish can't establish the fact a rewrite needs, it leaves the code alone.
+When burnish can't prove a rewrite is safe, it leaves the code alone.
 
 ## Installation
 
@@ -54,15 +54,15 @@ Then add it to `.formatter.exs`:
 ]
 ```
 
-`mix format` skips files that haven't changed since its last run, so run `mix format --force` once to reach every file.
+Run `mix format --force` once so it reaches every file.
 
 burnish needs Elixir 1.18 or later. It can't share a project with another plugin that formats `.ex` files, such as Styler.
 
 ## What it rewrites
 
-These all come from running burnish on real projects.
+These all come from real projects.
 
-Two nested `if`s become one, and the `nil` branch goes:
+Nested `if`s:
 
 ```diff
 - if name in Normal.vars(left) or name in Normal.vars(right) do
@@ -76,14 +76,14 @@ Two nested `if`s become one, and the `nil` branch goes:
 + end
 ```
 
-An `unless` becomes an `if`, and the negation folds into the comparison:
+`unless`:
 
 ```diff
 - unless :ets.info(table, :size) == 0 do
 + if :ets.info(table, :size) != 0 do
 ```
 
-A `case` that only tests for one atom becomes an `if`:
+A `case` on one atom:
 
 ```diff
 - case mode do
@@ -95,7 +95,7 @@ A `case` that only tests for one atom becomes an `if`:
 + end
 ```
 
-A `with` or `case` that gives back what it matched is just the call:
+A `with` that gives back what it matched:
 
 ```diff
 - with {:ok, object, meta} <- Pipeline.common_pipeline(object, meta) do
@@ -104,7 +104,7 @@ A `with` or `case` that gives back what it matched is just the call:
 + Pipeline.common_pipeline(object, meta)
 ```
 
-A `case` on `Map.fetch/2` with a fallback becomes `Map.get/3`:
+`Map.fetch/2` with a fallback:
 
 ```diff
 - case Map.fetch(carrier, key) do
@@ -114,7 +114,7 @@ A `case` on `Map.fetch/2` with a fallback becomes `Map.get/3`:
 + Map.get(carrier, key, :undefined)
 ```
 
-A reduce that builds a list backwards and reverses it becomes `Enum.map/2`, or a `for` when it skips elements:
+A reduce that builds a list and reverses it:
 
 ```diff
 - Enum.reduce(out_of_office.enabled_days, [], fn x, acc ->
@@ -126,7 +126,7 @@ A reduce that builds a list backwards and reverses it becomes `Enum.map/2`, or a
 + end
 ```
 
-Counting with `Map.update/4` becomes `Enum.frequencies/1`, and the `Enum.map/2` before it folds in:
+Counting with `Map.update/4`:
 
 ```diff
   results
@@ -137,7 +137,7 @@ Counting with `Map.update/4` becomes `Enum.frequencies/1`, and the `Enum.map/2` 
 - |> Enum.reduce(%{}, fn x, acc -> Map.update(acc, x, 1, &(&1 + 1)) end)
 ```
 
-A map built from `Enum.map/2` becomes one call to `Map.new/2`:
+`Enum.map/2` into `Map.new/1`:
 
 ```diff
   source_names
@@ -146,7 +146,7 @@ A map built from `Enum.map/2` becomes one call to `Map.new/2`:
 + |> Map.new(fn name -> {name, source} end)
 ```
 
-With `relation: :raises`, lists appended per key become `Enum.group_by/3`:
+Grouping with `Map.update/4`, under `relation: :raises`:
 
 ```diff
   |> Enum.zip(partitions)
@@ -156,7 +156,7 @@ With `relation: :raises`, lists appended per key become `Enum.group_by/3`:
 + |> Enum.group_by(fn {member, _} -> member end, fn {_, partition} -> partition end)
 ```
 
-Also with `:raises`, an index added by `Enum.with_index/1` and then taken apart goes into `Enum.with_index/2`, and `Enum.map/2` followed by `Enum.join/2` becomes `Enum.map_join/3`:
+`Enum.with_index/1` into `Enum.map/2`, also under `:raises`:
 
 ```diff
   statements
@@ -165,7 +165,7 @@ Also with `:raises`, an index added by `Enum.with_index/1` and then taken apart 
 + |> Enum.with_index(fn statement, index -> lower(statement, [index], ctx) end)
 ```
 
-burnish never touches patterns, guards, quoted code or the arguments of anything that might be a macro, so an `assert` keeps the expression its failure message shows. It doesn't fold constants, and it only rewrites when the result is smaller and still reads well. It won't write a `with` that matches an error, or an `if !` where the author wrote `do: nil` first.
+burnish never touches patterns, guards, quoted code or the arguments of anything that might be a macro. It only rewrites when the result is smaller and still reads well.
 
 ## Options
 
@@ -178,17 +178,17 @@ Options go under a `:burnish` key in `.formatter.exs`:
 ]
 ```
 
-- `:relation` is `:same` by default, which keeps every value, exception and call. `:raises` allows rewrites that can change which exception the code raises, such as the fusions above, or build an equal map with its keys in another order, as `Enum.group_by/3` does.
-- `:exclude` lists paths that burnish formats without rewriting, like test fixtures written in a particular shape on purpose.
+- `:relation` is `:same` by default, which keeps every value, exception and call. `:raises` also allows rewrites that can change which exception is raised, or the order of a map's keys.
+- `:exclude` lists paths that burnish formats without rewriting.
 - `:rules` picks the checker rules the search may use. `Burnish.Check` lists them.
 
 ## What it costs
 
-burnish adds a tenth to a third of a second to `mix format` on a small project, and about half a second on argus, which has over 1,600 Elixir files.
+burnish adds a tenth to a third of a second to `mix format` on a small project, and about half a second on a large one.
 
 ## How it stays correct
 
-burnish finds a simpler program with an e-graph, then a small checker replays each step of the search. The checker, its rules and the translation to and from Elixir are proved in Lean with [Lynx](https://github.com/josevalim/lynx), and the rewrites of library calls are proved from the library's own source. [How burnish works](docs/how-it-works.md) walks through it, including what isn't proved.
+burnish finds a simpler program with an e-graph, then a small checker replays each step. The checker, its rules and the translation to and from Elixir are proved in Lean with [Lynx](https://github.com/josevalim/lynx). [How burnish works](docs/how-it-works.md) walks through it, including what isn't proved.
 
 To check the proofs yourself, install [elan](https://github.com/leanprover/elan) and run:
 
@@ -199,7 +199,7 @@ BURNISH_LAWS=1 mix test --only laws
 
 ## Status
 
-burnish is a research project, and 0.1 is its first release. It has been run over more than a hundred open source projects, but it's young. Reports of anything it prints that looks wrong or reads badly are very welcome.
+burnish is a research project, and 0.1 is its first release. Reports of anything it prints that looks wrong or reads badly are very welcome.
 
 ## License
 
