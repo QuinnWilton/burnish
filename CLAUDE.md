@@ -286,6 +286,8 @@ mix format                    # format code
 mix format --check-formatted  # check formatting
 mix credo --strict            # lint
 mix dialyzer                  # static analysis
+mix argus                     # BEAM analysis (also the :argus compiler, on every dev and test compile)
+mix presubmit                 # commit policy (installed as a commit-msg hook)
 ```
 
 ## Commit message style

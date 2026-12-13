@@ -12,6 +12,9 @@ defmodule Burnish.MixProject do
       start_permanent: Mix.env() == :prod,
       deps: deps() ++ laws_deps(),
       elixirc_paths: elixirc_paths(Mix.env()),
+      # Argus reads the beams the Elixir compiler just emitted, so it runs
+      # last, and only where it is a dependency.
+      compilers: Mix.compilers() ++ if(Mix.env() in [:dev, :test], do: [:argus], else: []),
       # The laws load only where Lynx is a dependency (`laws_deps/0`).
       test_load_filters: [&(String.ends_with?(&1, "_test.exs") and not laws_without_lynx?(&1))],
       test_ignore_filters: [&laws_without_lynx?/1],
@@ -45,9 +48,11 @@ defmodule Burnish.MixProject do
 
   defp deps do
     [
+      {:argus_beam, "~> 0.28.0", only: [:dev, :test], runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.35", only: :dev, runtime: false},
+      {:presubmit, "~> 0.2.2", only: [:dev, :test], runtime: false},
       {:stream_data, "~> 1.0", only: [:dev, :test]}
     ]
   end
