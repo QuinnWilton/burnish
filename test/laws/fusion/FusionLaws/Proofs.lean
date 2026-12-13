@@ -360,4 +360,17 @@ theorem set_into (d : Dispatcher) (xs f : Term) :
       Lynx.Except.andAlso_eq, Erlang.erlang.«is_map/1», Erlang.erlang.«is_map_key/2»,
       Erlang.erlang.«map_get/2», Term.getMapKeys, Erlang.erlang.«==/2», Term.mapLookup]
 
+/-- `Map.get/3` is the `case` on `Map.fetch/2` that gives the value
+found, or the default where the key is missing; on anything but a map
+both raise `{:badmap, m}`. -/
+theorem get_fetch (m k dflt : Term) :
+    Elixir.Map.«get/3» m k dflt = Elixir.Burnish.FusionLawsTest.«fetched/3» m k dflt := by
+  unfold Elixir.Map.«get/3» Elixir.Burnish.FusionLawsTest.«fetched/3»
+  cases m with
+  | map e =>
+    simp only [Term.getMapKeys_single]
+    cases h : Term.mapLookup e k <;>
+      simp [Erlang.maps.«find/2», h, bind, Except.bind, pure, Except.pure]
+  | _ => simp [Term.getMapKeys, Erlang.maps.«find/2», Erlang.erlang.«error/2», bind, Except.bind]
+
 end FusionLaws

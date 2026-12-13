@@ -411,4 +411,63 @@ defmodule Burnish.FusionTest do
       assert Fusion.fuse(fused) == fused
     end
   end
+
+  defp same(source), do: source |> quoted() |> Fusion.fuse(:same) |> Macro.to_string()
+  defp same_kept?(source), do: Fusion.fuse(quoted(source), :same) == quoted(source)
+
+  test "writes a case on Map.fetch/2 with a literal fallback as Map.get/3" do
+    # Phoenix's `Phoenix.Presence`.
+    assert same("""
+           case Map.fetch(topics, topic) do
+             {:ok, presences} -> presences
+             :error -> %{}
+           end
+           """) == "Map.get(topics, topic, %{})"
+
+    assert same("case Map.fetch(m, k) do :error -> 0; {:ok, v} -> v end") == "Map.get(m, k, 0)"
+
+    assert same("case Map.fetch(m, k) do {:ok, v} -> v; :error -> nil end") ==
+             "Map.get(m, k, nil)"
+  end
+
+  test "keeps a case on Map.fetch/2 that Map.get/3 would change" do
+    for source <- [
+          # `Map.get/3` evaluates its default whether the key is there or not.
+          "case Map.fetch(m, k) do {:ok, v} -> v; :error -> g() end",
+          "case Map.fetch(m, k) do {:ok, v} -> v; :error -> [x] end",
+          "case Map.fetch(m, k) do {:ok, v} -> w; :error -> 0 end",
+          "case Map.fetch(m, k) do {:ok, v} -> {:ok, v}; :error -> 0 end",
+          "case Map.fetch(m, k) do {:ok, _} -> 1; :error -> 0 end",
+          "case Map.fetch(m, k) do {:ok, v} when v > 0 -> v; :error -> 0 end",
+          "case Map.fetch(m, k) do {:ok, v} -> v; _ -> 0 end",
+          "case Keyword.fetch(m, k) do {:ok, v} -> v; :error -> 0 end"
+        ] do
+      assert same_kept?(source), source
+    end
+  end
+
+  property "Map.get/3 returns what the case on Map.fetch/2 returns, and raises as it raises" do
+    check all(
+            m <-
+              one_of([map_of(member_of([:a, :b, 1, 1.0]), integer(), max_length: 3), integer()]),
+            k <- member_of([:a, :b, 1, 1.0]),
+            default <- member_of(["0", "nil", "%{}", ":error", "\"x\""]),
+            max_runs: runs(300)
+          ) do
+      original =
+        Code.string_to_quoted!("case Map.fetch(m, k) do {:ok, v} -> v; :error -> #{default} end")
+
+      got = Fusion.fuse(original, :same)
+      assert got != original
+
+      assert result(original, m, k) == result(got, m, k)
+    end
+  end
+
+  defp result(code, m, k) do
+    {value, _binding} = Code.eval_quoted(code, m: m, k: k)
+    {:ok, value}
+  rescue
+    error -> {:raised, error}
+  end
 end

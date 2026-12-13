@@ -5,8 +5,9 @@ defmodule Burnish.FusionLawsTest do
   @moduletag timeout: :infinity
 
   # `Burnish.Fusion.fuse/1` writes `Enum.map(xs, f) |> Map.new()` and
-  # `Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`, and the same
-  # with `MapSet.new()` as `MapSet.new(xs, f)`. As with the
+  # `Enum.into(Enum.map(xs, f), %{})` as `Map.new(xs, f)`, the same
+  # with `MapSet.new()` as `MapSet.new(xs, f)`, and a `case` on
+  # `Map.fetch/2` with a literal fallback as `Map.get/3`. As with the
   # defaults, one law reaches the functions and the postlude
   # (`test/laws/fusion`) proves the equations between them.
 
@@ -16,17 +17,27 @@ defmodule Burnish.FusionLawsTest do
   # The equations `Burnish.Fusion` rests on: `Map.new/2` against
   # `Enum.map/2` and `Map.new/1` on each kind of subject, and
   # `Enum.into(_, %{})` against `Map.new/1` on what `Enum.map/2` returns.
-  for theorem <- ~w(fused_not_map fused_struct fused_plain new_eq_into set_into) do
+  for theorem <- ~w(fused_not_map fused_struct fused_plain new_eq_into set_into get_fetch) do
     unless File.read!(@postlude) =~ ~r/^theorem #{theorem}\b/m do
       raise "#{@postlude} proves no #{theorem}, an equation Burnish.Fusion rests on"
     end
   end
 
+  # The `case` `Burnish.Fusion` writes as `Map.get/3`, for a default
+  # that is a value: a literal evaluates to one and does nothing else.
+  @doc false
+  def fetched(m, k, default) do
+    case Map.fetch(m, k) do
+      {:ok, v} -> v
+      :error -> default
+    end
+  end
+
   # Every function the equations relate, called, so that the group translates it.
   @doc false
-  def reached(xs, f, list) do
+  def reached(xs, f, list, m, k, default) do
     {Map.new(xs, f), Map.new(list), Enum.map(xs, f), Enum.into(list, %{}),
-     Enum.into(list, MapSet.new())}
+     Enum.into(list, MapSet.new()), Map.get(m, k, default), fetched(m, k, default)}
   end
 
   laws "fusion" do
@@ -50,8 +61,8 @@ defmodule Burnish.FusionLawsTest do
     cutoff_impls(Collectable)
     cutoff &Range.to_list/1
 
-    law reaches(xs, f, list),
-      ensures: is_function(fn -> reached(xs, f, list) end, 0),
-      proof: ~LEAN"simp [«reaches:ensures/3», Erlang.erlang.«is_function/2»]"
+    law reaches(xs, f, list, m, k, default),
+      ensures: is_function(fn -> reached(xs, f, list, m, k, default) end, 0),
+      proof: ~LEAN"simp [«reaches:ensures/6», Erlang.erlang.«is_function/2»]"
   end
 end

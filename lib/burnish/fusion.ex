@@ -144,14 +144,33 @@ defmodule Burnish.Fusion do
   def fuse(code), do: code
 
   @doc """
-  `code` as `fuse/1` writes it, and under `:raises` a string joined from
-  what `Enum.map/2` returns as one call of `Enum.map_join/3`, nested or
-  piped, with a literal string or no joiner, and an indexed map as one
-  call of `Enum.with_index/2` on any subject.
+  `code` as `fuse/1` writes it, then as the formatter rewrites it: a
+  `case` on `Map.fetch/2` that gives the value found or a literal as one
+  call of `Map.get/3`. `Burnish.Lower`
+  keeps `fuse/1`, which makes calls canonical; this rewrites more than a
+  call. Under `:raises`, also a string joined from what `Enum.map/2`
+  returns as one call of `Enum.map_join/3`, nested or piped, with a
+  literal string or no joiner, and an indexed map as one call of
+  `Enum.with_index/2` on any subject.
   """
   @spec fuse(Macro.t(), relation()) :: Macro.t()
-  def fuse(code, :same), do: fuse(code)
-  def fuse(code, :raises), do: join(index(fuse(code)))
+  def fuse(code, :same), do: rewritten(fuse(code))
+  def fuse(code, :raises), do: join(index(rewritten(fuse(code))))
+
+  # A literal default, as `Map.get/3` evaluates its default before it
+  # looks the key up, where the `case` evaluates it only when the key is
+  # missing.
+  defp rewritten(
+         {:case, _meta,
+          [
+            {{:., dot, [{:__aliases__, _alias, [:Map]} = map, :fetch]}, meta, [m, k]},
+            [{key, [a, b]}]
+          ]} =
+           code
+       ),
+       do: got(do_key(key, either(fetched(a, b), fetched(b, a))), dot, map, meta, m, k, code)
+
+  defp rewritten(code), do: code
 
   # `fuse/1`'s `Enum.with_index/2` clauses for any subject.
   defp index({{:., _dot, [{:__aliases__, _alias, [:Enum]}, :map]}, meta, [indexed, f]} = code),
@@ -355,6 +374,64 @@ defmodule Burnish.Fusion do
   defp distinct(:_, :_, found), do: found
   defp distinct(same, same, _found), do: :error
   defp distinct(_x, _i, found), do: found
+
+  defp got({:default, d}, dot, map, meta, m, k, _code),
+    do: {{:., dot, [map, :get]}, meta, [m, k, d]}
+
+  defp got(_error, _dot, _map, _meta, _m, _k, code), do: code
+
+  defp do_key({:__block__, _meta, [:do]}, found), do: found
+  defp do_key(:do, found), do: found
+  defp do_key(_key, _found), do: :error
+
+  defp either({:default, d}, _other), do: {:default, d}
+  defp either(_error, other), do: other
+
+  # `{:ok, v} -> v` and then `:error -> d`.
+  defp fetched({:->, _ok_meta, [[ok], value]}, {:->, _error_meta, [[error], d]}),
+    do: found(ok, value, missing(error, literal(d, {:default, d})))
+
+  defp fetched(_a, _b), do: :error
+
+  defp found({:__block__, _meta, [pair]}, value, default), do: found(pair, value, default)
+
+  defp found({ok, {v, _meta, context}}, {w, _value_meta, other}, default),
+    do: ok(ok, same(v, w, same(context, other, atom(v, atom(context, default)))))
+
+  defp found(_pattern, _value, _default), do: :error
+
+  defp ok({:__block__, _meta, [:ok]}, found), do: found
+  defp ok(:ok, found), do: found
+  defp ok(_atom, _found), do: :error
+
+  defp missing({:__block__, _meta, [:error]}, found), do: found
+  defp missing(:error, found), do: found
+  defp missing(_pattern, _found), do: :error
+
+  # Decided in the body, as Lean takes a repeated variable in a pattern
+  # apart no better than a guard.
+  defp same(a, b, found) do
+    case a === b do
+      true -> found
+      false -> :error
+    end
+  end
+
+  defp atom(a, found) do
+    case is_atom(a) do
+      true -> found
+      false -> :error
+    end
+  end
+
+  defp literal({:__block__, _meta, [value]}, found), do: literal(value, found)
+  defp literal({:%{}, _meta, []}, found), do: found
+  defp literal([], found), do: found
+
+  defp literal(value, found) when is_atom(value) or is_number(value) or is_binary(value),
+    do: found
+
+  defp literal(_value, _found), do: :error
 
   defp map_new(dot, alias_meta), do: {:., dot, [{:__aliases__, alias_meta, [:Map]}, :new]}
 
