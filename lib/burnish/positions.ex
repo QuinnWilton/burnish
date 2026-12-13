@@ -234,8 +234,9 @@ defmodule Burnish.Positions do
   import of a macro of the same name and arity would not compile.
 
   None when `ast` defines no module or more than one (a call in one may
-  name the other's function and be an import), or a protocol or
-  implementation. Excluded are names the module also declares as a
+  name the other's function and be an import), a protocol or an
+  implementation, or holds code outside its module (a script's code may
+  import a macro of the same name). Excluded are names the module also declares as a
   macro, names a `quote` declares for another module, and special forms:
   `def import(x)` compiles, but `import(x)` is still the special form.
   Outside the laws, like `aliased/1`: it decides only which local calls
@@ -243,8 +244,8 @@ defmodule Burnish.Positions do
   """
   @spec locals(Macro.t()) :: [{atom(), arity()}]
   def locals(ast) do
-    case modules(ast, 0) do
-      1 ->
+    case {alone?(ast), modules(ast, 0)} do
+      {true, 1} ->
         {functions, macros} = declared(ast, {[], []})
 
         functions
@@ -268,6 +269,12 @@ defmodule Burnish.Positions do
   end
 
   @modules [:defmodule, :defprotocol, :defimpl]
+
+  # A file of one `defmodule` and nothing else: code outside it, as a
+  # script may have, could import a macro of a function's name.
+  defp alone?({:defmodule, _meta, _args}), do: true
+  defp alone?({:__block__, _meta, [single]}), do: alone?(single)
+  defp alone?(_forms), do: false
 
   defp modules({form, _meta, args}, count) when form in @modules,
     do: modules(args, count + 1)

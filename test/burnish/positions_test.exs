@@ -73,7 +73,9 @@ defmodule Burnish.PositionsTest do
           "defmodule A do\n  def f(m), do: g(1 + 0)\n  defmacro g(x), do: x\nend",
           "defmodule A do\n  def f(m), do: g(1 + 0)\n  defp g(x, y), do: x + y\nend",
           "defmodule A do\n  def f(m), do: g(1 + 0)\n  defp g(x), do: x\nend\ndefmodule B do\nend",
-          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defmacro m, do: quote(do: def(g(x), do: x))\nend"
+          "defmodule A do\n  def f(m), do: g(1 + 0)\n  defmacro m, do: quote(do: def(g(x), do: x))\nend",
+          # A script's code outside the module may import a macro `g`.
+          "defmodule A do\n  def g(x), do: x\nend\nimport B\ng(1 + 0)"
         ] do
       refute "1 + 0" in tried(source)
     end

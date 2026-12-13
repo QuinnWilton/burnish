@@ -101,9 +101,9 @@ literal patterns and structural recursion.
   than proved (`docs/research.md`): without compiling, any call may be a
   macro. A standard module's name the file aliases elsewhere
   (`aliased/1`) is distrusted; a local call to a function the file's one
-  module defines (`locals/1`) is trusted. A pipe's left is the right
-  call's first argument, so it is a position only where that call's
-  arguments are.
+  module defines (`locals/1`) is trusted, if the file holds nothing
+  else. A pipe's left is the right call's first argument, so it is a
+  position only where that call's arguments are.
 - `Burnish.Formatter`: the `mix format` plugin. Tries each position
   outermost first, replacing one only if it is still a position of the
   rewritten code and does not call a module by a name the file aliases
