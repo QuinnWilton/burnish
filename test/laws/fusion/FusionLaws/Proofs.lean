@@ -30,6 +30,10 @@ sides, the equation assumes `f`'s calls stop depending on the depth
 past some `k` (`hs`) and holds at any depth past `k` and the map's
 size. A closure that returns on the BEAM, which has no depth, meets
 that.
+
+`Enum.into(_, MapSet.new())` of a list calls `MapSet.new/1` on it
+(`set_into`). `MapSet.new/1` calls back into `Enum`, a cycle Lynx
+refuses, so it is cut off here and `test/laws/sets` proves the rest.
 -/
 
 namespace FusionLaws
@@ -337,5 +341,23 @@ theorem new_eq_into (d : Dispatcher) (xs f : Term) :
     (Elixir.Enum.«map/2» d xs f >>= Elixir.Map.«new/1» d) =
       (Elixir.Enum.«map/2» d xs f >>= fun l => Elixir.Enum.«into/2» d l (.map [])) := by
   rw [map_then_new, map_then_into]
+
+/-- `MapSet.new()`, which the compiler writes as the struct itself. -/
+abbrev emptySet : Term :=
+  .map [(.atom "__struct__", .atom "Elixir.MapSet"), (.atom "map", .map [])]
+
+/-- `Enum.into(_, MapSet.new())` calls `MapSet.new/1` on what `Enum.map/2`
+returns. `MapSet.new/1` is cut off here and closes only as the same call
+on both sides; `test/laws/sets` proves what it does. -/
+theorem set_into (d : Dispatcher) (xs f : Term) :
+    (Elixir.Enum.«map/2» d xs f >>= fun l => Elixir.Enum.«into/2» d l emptySet) =
+      (Elixir.Enum.«map/2» d xs f >>= Elixir.MapSet.«new/1») := by
+  cases h : Elixir.Enum.«map/2» d xs f with
+  | error e => rfl
+  | ok l =>
+    have hc := map_cell d xs f l h
+    cases l <;> simp_all [IsCell, Elixir.Enum.«into/2», Elixir.MapSet.«size/1», Erlang.sets.«size/1»,
+      Lynx.Except.andAlso_eq, Erlang.erlang.«is_map/1», Erlang.erlang.«is_map_key/2»,
+      Erlang.erlang.«map_get/2», Term.getMapKeys, Erlang.erlang.«==/2», Term.mapLookup]
 
 end FusionLaws

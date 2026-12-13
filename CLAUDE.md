@@ -52,16 +52,18 @@ literal patterns and structural recursion.
 - `Burnish.Rewrite`: the one trusted path from an AST and the engine's
   steps to the printed AST. It lowers, has `Burnish.Check` replay the
   steps, prints the result back with `Lower.raise_like/2`, and returns
-  only what `valid?/3` accepts (the printed
-  AST lowers to exactly the checked term). Everything that finds or lays
-  out a rewrite is untrusted.
+  only what `valid?/3` accepts (the printed AST lowers to exactly the
+  checked term). Everything that finds or lays out a rewrite is
+  untrusted.
 - `Burnish.Defaults`: the standard functions whose literal default
   argument `drop/1` leaves out, as the shorter function compiles as a
   call of the longer one with the default.
 - `Burnish.Fusion`: `fuse/1` writes `Enum.map/2` piped into `Map.new/1`
-  or `Enum.into(_, %{})` as one `Map.new/2` call, for a function of one
-  argument by its syntax. Its helpers pass on what they are given or
-  return `:error`, by patterns, for the lowering proofs. `fuse/2` takes
+  or `Enum.into(_, %{})` as one `Map.new/2` call, and into
+  `MapSet.new/1` or `Enum.into(_, MapSet.new())` as one `MapSet.new/2`
+  call, for a function of one argument by its syntax. Its helpers pass
+  on what they are given or return `:error`, by patterns, for the
+  lowering proofs. `fuse/2` takes
   the relation (`t:Fusion.relation/0`): under `:raises` it also writes
   `Enum.map/2` piped into `Enum.join/2` as `Enum.map_join/3`, which can
   raise a different exception first. The formatter fuses by the
@@ -122,8 +124,13 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `Enum.map/2` then `Map.new/1` on anything but a map, on a struct, and
   on another map for an `f` whose calls stop depending on the call
   depth past some `k` (Lynx bounds `Map.new/2`'s recursion by depth).
-  The lowering postlude proves `fuse/1` returns and keeps terms
-  canonical, as for `drop/1`.
+  `Enum.into(_, MapSet.new())` calls `MapSet.new/1` (`set_into`, with
+  `MapSet.new/1` cut off: it calls `Enum`, a cycle Lynx refuses). The
+  lowering postlude proves `fuse/1` returns and keeps terms canonical,
+  as for `drop/1`.
+- `test/laws/sets_test.exs`: `MapSet.new/2` is `Enum.map/2` then
+  `MapSet.new/1` on any subject (`set_fused`), in a group of its own
+  that never reaches `Enum.into/2`.
 - `test/laws/join_test.exs`: the relation the `:raises` fusion keeps
   (`test/laws/join`). `Enum.map_join/3` returns a value exactly when
   `Enum.map/2` then `Enum.join/2` return it, on lists and non-struct

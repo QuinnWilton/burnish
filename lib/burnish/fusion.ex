@@ -12,13 +12,18 @@ defmodule Burnish.Fusion do
   enumerates. `test/laws/fusion_test.exs` proves this from the modules'
   own code.
 
+  Sets alike: `MapSet.new(xs, f)` is `Enum.map(xs, f)` then
+  `:sets.from_list/2` on any `xs`, as are `MapSet.new/1` and
+  `Enum.into(_, MapSet.new())` of a list, so `MapSet.new(Enum.map(xs, f))`
+  becomes `MapSet.new(xs, f)` (`test/laws/sets_test.exs`).
+
   `Map.new/2` requires a function of one argument even when `xs` is
   empty and `Enum.map/2` calls nothing, so `f` must be one by its syntax:
   an `fn` whose clauses each take one argument, a capture of a named
   function of arity one, or a capture whose only placeholder is `&1`. The
-  modules must be named as written (`Map` and `Enum` for Elixir's);
-  `Burnish.Formatter` keeps the claim that the file aliases no other
-  module to either name.
+  modules must be named as written (`Map`, `MapSet` and `Enum` for
+  Elixir's); `Burnish.Formatter` keeps the claim that the file aliases no
+  other module to any of them.
 
   `fuse/2` takes the relation the rewrite keeps. Under `:same`, which
   `Burnish.Lower` uses, it is `fuse/1`. Under `:raises` it also writes
@@ -44,18 +49,29 @@ defmodule Burnish.Fusion do
 
   @doc "The modules whose calls `fuse/1` reads and writes."
   @spec modules() :: [atom()]
-  def modules, do: [:Enum, :Map]
+  def modules, do: [:Enum, :Map, :MapSet]
 
   @doc """
   `code` as one call of `Map.new/2`, if it builds a map from what
   `Enum.map/2` returns with `Map.new/1` or `Enum.into(_, %{})`, nested
-  or piped; `code` itself otherwise. A pipeline that starts from `xs`
+  or piped, and of `MapSet.new/2` for a set built with `MapSet.new/1` or
+  `Enum.into(_, MapSet.new())`; `code` itself otherwise. A pipeline that starts from `xs`
   keeps its pipe: `xs |> Enum.map(f) |> Map.new()` becomes
   `xs |> Map.new(f)`.
   """
   @spec fuse(Macro.t()) :: Macro.t()
   def fuse({{:., _dot, [{:__aliases__, _alias, [:Map]}, :new]} = new, meta, [mapped]} = code),
     do: fused(mapped(mapped), new, meta, code)
+
+  def fuse({{:., _dot, [{:__aliases__, _alias, [:MapSet]}, :new]} = new, meta, [mapped]} = code),
+    do: fused(mapped(mapped), new, meta, code)
+
+  def fuse(
+        {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :into]}, meta,
+         [mapped, {{:., _new_dot, [{:__aliases__, _set_alias, [:MapSet]}, :new]} = new, _new, []}]} =
+          code
+      ),
+      do: fused(mapped(mapped), new, meta, code)
 
   def fuse(
         {{:., dot, [{:__aliases__, alias_meta, [:Enum]}, :into]}, meta, [mapped, empty]} = code
@@ -66,6 +82,23 @@ defmodule Burnish.Fusion do
         {:|>, pipe,
          [mapped, {{:., _dot, [{:__aliases__, _alias, [:Map]}, :new]} = new, meta, []}]} =
           code
+      ),
+      do: piped(mapped(mapped), new, pipe, meta, code)
+
+  def fuse(
+        {:|>, pipe,
+         [mapped, {{:., _dot, [{:__aliases__, _alias, [:MapSet]}, :new]} = new, meta, []}]} =
+          code
+      ),
+      do: piped(mapped(mapped), new, pipe, meta, code)
+
+  def fuse(
+        {:|>, pipe,
+         [
+           mapped,
+           {{:., _dot, [{:__aliases__, _alias, [:Enum]}, :into]}, meta,
+            [{{:., _new_dot, [{:__aliases__, _set_alias, [:MapSet]}, :new]} = new, _new, []}]}
+         ]} = code
       ),
       do: piped(mapped(mapped), new, pipe, meta, code)
 

@@ -71,6 +71,17 @@ defmodule Burnish.FusionTest do
     end
   end
 
+  test "writes a set built from Enum.map/2 as one call of MapSet.new/2" do
+    assert fuse("MapSet.new(Enum.map(xs, & &1.id))") == "MapSet.new(xs, & &1.id)"
+    assert fuse("Enum.into(Enum.map(xs, &key/1), MapSet.new())") == "MapSet.new(xs, &key/1)"
+
+    assert fuse("xs |> Enum.map(fn {k, _v} -> k end) |> MapSet.new()") ==
+             "xs |> MapSet.new(fn {k, _v} -> k end)"
+
+    assert fuse("xs |> Enum.map(&key/1) |> Enum.into(MapSet.new())") ==
+             "xs |> MapSet.new(&key/1)"
+  end
+
   test "keeps other collectables and other pipelines" do
     for source <- [
           "Enum.into(Enum.map(xs, &swap/1), %{a: 1})",
@@ -82,7 +93,10 @@ defmodule Burnish.FusionTest do
           "Map.new(Enum.map(xs, &swap/1), &swap/1)",
           "Enum.map(xs, &swap/1)",
           "xs |> Enum.map(&swap/1) |> Map.new(&swap/1)",
-          "MapSet.new(Enum.map(xs, &swap/1))"
+          "Enum.into(Enum.map(xs, &key/1), MapSet.new([1]))",
+          "Enum.into(Enum.map(xs, &key/1), %MapSet{})",
+          "MapSet.new(Enum.map(xs, &key/1), &key/1)",
+          "xs |> Enum.map(f) |> MapSet.new()"
         ] do
       assert kept?(source)
     end
@@ -114,7 +128,11 @@ defmodule Burnish.FusionTest do
                 "Enum.into(Enum.map(xs, F), %{})",
                 "xs |> Enum.map(F) |> Map.new()",
                 "xs |> Enum.map(F) |> Enum.into(%{})",
-                "Enum.map(xs, F) |> Map.new()"
+                "Enum.map(xs, F) |> Map.new()",
+                "MapSet.new(Enum.map(xs, F))",
+                "Enum.into(Enum.map(xs, F), MapSet.new())",
+                "xs |> Enum.map(F) |> MapSet.new()",
+                "xs |> Enum.map(F) |> Enum.into(MapSet.new())"
               ]),
             max_runs: runs(300)
           ) do

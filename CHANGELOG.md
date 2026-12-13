@@ -15,6 +15,10 @@
   becomes `Map.new(ids, &{&1, nil})`. The function must take one
   argument by its syntax, as `Map.new/2` raises on any other, even on an
   empty list; a variable is left alone. Proved from `Map`'s and `Enum`'s code.
+- `Enum.map/2` piped into `MapSet.new/1` or `Enum.into(_, MapSet.new())`
+  becomes one call of `MapSet.new/2`, for a function of one argument by
+  its syntax: `rows |> Enum.map(& &1.id) |> MapSet.new()` becomes
+  `rows |> MapSet.new(& &1.id)`. Proved from `MapSet`'s and `Enum`'s code.
 - A conditional whose value is thrown away (a block's expression other
   than its last) stays a conditional instead of becoming `&&` or `||`.
 - A `case` lowers to an `if`, so the rules simplify it, when it has a

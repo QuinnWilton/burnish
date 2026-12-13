@@ -309,15 +309,16 @@ theorem bind_empty {c e r : Term} {k : Term → Except Exception Term} {P : Term
 theorem fuse_spec (x : Term) : ∃ y, «fuse/1» x = .ok y ∧ (Term.Canonical x → Term.Canonical y) := by
   unfold «fuse/1»
   split
-  · exact bind_mapped fun r hm => fused_goal hm (fun hx => by simp_all [Term.list])
-  · exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
-      simp only [«map_new/2», pure_bind]
-      exact fused_goal hm' (fun hx => by simp_all [Term.list])
-  · exact bind_mapped fun r hm => piped_goal hm (fun hx => by simp_all [Term.list])
-  · exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
-      simp only [«map_new/2», pure_bind]
-      exact piped_goal hm' (fun hx => by simp_all [Term.list])
-  · exact ⟨_, rfl, id⟩
+  all_goals first
+    | exact ⟨_, rfl, id⟩
+    | exact bind_mapped fun r hm => fused_goal hm (fun hx => by simp_all [Term.list])
+    | exact bind_mapped fun r hm => piped_goal hm (fun hx => by simp_all [Term.list])
+    | exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
+        simp only [«map_new/2», pure_bind]
+        exact fused_goal hm' (fun hx => by simp_all [Term.list])
+    | exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
+        simp only [«map_new/2», pure_bind]
+        exact piped_goal hm' (fun hx => by simp_all [Term.list])
 
 end Fusion
 

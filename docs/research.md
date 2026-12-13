@@ -645,6 +645,16 @@ past some `k`, at a depth past `k` and the map's size. Every closure
 that returns on the BEAM, which has no depth, is such an `f`, but Lynx
 cannot prove that of an arbitrary one.
 
+Sets follow (2026-12-12): `MapSet.new(xs, f)` is `Enum.map(xs, f)` then
+`:sets.from_list/2` on any `xs`, so no depth bound is needed, and
+`MapSet.new/1` of a list is the same call. The equations sit in two law
+groups, as `Enum.into/2` calls `MapSet.new/1`, which calls `Enum`, a
+module cycle Lynx refuses: one cuts `MapSet.new/1` off to show
+`Enum.into(_, MapSet.new())` calls it, the other never reaches
+`Enum.into/2` and proves what it does. Of the 160 sets built from
+`Enum.map/2` over the workspace and the corpus, 159 fuse; the other maps
+by a variable.
+
 On the corpus the formatter now changes 207 files, up from 187, fusing
 29 pipelines; on the workspace it fuses about 90. A quarter of the
 one-line pipelines it reaches use a capture like `&{&1.id, &1}`,

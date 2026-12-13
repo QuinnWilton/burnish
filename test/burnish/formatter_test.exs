@@ -942,6 +942,34 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "builds a set from what Enum.map/2 returns with one call of MapSet.new/2" do
+    assert format("""
+           def f(rows, ids) do
+             a = rows |> Enum.map(& &1.id) |> MapSet.new()
+             b = Enum.into(Enum.map(ids, &to_string/1), MapSet.new())
+             {a, b}
+           end
+           """) == """
+           def f(rows, ids) do
+             a = rows |> MapSet.new(& &1.id)
+             b = MapSet.new(ids, &to_string/1)
+             {a, b}
+           end
+           """
+  end
+
+  test "keeps Enum.map/2 piped into MapSet.new/1 where MapSet is aliased" do
+    source = """
+    defmodule A do
+      alias My.MapSet
+
+      def f(xs), do: xs |> Enum.map(&swap/1) |> MapSet.new()
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "keeps Enum.map/2 piped into Map.new/1 where a module is aliased" do
     source = """
     defmodule A do
