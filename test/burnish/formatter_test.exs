@@ -926,6 +926,36 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  test "builds a map from what Enum.map/2 returns with one call of Map.new/2" do
+    assert format("""
+           def f(pairs, ids, opts) do
+             a = pairs |> Enum.map(fn {k, v} -> {v, k} end) |> Map.new()
+             b = Enum.into(Enum.map(ids, &{&1, nil}), %{})
+             c = Map.new(Enum.map(Keyword.get(opts, :rows, nil), &Row.pair/1))
+             {a, b, c}
+           end
+           """) == """
+           def f(pairs, ids, opts) do
+             a = pairs |> Map.new(fn {k, v} -> {v, k} end)
+             b = Map.new(ids, &{&1, nil})
+             c = Map.new(Keyword.get(opts, :rows), &Row.pair/1)
+             {a, b, c}
+           end
+           """
+  end
+
+  test "keeps Enum.map/2 piped into Map.new/1 where a module is aliased" do
+    source = """
+    defmodule A do
+      alias My.Map
+
+      def f(xs), do: xs |> Enum.map(&swap/1) |> Map.new()
+    end
+    """
+
+    assert format(source) == source
+  end
+
   test "prints the code it did not rewrite as Elixir does" do
     # Normalizing the whole file, as `Code.quoted_to_algebra/2` does,
     # printed the keyword below as `[uniq: true] do`.

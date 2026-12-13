@@ -106,7 +106,7 @@ theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
 
 @[simp] theorem canon_nil : Term.Canonical .nil := .nil
 
-/-! `Burnish.Defaults.drop/1`, which `opaque/1` calls: it returns on
+/-! `Burnish.Defaults.drop/1`, which `called/1` calls: it returns on
 any term, and keeps a canonical term canonical, as what it builds is
 parts of the term it was given. -/
 
@@ -184,6 +184,150 @@ theorem drop_spec (x : Term) : ∃ y, «drop/1» x = .ok y ∧ (Term.Canonical x
   · exact ⟨_, rfl, id⟩
 
 end Defaults
+
+/-! `Burnish.Fusion.fuse/1`, which `called/1` calls before `drop/1`: it
+returns on any term, and keeps a canonical term canonical, as what it
+builds is parts of the term it was given and atoms. Each helper returns
+what it was given to pass on or `:error` (`Pass`), deciding by
+patterns. -/
+
+section Fusion
+open Elixir.Burnish.Fusion
+
+theorem fusion_atom_bool (x : Term) : IsBool (Erlang.erlang.«is_atom/1» x) := by
+  unfold Erlang.erlang.«is_atom/1»; split <;> simp [IsBool]
+
+/-- What a helper of `Burnish.Fusion` returns: what it was given, or `:error`. -/
+abbrev Pass (found : Term) (r : Except Exception Term) : Prop :=
+  r = .ok found ∨ r = .ok (.atom "error")
+
+theorem atoms_pass (a b found : Term) : Pass found («atoms/3» a b found) := by
+  unfold «atoms/3»
+  rcases fusion_atom_bool a with ha | ha <;> rcases fusion_atom_bool b with hb | hb <;>
+    simp [Lynx.Except.guard, Except.tryWith, Lynx.Except.andAlso_eq, ha, hb, Pass]
+
+theorem one_pass (a found : Term) : Pass found («one/2» a found) := by
+  unfold «one/2»; split <;> simp [Pass]
+
+theorem named_pass (a found : Term) : Pass found («named/2» a found) := by
+  unfold «named/2»; split <;> first | exact atoms_pass _ _ _ | simp [Pass]
+
+theorem clauses_pass (cs found : Term) : Pass found («clauses/2» cs found) := by
+  induction cs using «clauses/2».induct
+  case case1 ih => rw [«clauses/2».eq_1]; exact ih
+  case case2 h => rw [«clauses/2».eq_2 _ _ _ _ _ _ h]; simp [Pass]
+  case case3 h1 h2 ih => rw [«clauses/2».eq_3 _ _ _ _ _ _ h2] <;> first | exact ih | exact h1
+  case case4 => rw [«clauses/2».eq_4]; simp [Pass]
+  case case5 => rw [«clauses/2».eq_5] <;> simp_all [Pass]
+
+/-- `holes/2` returns, whatever the code. -/
+theorem holes_returns (x acc : Term) : ∃ v, «holes/2» x acc = .ok v := by
+  induction x, acc using «holes/2».induct with
+  | case1 => exact ⟨_, by rw [«holes/2».eq_1]; rfl⟩
+  | case2 => exact ⟨_, by rw [«holes/2».eq_2] <;> first | rfl | assumption⟩
+  | case3 => exact ⟨_, by rw [«holes/2».eq_3] <;> first | rfl | assumption⟩
+  | case4 _ _ _ _ h1 h2 h3 ih2 ih1 =>
+    obtain ⟨v, hv⟩ := ih2
+    obtain ⟨w, hw⟩ := ih1 v
+    exact ⟨w, by rw [«holes/2».eq_4] <;> first | exact h1 | exact h2 | exact h3 | simp [hv, hw]⟩
+  | case5 _ _ _ ih2 ih1 | case6 _ _ _ ih2 ih1 =>
+    obtain ⟨v, hv⟩ := ih2
+    obtain ⟨w, hw⟩ := ih1 v
+    exact ⟨w, by first | (rw [«holes/2».eq_5]; simp [hv, hw]) | (rw [«holes/2».eq_6]; simp [hv, hw])⟩
+  | case7 => exact ⟨_, by rw [«holes/2».eq_7] <;> first | rfl | assumption⟩
+
+theorem first_only_pass (r found : Term) : Pass found («first_only/2» r found) := by
+  unfold «first_only/2»; split <;> simp [Pass]
+
+theorem unary_pass (f found : Term) : Pass found («unary/2» f found) := by
+  unfold «unary/2»
+  split
+  · exact clauses_pass _ _
+  · rcases one_pass _ found with h | h <;> rw [h] <;> simp only [bind, Except.bind]
+    · exact named_pass _ _
+    · exact Or.elim (named_pass _ _) Or.inr Or.inr
+  · next body _ =>
+    obtain ⟨v, hv⟩ := holes_returns body (.atom "none")
+    simp only [hv, bind, Except.bind]
+    exact first_only_pass _ _
+  · simp [Pass]
+
+theorem empty_pass (e found : Term) : Pass found («empty_map/2» e found) := by
+  unfold «empty_map/2»; split <;> simp [Pass]
+
+/-- What `mapped/1` returns: `:error`, or a triple whose last two are
+parts of the code. -/
+abbrev Mapped (c r : Term) : Prop :=
+  ∀ tag xs f, r = .tuple #[.atom tag, xs, f] → Term.Canonical c → Term.Canonical xs ∧ Term.Canonical f
+
+theorem mapped_spec (c : Term) : ∃ r, «mapped/1» c = .ok r ∧ Mapped c r := by
+  unfold «mapped/1»
+  split
+  · next _ _ _ xs f =>
+    rcases unary_pass f (.tuple #[.atom "call", xs, f]) with h | h <;> refine ⟨_, h, ?_⟩ <;>
+      intro tag xs' f' e hc <;> simp_all
+  · next _ xs _ _ _ f =>
+    rcases unary_pass f (.tuple #[.atom "pipe", xs, f]) with h | h <;> refine ⟨_, h, ?_⟩ <;>
+      intro tag xs' f' e hc <;> simp_all
+  · exact ⟨_, rfl, fun _ _ _ e => by simp at e⟩
+
+theorem empty_mapped (e c r : Term) (h : Mapped c r) :
+    ∃ r', «empty_map/2» e r = .ok r' ∧ Mapped c r' := by
+  rcases empty_pass e r with h' | h'
+  · exact ⟨_, h', h⟩
+  · exact ⟨_, h', fun _ _ _ e => by simp at e⟩
+
+theorem fused_goal {c r new md code : Term} (hm : Mapped c r)
+    (hk : Term.Canonical code → Term.Canonical new ∧ Term.Canonical md ∧ Term.Canonical c) :
+    ∃ y, «fused/4» r new md code = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  unfold «fused/4»
+  split
+  all_goals first
+    | exact ⟨_, rfl, id⟩
+    | exact ⟨_, rfl, fun hx => by have := hk hx; have := hm _ _ _ rfl this.2.2; simp_all [Term.list]⟩
+
+theorem piped_goal {c r new pipe md code : Term} (hm : Mapped c r)
+    (hk : Term.Canonical code → Term.Canonical new ∧ Term.Canonical pipe ∧ Term.Canonical md ∧ Term.Canonical c) :
+    ∃ y, «piped/5» r new pipe md code = .ok y ∧ (Term.Canonical code → Term.Canonical y) := by
+  unfold «piped/5»
+  split
+  all_goals first
+    | exact ⟨_, rfl, id⟩
+    | exact ⟨_, rfl, fun hx => by have := hk hx; have := hm _ _ _ rfl this.2.2.2; simp_all [Term.list]⟩
+
+theorem bind_mapped {c : Term} {k : Term → Except Exception Term} {P : Term → Prop}
+    (h : ∀ r, Mapped c r → ∃ y, k r = .ok y ∧ P y) : ∃ y, («mapped/1» c >>= k) = .ok y ∧ P y := by
+  obtain ⟨r, hr, hm⟩ := mapped_spec c
+  simpa [hr] using h r hm
+
+theorem bind_empty {c e r : Term} {k : Term → Except Exception Term} {P : Term → Prop} (hm : Mapped c r)
+    (h : ∀ r', Mapped c r' → ∃ y, k r' = .ok y ∧ P y) : ∃ y, («empty_map/2» e r >>= k) = .ok y ∧ P y := by
+  obtain ⟨r', he, hm'⟩ := empty_mapped e c r hm
+  simpa [he] using h r' hm'
+
+/-- `fuse/1` returns, and keeps a canonical term canonical. -/
+theorem fuse_spec (x : Term) : ∃ y, «fuse/1» x = .ok y ∧ (Term.Canonical x → Term.Canonical y) := by
+  unfold «fuse/1»
+  split
+  · exact bind_mapped fun r hm => fused_goal hm (fun hx => by simp_all [Term.list])
+  · exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
+      simp only [«map_new/2», pure_bind]
+      exact fused_goal hm' (fun hx => by simp_all [Term.list])
+  · exact bind_mapped fun r hm => piped_goal hm (fun hx => by simp_all [Term.list])
+  · exact bind_mapped fun r hm => bind_empty hm fun r' hm' => by
+      simp only [«map_new/2», pure_bind]
+      exact piped_goal hm' (fun hx => by simp_all [Term.list])
+  · exact ⟨_, rfl, id⟩
+
+end Fusion
+
+/-- `called/1`, the call `opaque/1` and `scope/2` lower code to,
+returns, and keeps a canonical term canonical. -/
+theorem called_spec (x : Term) : ∃ y, «called/1» x = .ok y ∧ (Term.Canonical x → Term.Canonical y) := by
+  unfold «called/1»
+  obtain ⟨z, hz, hcz⟩ := fuse_spec x
+  obtain ⟨y, hy, hcy⟩ := drop_spec z
+  exact ⟨y, by simp [hz, hy], fun h => hcy (hcz h)⟩
 
 /-! `Burnish.Core.boolean?/1`, which `lower/1` asks of a `case`'s
 subject: it answers with a boolean on any term. -/
@@ -270,7 +414,7 @@ end Core
 
 theorem opaque_returns (x : Term) : Returns («opaque/1» x) := by
   unfold «opaque/1»
-  obtain ⟨y, hy, _⟩ := drop_spec x
+  obtain ⟨y, hy, _⟩ := called_spec x
   rcases binds_bool x with h | h <;> simp [h, hy]
 
 theorem literal_returns (v : Term) : Returns («literal/1» v) := by
@@ -396,7 +540,7 @@ theorem scope_returns (r c : Term) : Returns («scope/2» r c) := by
   unfold «scope/2»
   split
   · exact returns_ok _
-  · obtain ⟨y, hy, -⟩ := drop_spec c
+  · obtain ⟨y, hy, -⟩ := called_spec c
     simp [hy, bind, Except.bind, pure, Except.pure]
 
 /-- One of the facts a functional-induction hypothesis conjoins. -/
@@ -449,7 +593,7 @@ theorem atoms_both {x y : Term}
 theorem opaque_canonical {x t : Term} (hx : Term.Canonical x)
     (h : «opaque/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
   unfold «opaque/1» at h
-  obtain ⟨y, hy, hc⟩ := drop_spec x
+  obtain ⟨y, hy, hc⟩ := called_spec x
   rcases binds_bool x with hb | hb <;> simp [hb, hy] at h
   subst h
   simp [hc hx]
@@ -486,7 +630,7 @@ theorem scope_canonical {r c t : Term} (hc : Term.Canonical c)
     simp at h
     subst h
     exact hr _ rfl
-  · obtain ⟨y, hy, hcy⟩ := drop_spec c
+  · obtain ⟨y, hy, hcy⟩ := called_spec c
     simp [hy, Except.bind, pure, Except.pure] at h
     subst h
     simp [hcy hc]

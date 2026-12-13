@@ -13,7 +13,9 @@ defmodule Burnish.Lower do
   `{:call, code}`: evaluated in place, once, for whatever it returns,
   raises or does. A call that passes a standard function's default
   explicitly is lowered as the call without it (`Burnish.Defaults`),
-  which runs the same code, and printed so. Code that holds a match is not lowered at all, as a
+  and `Enum.map/2` piped into `Map.new/1` or `Enum.into(_, %{})` as
+  the one call of `Map.new/2` (`Burnish.Fusion`): each runs the same
+  code, and is printed so. Code that holds a match is not lowered at all, as a
   variable it binds may be read after it, and the core reads every
   variable from one environment, unless it is a whole scope of its own:
   an `if`'s or `unless`'s clause, the body of a `cond`'s or a `case`'s
@@ -29,6 +31,7 @@ defmodule Burnish.Lower do
 
   alias Burnish.Core
   alias Burnish.Defaults
+  alias Burnish.Fusion
 
   # Written as plain clauses and matches, without `Access`, `Keyword` or
   # `Enum`, so that Lynx translates it: `test/laws/lower_test.exs` proves
@@ -278,14 +281,20 @@ defmodule Burnish.Lower do
   # model. Given `lower/1`'s result rather than calling it, so that
   # `lower/1` recurses only on itself.
   defp scope({:ok, term}, _code), do: {:ok, term}
-  defp scope(_error, code), do: {:ok, {:call, Defaults.drop(code)}}
+  defp scope(_error, code), do: {:ok, {:call, called(code)}}
 
   defp opaque(code) do
     case binds?(code) do
       true -> :error
-      false -> {:ok, {:call, Defaults.drop(code)}}
+      false -> {:ok, {:call, called(code)}}
     end
   end
+
+  # A call as the code that runs the same: a pipeline one standard
+  # function's definition writes as one call, as that call
+  # (`Burnish.Fusion`), and a default passed explicitly left out
+  # (`Burnish.Defaults`).
+  defp called(code), do: Defaults.drop(Fusion.fuse(code))
 
   # Whether `ast` holds a match whose bindings could reach the code after
   # it: one outside the scopes Elixir keeps a binding to (an `if`'s or

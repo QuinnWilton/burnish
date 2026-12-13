@@ -725,6 +725,41 @@ counted, and each would need a fact about its operands (a list, a
 one-argument function) that the syntax does not give; that, not the
 relation, is what keeps them out.
 
+
+**Can a map built from `Enum.map/2` be one call of `Map.new/2` under
+the strict relation? (2026-12-12)** Yes, when the function takes one
+argument by its syntax. `Map.new(xs, f)` is, by its own definition,
+`Enum.map(xs, f)` then `:maps.from_list/1` on anything but a map, and
+`Map.new/1` and `Enum.into(_, %{})` of the list `Enum.map/2` returns
+are `:maps.from_list/1` too, so the two sides make the same call: no
+fact about `xs` is needed, and the one fact about `f` (arity one, as
+`Map.new/2` checks it even of an empty `xs`) is syntax. The answer
+above ("each would need a fact about its operands") was wrong for this
+rule: it held for `Enum.map/2` against `:lists.map/2`, not against the
+caller's own definition. `Burnish.Fusion` does it, and
+`test/laws/fusion_test.exs` proves the equations from the modules'
+code.
+
+On a map that is no struct, `Map.new/2` walks `:maps.iterator/1`, which
+Lynx models as the pairs in `:maps.to_list/1`'s order (on the BEAM, 50
+random maps up to 20,000 keys agreed too), and `Enum.map/2` folds over
+the same pairs, so the two build the same list. But the walk recurses
+on what `:maps.next/1` returns, which Lean cannot see shrink, so Lynx
+bounds it by the dispatcher's call depth, one level a pair, while the
+fold reaches `f` through two of `Enum`'s closures at a fixed depth: the
+two sides call `f` at different depths, and a closure that itself
+calls closures can exhaust on one side and not the other. The equation
+is exact only for an `f` whose calls stop depending on the depth past
+some `k`, at a depth past `k` and the map's size; every closure that
+returns on the BEAM, which has no depth, is such an `f`, but Lynx
+cannot prove that of an arbitrary one.
+
+Measured on the corpus, the formatter now changes 207 files, from
+187, fusing 29 pipelines; on the workspace it fuses about 90. Of the
+one-line pipelines it reaches, a quarter use a capture like
+`&{&1.id, &1}`, admitted when `&1` is its only placeholder. A variable
+`f` stays a call: it may hold a function of any arity.
+
 ## Questions open
 
 **How are calls modelled?** Partly answered. A rule about a call is

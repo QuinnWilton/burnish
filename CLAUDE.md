@@ -35,7 +35,9 @@ engine is proved correct as far as Lynx allows. Research stage.
   its own (an `if`'s or `unless`'s clause, a clause's body, the right
   operand of `&&`, `||`, `and` or `or`), and a call that
   passes a standard function's default explicitly becomes the call
-  without it (`Burnish.Defaults`), printed so wherever it is reused; a
+  without it (`Burnish.Defaults`), and a map built from `Enum.map/2`
+  the call of `Map.new/2` (`Burnish.Fusion`), printed so wherever it is
+  reused; a
   `case` with a `true` and a `false` clause, or with one of them and
   then a wildcard (`wildcard?/1`), lowers to an `if`, one with any
   other atom's, a string's or `[]`'s clause and then a wildcard to an
@@ -63,6 +65,14 @@ engine is proved correct as far as Lynx allows. Research stage.
   `Map.get(m, k, nil)` is `Map.get(m, k)`, as the shorter function is
   compiled as a call of the longer one with the default. Plain clauses,
   as Lynx translates it with `Burnish.Lower`.
+- `Burnish.Fusion` — `Enum.map/2` piped into `Map.new/1` or
+  `Enum.into(_, %{})`, which `fuse/1` writes as the one call of
+  `Map.new/2` that `Map`'s own definition makes it, for a function of
+  one argument by its syntax (an `fn` whose clauses take one, a capture
+  of a name of arity one, or a capture whose only placeholder is `&1`).
+  `Burnish.Lower` lowers every call through `Fusion.fuse/1` and then
+  `Defaults.drop/1` (`called/1`). Its helpers pass on what they are
+  given or return `:error`, by patterns, for the lowering proofs.
 - `Burnish.Positions` — where the formatter may rewrite: `positions/1`
   gives the paths to the expressions Elixir evaluates (never a pattern,
   a function head, quoted code or a macro's arguments), and `at/2` and
@@ -119,6 +129,17 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   longer function off, as a cutoff ignores its arguments). One law reaches every pair, as Lynx
   translates only what a law reaches; an equation between functions is
   not a law's shape, which compares two runs that must end.
+- `test/laws/fusion_test.exs` proves the equations `Burnish.Fusion`
+  rests on, from `Map` and `Enum`'s own code (`test/laws/fusion`):
+  `Enum.map/2` returns a list cell or `[]`, of which `Map.new/1` and
+  `Enum.into(_, %{})` are both `:maps.from_list/1`; and `Map.new/2` is
+  `Enum.map/2` then `Map.new/1` on anything but a map and on a struct,
+  for any dispatcher, and on a map that is no struct for an `f` whose
+  calls stop depending on the call depth past some `k`, at any depth
+  past `k` and the map's size: `Map.new/2` walks the map by recursion
+  Lynx bounds by the depth, one level a pair, where `Enum.map/2` folds.
+  The lowering postlude proves `fuse/1` returns and keeps terms
+  canonical, as it does `drop/1`.
 - `test/laws/core_test.exs` proves `Burnish.Core`: the `integer?/1` and
   `total?/1` analyses sound. (`boolean?/1` is
   proved with the checker, the only group that reaches it.)

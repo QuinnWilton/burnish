@@ -76,6 +76,9 @@ defmodule Burnish.Positions do
                        uniq: true,
                        do: module
 
+  # The standard modules whose calls `Burnish.Fusion` reads and writes.
+  @fusion_modules Burnish.Fusion.modules()
+
   @typedoc "A path from the root: at each step, a tuple's element, or a list cell's head (0) or tail (1)."
   @type position() :: [non_neg_integer()]
 
@@ -194,7 +197,10 @@ defmodule Burnish.Positions do
     {_ast, names} = Macro.prewalk(ast, [], &alias_names/2)
 
     names
-    |> Enum.filter(&(&1 in @plain_modules or &1 in @boolean_modules or &1 in @default_modules))
+    |> Enum.filter(
+      &(&1 in @plain_modules or &1 in @boolean_modules or &1 in @default_modules or
+          &1 in @fusion_modules)
+    )
     |> Enum.uniq()
   end
 

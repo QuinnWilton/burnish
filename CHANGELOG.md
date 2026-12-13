@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `Enum.map/2` piped into `Map.new/1` or `Enum.into(_, %{})` is written
+  as the one call of `Map.new/2` it runs: `xs |> Enum.map(fn {k, v} ->
+  {v, k} end) |> Map.new()` becomes `xs |> Map.new(fn {k, v} -> {v, k}
+  end)`, and `Enum.into(Enum.map(ids, &{&1, nil}), %{})` becomes
+  `Map.new(ids, &{&1, nil})`. The function must take one argument by
+  its syntax, as `Map.new/2` raises on any other even of an empty list;
+  a variable is left alone. Laws prove the equations from `Map`'s and
+  `Enum`'s own code.
 - A conditional whose value is thrown away (a block's expression other
   than its last) stays a conditional: `case lookup(k) do [] ->
   insert(k); _ -> false end` as a statement is no longer printed as
