@@ -43,6 +43,25 @@ defmodule Burnish.EGraph do
   def add(g, {:lit, _} = term), do: add_node(g, term)
   def add(g, {:var, _} = term), do: add_node(g, term)
   def add(g, {:call, _} = term), do: add_node(g, term)
+  def add(g, {:subject} = term), do: add_node(g, term)
+  def add(g, {:fail} = term), do: add_node(g, term)
+
+  def add(g, {:match, p, t, e}) do
+    {g, t} = add(g, t)
+    {g, e} = add(g, e)
+    add_node(g, {:match, p, t, e})
+  end
+
+  def add(g, {:tuple, l}) do
+    {g, l} = add(g, l)
+    add_node(g, {:tuple, l})
+  end
+
+  def add(g, {tag, a, b}) when tag in [:case, :cons] do
+    {g, a} = add(g, a)
+    {g, b} = add(g, b)
+    add_node(g, {tag, a, b})
+  end
 
   def add(g, {:op, op, a, b}) do
     {g, a} = add(g, a)
@@ -182,6 +201,13 @@ defmodule Burnish.EGraph do
   defp build({:lit, _} = node, _prop), do: node
   defp build({:var, _} = node, _prop), do: node
   defp build({:call, _} = node, _prop), do: node
+  defp build({:subject} = node, _prop), do: node
+  defp build({:fail} = node, _prop), do: node
+  defp build({:match, p, t, e}, _prop), do: pick([{t, :any}, {e, :any}], &{:match, p, &1, &2})
+  defp build({:tuple, l}, _prop), do: pick([{l, :any}], &{:tuple, &1})
+
+  defp build({tag, a, b}, _prop) when tag in [:case, :cons],
+    do: pick([{a, :any}, {b, :any}], &{tag, &1, &2})
 
   defp build({:op, op, a, b}, prop) do
     need = op_need(op, prop)
@@ -293,6 +319,8 @@ defmodule Burnish.EGraph do
   def size({:lit, _}), do: 1
   def size({:var, _}), do: 1
   def size({:call, _}), do: 1
+  def size({:subject}), do: 1
+  def size({:fail}), do: 1
   def size(term), do: term |> children() |> Enum.map(&size/1) |> Enum.sum() |> Kernel.+(1)
 
   @doc "The children of a node or term, in order."
@@ -304,6 +332,11 @@ defmodule Burnish.EGraph do
   def children({:not, a}), do: [a]
   def children({tag, a, b}) when tag in [:and, :or], do: [a, b]
   def children({:if, c, t, e}), do: [c, t, e]
+  def children({:subject}), do: []
+  def children({:fail}), do: []
+  def children({:match, _p, t, e}), do: [t, e]
+  def children({:tuple, l}), do: [l]
+  def children({tag, a, b}) when tag in [:case, :cons], do: [a, b]
 
   defp map_children({:lit, _} = node, _fun), do: node
   defp map_children({:var, _} = node, _fun), do: node
@@ -312,4 +345,9 @@ defmodule Burnish.EGraph do
   defp map_children({:not, a}, fun), do: {:not, fun.(a)}
   defp map_children({tag, a, b}, fun) when tag in [:and, :or], do: {tag, fun.(a), fun.(b)}
   defp map_children({:if, c, t, e}, fun), do: {:if, fun.(c), fun.(t), fun.(e)}
+  defp map_children({:subject} = node, _fun), do: node
+  defp map_children({:fail} = node, _fun), do: node
+  defp map_children({:match, p, t, e}, fun), do: {:match, p, fun.(t), fun.(e)}
+  defp map_children({:tuple, l}, fun), do: {:tuple, fun.(l)}
+  defp map_children({tag, a, b}, fun) when tag in [:case, :cons], do: {tag, fun.(a), fun.(b)}
 end

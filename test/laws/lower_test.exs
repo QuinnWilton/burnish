@@ -196,9 +196,11 @@ defmodule Burnish.LowerLawsTest do
   # `&&`, `||`, `and` and `or`, which run in a `case` clause of their
   # own. A binding there is not seen after the scope, so the core may
   # take the scope for one opaque call. A `cond`'s condition, which
-  # `lower/1` lowers, is still looked in.
+  # `lower/1` lowers, is still looked in. A `with` is a scope as a whole,
+  # and the body of the clause list `lower/1` reads one from is too.
   @doc false
   def matches?({:=, _meta, [_left, _right]}), do: true
+  def matches?({:with, _meta, _args}), do: false
   def matches?({:if, _meta, [c, _clauses]}), do: matches?(c)
   def matches?({:unless, _meta, [c, _clauses]}), do: matches?(c)
   def matches?({:->, _meta, [head, _body]}), do: matches?(head)
@@ -208,6 +210,7 @@ defmodule Burnish.LowerLawsTest do
   def matches?({:or, _meta, [a, _b]}), do: matches?(a)
   def matches?({form, _meta, args}), do: matches?(form) or matches?(args)
   def matches?({a, b}), do: matches?(a) or matches?(b)
+  def matches?([{:<-, _meta, _args} = clause, [{_key, _body}]]), do: matches?(clause)
   def matches?([head | tail]), do: matches?(head) or matches?(tail)
   def matches?(_leaf), do: false
 
@@ -223,7 +226,7 @@ defmodule Burnish.LowerLawsTest do
 
   # `lower/1`'s clauses take Lean more than its default budget to
   # translate (its equations), so the groups that reach it get more.
-  laws "lowering and raising", options: [maxHeartbeats: 800_000] do
+  laws "lowering and raising", options: [maxHeartbeats: 2_000_000] do
     postlude ["terms", "lowering", "lower"]
 
     # Lean cannot generate the unfolding equation of `lower/1` by

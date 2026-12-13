@@ -186,7 +186,7 @@ theorem boolean_spec (x : Term) (h : «boolean?/1» x = .ok Term.true) :
     intro env s v s' hv
     simp only [«boolean?/1»] at h
     rw [eval_call] at hv
-    exact call_bool code s v s' h hv
+    exact call_bool code env s v s' h hv
   | case9 a b | case10 a b | case11 a b | case12 a b =>
     intro env s v s' hv
     rw [eval_op] at hv
@@ -260,7 +260,14 @@ theorem at_spec (t p : Term) : Term.Canonical t →
   | case9 _ _ _ _ ih => at_child ih
   | case10 _ _ _ _ ih => at_child ih
   | case11 _ _ _ _ ih => at_child ih
-  | case12 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+  | case12 _ _ _ ih => at_child ih
+  | case13 _ _ _ ih => at_child ih
+  | case14 _ _ _ _ ih => at_child ih
+  | case15 _ _ _ _ ih => at_child ih
+  | case16 _ _ _ ih => at_child ih
+  | case17 _ _ _ ih => at_child ih
+  | case18 _ _ ih => at_child ih
+  | case19 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 =>
     intro _
     left
     unfold «at/2»
@@ -271,6 +278,10 @@ theorem at_spec (t p : Term) : Term.Canonical t →
       | exact (n6 _ _ _ rfl rfl).elim | exact (n7 _ _ _ rfl rfl).elim
       | exact (n8 _ _ _ _ rfl rfl).elim | exact (n9 _ _ _ _ rfl rfl).elim
       | exact (n10 _ _ _ _ rfl rfl).elim
+      | exact (n11 _ _ _ rfl rfl).elim | exact (n12 _ _ _ rfl rfl).elim
+      | exact (n13 _ _ _ _ rfl rfl).elim | exact (n14 _ _ _ _ rfl rfl).elim
+      | exact (n15 _ _ _ rfl rfl).elim | exact (n16 _ _ _ rfl rfl).elim
+      | exact (n17 _ _ rfl rfl).elim
       | rfl
 
 /-! Each rule keeps evaluation where its side condition holds. -/
@@ -297,6 +308,295 @@ evaluates as `s` does. -/
 abbrev Spec (s : Term) (r : Except Exception Term) : Prop :=
   r = .ok (.atom "error") ∨
     ∃ s2, r = .ok (.tuple #[.atom "ok", s2]) ∧ Term.Canonical s2 ∧ Kept s s2
+
+/-! Binders: an environment is a map, and a `case` or a clause puts
+values into it. -/
+
+/-- A catch-all clause's hypothesis that an earlier clause did not
+match, applied to the clause it did. -/
+local macro "excluded" h:ident : tactic => `(tactic| first
+  | exact $h rfl | exact $h _ rfl | exact $h _ _ rfl | exact $h _ _ _ rfl
+  | exact $h rfl rfl | exact $h _ rfl rfl | exact $h _ _ rfl rfl | exact $h _ _ _ rfl rfl
+  | exact $h _ _ _ _ rfl rfl)
+
+theorem map_env {env : Term} (h : MapEnv env) : ∃ e, env = .map e := by
+  cases env <;> simp_all [MapEnv, Erlang.erlang.«is_map/1», Term.true, Term.false]
+
+@[simp] theorem map_is_map (e : List (Term × Term)) : MapEnv (.map e) := by
+  simp [MapEnv, Erlang.erlang.«is_map/1»]
+
+theorem map_get (e : List (Term × Term)) (q : Term) :
+    Elixir.Map.«get/2» (.map e) q = .ok ((Term.mapLookup e q).getD (.atom "nil")) := by
+  unfold Elixir.Map.«get/2» Elixir.Map.«get/3»
+  simp only [Term.getMapKeys_single]
+  cases h : Term.mapLookup e q <;> simp [h, pure, Except.pure]
+
+@[simp] theorem map_put (k v : Term) (e : List (Term × Term)) :
+    Erlang.maps.«put/3» k v (.map e) = .ok (.map (Term.mapPut k v e)) := rfl
+
+@[simp] theorem match_pvar (n v : Term) (e : List (Term × Term)) :
+    «match/3» (.tuple ⟨[.atom "pvar", n]⟩) v (.map e) =
+      .ok (.tuple ⟨[.atom "ok", .map (Term.mapPut n v e)]⟩) := by
+  rw [«match/3».eq_def]; rfl
+
+theorem exact_true_iff (x y : Term) :
+    Erlang.erlang.«=:=/2» x y = .ok (.atom "true") ↔ Term.compareExact (Term.fuel x y) x y = .eq := by
+  simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide]
+  split <;> simp_all [Term.true, Term.false]
+
+theorem exact_false_iff (x y : Term) :
+    Erlang.erlang.«=:=/2» x y = .ok (.atom "false") ↔ Term.compareExact (Term.fuel x y) x y ≠ .eq := by
+  simp only [Erlang.erlang.«=:=/2», Term.equalExact_eq_decide]
+  split <;> simp_all [Term.true, Term.false]
+
+theorem exact_symm {x y : Term} (h : Term.compareExact (Term.fuel x y) x y = .eq) :
+    Term.compareExact (Term.fuel y x) y x = .eq := by
+  rw [Term.compareExact_swap, h]; rfl
+
+theorem exact_trans {x y z : Term} (h1 : Term.compareExact (Term.fuel x y) x y = .eq)
+    (h2 : Term.compareExact (Term.fuel y z) y z = .eq) :
+    Term.compareExact (Term.fuel x z) x z = .eq := by
+  rw [Term.compareExact_congr_left h1]; exact h2
+
+/-! The names a pattern binds. -/
+
+theorem member_cons (q o rest : Term) :
+    «member?/2» q (.cons o rest) =
+      Lynx.Except.orElse (Erlang.erlang.«=:=/2» q o) («member?/2» q rest) := by
+  rw [«member?/2».eq_def]
+
+@[simp] theorem member_nil (q : Term) : «member?/2» q .nil = .ok (.atom "false") := by
+  rw [«member?/2».eq_def]; simp [pure, Except.pure]
+
+theorem member_cons_true (q o rest : Term) :
+    «member?/2» q (.cons o rest) = .ok (.atom "true") ↔
+      Term.compareExact (Term.fuel q o) q o = .eq ∨ «member?/2» q rest = .ok (.atom "true") := by
+  rw [member_cons, Lynx.Except.orElse_eq_true, exact_true_iff, exact_false_iff]
+  by_cases h : Term.compareExact (Term.fuel q o) q o = .eq <;> simp [h]
+
+/-- A member's bool. -/
+theorem member_false {q l : Term} (h : «member?/2» q l ≠ .ok (.atom "true")) :
+    «member?/2» q l = .ok (.atom "false") := by
+  rcases Lowering.member_bool' q l with e | e
+  · exact absurd e h
+  · exact e
+
+theorem member_congr {q v : Term} (h : Term.compareExact (Term.fuel q v) q v = .eq) (l : Term) :
+    «member?/2» q l = «member?/2» v l := by
+  induction l using «member?/2».induct with
+  | case1 o rest ih =>
+    rw [member_cons, member_cons, ih]
+    congr 1
+    by_cases hv : Term.compareExact (Term.fuel v o) v o = .eq
+    · rw [(exact_true_iff v o).mpr hv, (exact_true_iff q o).mpr (exact_trans h hv)]
+    · have hq : Term.compareExact (Term.fuel q o) q o ≠ .eq := fun e =>
+        hv (exact_trans (exact_symm h) e)
+      rw [(exact_false_iff v o).mpr hv, (exact_false_iff q o).mpr hq]
+  | case2 l n1 =>
+    rw [«member?/2».eq_def, «member?/2».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · rfl
+
+/-- The names of a pattern given others: the pattern's own and those. -/
+theorem names_acc_aux (p acc0 : Term) : ∀ acc l l0, «names/2» p acc = .ok l →
+    «names/2» p .nil = .ok l0 →
+    ∀ q, «member?/2» q l = .ok (.atom "true") ↔
+      «member?/2» q l0 = .ok (.atom "true") ∨ «member?/2» q acc = .ok (.atom "true") := by
+  induction p, acc0 using «names/2».induct with
+  | case1 acc0 v =>
+    intro acc l l0 hl hl0 q
+    rw [«names/2».eq_def] at hl hl0
+    simp [pure, Except.pure] at hl hl0
+    subst hl hl0
+    simp [member_cons_true]
+  | case2 acc0 ph pt ih2 ih1 =>
+    intro acc l l0 hl hl0 q
+    have ih1 := ih1 .nil
+    rw [«names/2».eq_def] at hl hl0
+    obtain ⟨lt, hlt⟩ := Lowering.names_returns pt acc
+    obtain ⟨lt0, hlt0⟩ := Lowering.names_returns pt .nil
+    obtain ⟨lh0, hlh0⟩ := Lowering.names_returns ph .nil
+    simp only [hlt, hlt0, bind, Except.bind] at hl hl0
+    rw [ih1 lt l lh0 hl hlh0 q, ih1 lt0 l0 lh0 hl0 hlh0 q, ih2 acc lt lt0 hlt hlt0 q]
+    simp only [or_assoc]
+  | case3 acc0 pl ih =>
+    intro acc l l0 hl hl0 q
+    rw [«names/2».eq_def] at hl hl0
+    exact ih acc l l0 hl hl0 q
+  | case4 acc0 p n1 n2 n3 =>
+    intro acc l l0 hl hl0 q
+    rw [«names/2».eq_def] at hl hl0
+    split at hl
+    · exact (n1 _ rfl).elim
+    · exact (n2 _ _ rfl).elim
+    · exact (n3 _ rfl).elim
+    · split at hl0
+      · exact (n1 _ rfl).elim
+      · exact (n2 _ _ rfl).elim
+      · exact (n3 _ rfl).elim
+      · simp [pure, Except.pure] at hl hl0
+        subst hl hl0
+        simp
+
+theorem names_acc (p acc : Term) : ∀ l l0, «names/2» p acc = .ok l → «names/2» p .nil = .ok l0 →
+    ∀ q, «member?/2» q l = .ok (.atom "true") ↔
+      «member?/2» q l0 = .ok (.atom "true") ∨ «member?/2» q acc = .ok (.atom "true") :=
+  names_acc_aux p .nil acc
+
+/-- `q` is one of the names `p` binds. -/
+abbrev Bound (q p : Term) : Prop :=
+  ∃ l0, «names/2» p .nil = .ok l0 ∧ «member?/2» q l0 = .ok (.atom "true")
+
+theorem distinct_cons {o rest : Term} (h : «distinct?/1» (.cons o rest) = .ok (.atom "true")) :
+    «member?/2» o rest = .ok (.atom "false") ∧ «distinct?/1» rest = .ok (.atom "true") := by
+  rw [«distinct?/1».eq_def] at h
+  rcases Lowering.member_bool' o rest with e | e <;>
+    simp_all [bind, Except.bind, Erlang.erlang.«not/1», Term.true, Term.false]
+
+/-- The names before a pattern's are distinct and apart from its own. -/
+theorem distinct_acc (p acc : Term) : ∀ l, «names/2» p acc = .ok l →
+    «distinct?/1» l = .ok (.atom "true") →
+    «distinct?/1» acc = .ok (.atom "true") ∧
+      ∀ q, Bound q p → «member?/2» q acc = .ok (.atom "false") := by
+  induction p, acc using «names/2».induct with
+  | case1 acc v =>
+    intro l hl hd
+    rw [«names/2».eq_def] at hl
+    simp [pure, Except.pure] at hl
+    subst hl
+    obtain ⟨hm, hd'⟩ := distinct_cons hd
+    refine ⟨hd', fun q ⟨l0, hl0, hq⟩ => ?_⟩
+    rw [«names/2».eq_def] at hl0
+    simp [pure, Except.pure] at hl0
+    subst hl0
+    rw [member_cons_true] at hq
+    rcases hq with hq | hq
+    · rw [member_congr hq]; exact hm
+    · simp at hq
+  | case2 acc ph pt ih2 ih1 =>
+    intro l hl hd
+    rw [«names/2».eq_def] at hl
+    obtain ⟨lt, hlt⟩ := Lowering.names_returns pt acc
+    simp only [hlt, bind, Except.bind] at hl
+    obtain ⟨hdt, hph⟩ := ih1 lt l hl hd
+    obtain ⟨hda, hpt⟩ := ih2 lt hlt hdt
+    refine ⟨hda, fun q ⟨l0, hl0, hq⟩ => ?_⟩
+    rw [«names/2».eq_def] at hl0
+    obtain ⟨lt0, hlt0⟩ := Lowering.names_returns pt .nil
+    obtain ⟨lh0, hlh0⟩ := Lowering.names_returns ph .nil
+    simp only [hlt0, bind, Except.bind] at hl0
+    rcases (names_acc ph lt0 l0 lh0 hl0 hlh0 q).mp hq with h | h
+    · have hn := hph q ⟨lh0, hlh0, h⟩
+      apply member_false
+      intro ha
+      have := (names_acc pt acc lt lt0 hlt hlt0 q).mpr (.inr ha)
+      simp_all
+    · exact hpt q ⟨lt0, hlt0, h⟩
+  | case3 acc pl ih =>
+    intro l hl hd
+    rw [«names/2».eq_def] at hl
+    obtain ⟨hda, hq⟩ := ih l hl hd
+    refine ⟨hda, fun q ⟨l0, hl0, h⟩ => hq q ⟨l0, by rw [«names/2».eq_def] at hl0; exact hl0, h⟩⟩
+  | case4 acc p n1 n2 n3 =>
+    intro l hl hd
+    have e : ∀ a, «names/2» p a = .ok a := by
+      intro a
+      rw [«names/2».eq_def]
+      split
+      · exact (n1 _ rfl).elim
+      · exact (n2 _ _ rfl).elim
+      · exact (n3 _ rfl).elim
+      · rfl
+    rw [e] at hl
+    simp at hl
+    subst hl
+    refine ⟨hd, fun q ⟨l0, hl0, h⟩ => ?_⟩
+    rw [e] at hl0
+    simp at hl0
+    subst hl0
+    simp at h
+
+/-! What a clause's match leaves in the environment. -/
+
+/-- A match fails, or binds each name the pattern binds and leaves the
+rest of the environment as it was. -/
+theorem match_keeps (p x env : Term) : ∀ e, env = .map e →
+    «match/3» p x env = .ok (.atom "error") ∨
+      ∃ e1, «match/3» p x env = .ok (.tuple ⟨[.atom "ok", .map e1]⟩) ∧
+        ∀ q, ¬ Bound q p → Term.mapLookup e1 q = Term.mapLookup e q := by
+  induction p, x, env using «match/3».induct with
+  | case1 env name value =>
+    intro e he
+    subst he
+    right
+    refine ⟨Term.mapPut name value e, by rw [«match/3».eq_def]; simp [bind, Except.bind, pure, Except.pure], ?_⟩
+    intro q hq
+    rw [Term.mapLookup_mapPut]
+    split
+    · rename_i hc
+      exact absurd ⟨_, by rw [«names/2».eq_def]; rfl, by simp [member_cons_true, hc]⟩ hq
+    · rfl
+  | case2 env value =>
+    intro e he
+    subst he
+    right
+    exact ⟨e, by rw [«match/3».eq_def]; rfl, fun _ _ => rfl⟩
+  | case3 env lit value =>
+    intro e he
+    subst he
+    rw [«match/3».eq_def]
+    rcases exact_bool value lit with h | h
+    · right; exact ⟨e, by simp [h, bind, Except.bind, pure, Except.pure, Term.true], fun _ _ => rfl⟩
+    · left; simp [h, bind, Except.bind, pure, Except.pure, Term.false]
+  | case4 env ph pt h t ih1 ih2 =>
+    intro e he
+    subst he
+    rw [«match/3».eq_def]
+    try dsimp only
+    rcases ih1 e rfl with h1 | ⟨e2, h1, k1⟩
+    · left; simp [h1, bind, Except.bind, pure, Except.pure]
+    · simp only [h1, bind, Except.bind]
+      rcases ih2 (.map e2) e2 rfl with h2 | ⟨e1, h2, k2⟩
+      · left; exact h2
+      · right
+        refine ⟨e1, h2, fun q hq => ?_⟩
+        obtain ⟨lt0, hlt0⟩ := Lowering.names_returns pt .nil
+        obtain ⟨lh0, hlh0⟩ := Lowering.names_returns ph .nil
+        obtain ⟨l0, hl0⟩ := Lowering.names_returns ph lt0
+        have hpc : «names/2» (.tuple ⟨[.atom "pcons", ph, pt]⟩) .nil = .ok l0 := by
+          rw [«names/2».eq_def]; simp [hlt0, hl0, bind, Except.bind]
+        have nt : ¬ Bound q pt := fun ⟨l', hl', hm⟩ => by
+          obtain rfl : lt0 = l' := Except.ok.inj (hlt0.symm.trans hl')
+          exact hq ⟨l0, hpc, (names_acc ph lt0 l0 lh0 hl0 hlh0 q).mpr (.inr hm)⟩
+        have nh : ¬ Bound q ph := fun ⟨l', hl', hm⟩ => by
+          obtain rfl : lh0 = l' := Except.ok.inj (hlh0.symm.trans hl')
+          exact hq ⟨l0, hpc, (names_acc ph lt0 l0 lh0 hl0 hlh0 q).mpr (.inl hm)⟩
+        rw [k2 q nt, k1 q nh]
+  | case5 env plist value ih =>
+    intro e he
+    subst he
+    rw [«match/3».eq_def]
+    try dsimp only
+    cases value with
+    | tuple es =>
+      simp only [Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_to_list/1», bind, Except.bind,
+        Term.true]
+      rcases ih _ e rfl with h | ⟨e1, h, k⟩
+      · left; simpa using h
+      · right
+        refine ⟨e1, by simpa using h, fun q hq => k q fun ⟨l0, hl0, hm⟩ => hq ⟨l0, ?_, hm⟩⟩
+        rw [«names/2».eq_def]; exact hl0
+    | _ => left; simp [Erlang.erlang.«is_tuple/1», bind, Except.bind, pure, Except.pure, Term.false]
+  | case6 env p v n1 n2 n3 n4 n5 =>
+    intro e he
+    left
+    rw [«match/3».eq_def]
+    split
+    all_goals first
+      | rfl
+      | (exfalso; excluded n1) | (exfalso; excluded n2) | (exfalso; excluded n3)
+      | (exfalso; excluded n4) | (exfalso; excluded n5)
 
 /-- What the integer arithmetic of the core gives. -/
 local macro "arith" : tactic => `(tactic|
@@ -954,11 +1254,12 @@ theorem bind_pure_ok {r : Except Exception Term} {f : Term → Term} {t : Term}
 
 /-- Rewriting a subexpression to one that evaluates alike, in every
 environment and state, leaves the whole expression evaluating alike.
-This is what lets a rule proved at the root apply anywhere. -/
-theorem replace_congr (P : Term → Prop) (t p a b : Term)
-    (same : ∀ env, P env → ∀ s, «eval/3» a env s = «eval/3» b env s) :
+This is what lets a rule proved at the root apply anywhere, under a
+binder too: what a `case` or a clause binds keeps the environment a map. -/
+theorem replace_congr (t p a b : Term)
+    (same : ∀ env, MapEnv env → ∀ s, «eval/3» a env s = «eval/3» b env s) :
     ∀ ta tb, «replace/3» t p a = .ok ta → «replace/3» t p b = .ok tb →
-      ∀ env, P env → ∀ s, «eval/3» ta env s = «eval/3» tb env s := by
+      ∀ env, MapEnv env → ∀ s, «eval/3» ta env s = «eval/3» tb env s := by
   induction t, p using «replace/3».induct with
   | case1 x =>
     intro ta tb ha hb env hp
@@ -967,15 +1268,43 @@ theorem replace_congr (P : Term → Prop) (t p a b : Term)
     exact same env hp
   | case2 _ _ _ _ ih | case3 _ _ _ _ ih | case4 _ _ ih | case5 _ _ _ ih | case6 _ _ _ ih
   | case7 _ _ _ ih | case8 _ _ _ ih | case9 _ _ _ _ ih | case10 _ _ _ _ ih
-  | case11 _ _ _ _ ih =>
+  | case11 _ _ _ _ ih | case12 _ _ _ ih | case15 _ _ _ _ ih | case16 _ _ _ ih
+  | case17 _ _ _ ih | case18 _ _ ih =>
     intro ta tb ha hb env hp
     simp only [«replace/3»] at ha hb
     obtain ⟨x1, h1, rfl⟩ := bind_pure_ok ha
     obtain ⟨x2, h2, rfl⟩ := bind_pure_ok hb
     have e := ih x1 x2 h1 h2 env hp
     intro s
-    simp only [eval_op, eval_not, eval_and, eval_or, eval_if, e]
-  | case12 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+    simp only [eval_op, eval_not, eval_and, eval_or, eval_if, eval_case, eval_match, eval_cons,
+      eval_tuple, e]
+  | case13 sb c path ih =>
+    intro ta tb ha hb env hp
+    simp only [«replace/3»] at ha hb
+    obtain ⟨x1, h1, rfl⟩ := bind_pure_ok ha
+    obtain ⟨x2, h2, rfl⟩ := bind_pure_ok hb
+    intro s
+    obtain ⟨en, rfl⟩ := map_env hp
+    rw [eval_case, eval_case]
+    apply andThen_congr
+    intro v s1 _
+    simp only [map_put, bind, Except.bind]
+    exact ih x1 x2 h1 h2 _ (map_is_map _) s1
+  | case14 pt t e path ih =>
+    intro ta tb ha hb env hp
+    simp only [«replace/3»] at ha hb
+    obtain ⟨x1, h1, rfl⟩ := bind_pure_ok ha
+    obtain ⟨x2, h2, rfl⟩ := bind_pure_ok hb
+    intro s
+    obtain ⟨en, rfl⟩ := map_env hp
+    rw [eval_match, eval_match, map_get]
+    simp only [bind, Except.bind]
+    rcases match_keeps pt ((Term.mapLookup en (.integer 0)).getD (.atom "nil")) (.map en) en rfl with hk | ⟨e1, hk, -⟩
+    · rw [hk]; rfl
+    · rw [hk]
+      dsimp only
+      exact ih x1 x2 h1 h2 _ (map_is_map _) s
+  | case19 t p n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 =>
     intro ta tb ha
     exfalso
     unfold «replace/3» at ha
@@ -985,6 +1314,10 @@ theorem replace_congr (P : Term → Prop) (t p a b : Term)
       | exact n3 _ _ rfl rfl | exact n4 _ _ _ rfl rfl | exact n5 _ _ _ rfl rfl
       | exact n6 _ _ _ rfl rfl | exact n7 _ _ _ rfl rfl | exact n8 _ _ _ _ rfl rfl
       | exact n9 _ _ _ _ rfl rfl | exact n10 _ _ _ _ rfl rfl
+      | exact n11 _ _ _ rfl rfl | exact n12 _ _ _ rfl rfl
+      | exact n13 _ _ _ _ rfl rfl | exact n14 _ _ _ _ rfl rfl
+      | exact n15 _ _ _ rfl rfl | exact n16 _ _ _ rfl rfl
+      | exact n17 _ _ rfl rfl
       | simp at ha
 
 /-! A step rewrites in context; `check/2` chains the steps. -/
@@ -1002,7 +1335,7 @@ theorem step_spec (t st : Term) (hc : Term.Canonical t) (hst : Term.Canonical st
       · right
         obtain ⟨t', ht', hct'⟩ := hn s2 hcs2
         exact ⟨t', by simp [ha, hw, ht', bind, Except.bind, pure, Except.pure], hct',
-          replace_congr MapEnv t path s s2 kept t t' hr ht'⟩
+          replace_congr t path s s2 kept t t' hr ht'⟩
   · -- Backwards: `lhs` rewrites to the subexpression in place, so it
     -- evaluates as that does.
     rename_i rule path lhs
@@ -1016,7 +1349,7 @@ theorem step_spec (t st : Term) (hc : Term.Canonical t) (hst : Term.Canonical st
           right
           obtain ⟨t', ht', hct'⟩ := hn lhs hcl
           exact ⟨t', by simp [ha, hw, ht', bind, Except.bind, pure, Except.pure], hct',
-            replace_congr MapEnv t path s2 lhs (fun env hm st => (kept env hm st).symm) t t' hr ht'⟩
+            replace_congr t path s2 lhs (fun env hm st => (kept env hm st).symm) t t' hr ht'⟩
         · left
           have ne : Term.compareExact (Term.fuel s2 s) s2 s ≠ .eq :=
             fun e => same (Term.eq_of_canonical hcs2 hcs e)

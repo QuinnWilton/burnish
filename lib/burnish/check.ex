@@ -132,6 +132,13 @@ defmodule Burnish.Check do
   def at({:if, c, _t, _e}, [1 | path]), do: at(c, path)
   def at({:if, _c, t, _e}, [2 | path]), do: at(t, path)
   def at({:if, _c, _t, e}, [3 | path]), do: at(e, path)
+  def at({:case, s, _c}, [1 | path]), do: at(s, path)
+  def at({:case, _s, c}, [2 | path]), do: at(c, path)
+  def at({:match, _p, t, _e}, [1 | path]), do: at(t, path)
+  def at({:match, _p, _t, e}, [2 | path]), do: at(e, path)
+  def at({:cons, h, _t}, [1 | path]), do: at(h, path)
+  def at({:cons, _h, t}, [2 | path]), do: at(t, path)
+  def at({:tuple, l}, [1 | path]), do: at(l, path)
   def at(_expr, _path), do: :error
 
   # Why each rule's side condition keeps the outcome:
@@ -166,6 +173,16 @@ defmodule Burnish.Check do
   #   * `!!x → x`, `x == true → x`, `x == false → !x`, `if x, do: true,
   #     else: false → x`, `x && true → x` and `x || false → x` hold
   #     only for booleans: `!!1` is `true`, and `1 == true` is `false`.
+  #   * A clause whose pattern is a variable and whose body is that
+  #     variable gives the subject back, whatever comes after it.
+  #   * A `case` whose clauses give the subject back is its subject.
+  #   * A clause whose body builds its pattern again, from its variables
+  #     and literals, gives back the subject it matched, if no variable
+  #     appears twice (the second binding would hide the first) and none
+  #     is the subject's own name, `0`. The clauses after it stay: the
+  #     pattern may not match.
+  #   * A clause that gives the subject back whether or not its pattern
+  #     matches is the subject, if the pattern does not bind `0`.
   #
   # One function per rule, so each rule's proof is its own theorem: one
   # match over every rule's pattern is more than Lean elaborates in its

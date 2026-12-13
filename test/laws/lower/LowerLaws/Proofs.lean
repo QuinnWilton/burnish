@@ -281,9 +281,13 @@ theorem moved_returns (e o : Term) :
     rw [«moved/2».eq_6 _ _ _ _ hel]
     exact ret_bind (line_returns _) fun _ => ret_bind (ihc hc) fun _ =>
       ret_bind (iht ht) fun _ => ret_bind (ihe he) fun _ => found_returns _ _ _
-  | case7 x n1 n2 n3 n4 n5 n6 =>
+  | case7 | case8 | case9 | case10 =>
+    -- A `case`, a clause or a failure is not printable.
     intro h
-    rw [«moved/2».eq_7 _ _ n1 n2 n3 n4 n5 n6]
+    printable_parts
+  | case11 x n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 =>
+    intro h
+    rw [«moved/2».eq_11 _ _ n1 n2 n3 n4 n5 n6 n7 n8 n9 n10]
     exact ret_bind (line_returns _) fun _ => ret_bind (raise_ast_returns h _) fun _ =>
       found_returns _ _ _
 
@@ -944,10 +948,32 @@ theorem matches_of_atomOrBinary {v : Term} (h : atomOrBinary v = .atom "true") :
   · exact matches_nil
   · simp at h
 
-theorem matches_cons (a b : Term) :
+/-- A list holds a match where its head or its tail does, unless it is
+the clause list `lower/1` reads a `with` from. -/
+theorem matches_cons_nil (a : Term) :
+    «matches?/1» (.cons a .nil) = Lynx.Except.orElse («matches?/1» a) («matches?/1» .nil) true := by
+  rw [«matches?/1».eq_def]
+  all_goals first | rfl | (split <;> simp_all)
+
+theorem matches_cons_of {a b : Term}
+    (hb : ∀ k body, b ≠ .cons (.cons (.tuple ⟨[k, body]⟩) .nil) .nil) :
     «matches?/1» (.cons a b) = Lynx.Except.orElse («matches?/1» a) («matches?/1» b) true := by
   rw [«matches?/1».eq_def]
   all_goals first | rfl | (split <;> simp_all)
+
+/-- The clause list a `with` is read from holds a match only where its
+first clause does: its body is a scope of its own. -/
+theorem matches_with_clauses (md args k body : Term) :
+    «matches?/1» (.cons (.tuple ⟨[.atom "<-", md, args]⟩) (.cons (.cons (.tuple ⟨[k, body]⟩) .nil) .nil)) =
+      «matches?/1» (.tuple ⟨[.atom "<-", md, args]⟩) := by
+  rw [«matches?/1».eq_def]
+  rfl
+
+/-- A `with` binds nothing after it. -/
+theorem matches_with (md args : Term) :
+    «matches?/1» (.tuple ⟨[.atom "with", md, args]⟩) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  rfl
 
 theorem matches_pair (a b : Term) :
     «matches?/1» (.tuple ⟨[a, b]⟩) = Lynx.Except.orElse («matches?/1» a) («matches?/1» b) true := by
@@ -957,10 +983,11 @@ theorem matches_pair (a b : Term) :
 /-- A node whose form is neither a match's nor one that runs a part in a
 scope of its own is a match only where its arguments hold one. -/
 theorem matches_node {s : String}
-    (hs : s ≠ "=" ∧ s ≠ "if" ∧ s ≠ "unless" ∧ s ≠ "->" ∧ s ≠ "&&" ∧ s ≠ "||" ∧ s ≠ "and" ∧ s ≠ "or")
+    (hs : s ≠ "=" ∧ s ≠ "with" ∧ s ≠ "if" ∧ s ≠ "unless" ∧ s ≠ "->" ∧ s ≠ "&&" ∧ s ≠ "||" ∧
+      s ≠ "and" ∧ s ≠ "or")
     (md args : Term) :
     «matches?/1» (.tuple ⟨[.atom s, md, args]⟩) = «matches?/1» args := by
-  obtain ⟨hs1, hs2, hs3, hs4, hs5, hs6, hs7, hs8⟩ := hs
+  obtain ⟨hs1, hs0, hs2, hs3, hs4, hs5, hs6, hs7, hs8⟩ := hs
   rw [«matches?/1».eq_def]
   split <;> rename_i heq <;>
     (try simp only [Term.tuple.injEq, Array.mk.injEq, List.cons.injEq, and_true, reduceCtorEq]
@@ -1015,27 +1042,41 @@ set_option maxHeartbeats 800000 in
 theorem matches_bool (x : Term) : IsBool («matches?/1» x) := by
   induction x using «matches?/1».induct with
   | case1 => simp [«matches?/1», IsBool]
-  | case2 md c cl ih => rw [matches_if]; exact ih
-  | case3 md c cl ih => rw [matches_unless]; exact ih
-  | case4 md h b ih => rw [matches_clause]; exact ih
-  | case5 md a b ih => rw [matches_and]; exact ih
-  | case6 md a b ih => rw [matches_or]; exact ih
-  | case7 md a b ih => rw [matches_strict_and]; exact ih
-  | case8 md a b ih => rw [matches_strict_or]; exact ih
-  | case9 form md args _ _ _ _ _ _ _ _ ihf iha =>
+  | case2 md args => rw [matches_with]; simp [IsBool, Term.false]
+  | case3 md c cl ih => rw [matches_if]; exact ih
+  | case4 md c cl ih => rw [matches_unless]; exact ih
+  | case5 md h b ih => rw [matches_clause]; exact ih
+  | case6 md a b ih => rw [matches_and]; exact ih
+  | case7 md a b ih => rw [matches_or]; exact ih
+  | case8 md a b ih => rw [matches_strict_and]; exact ih
+  | case9 md a b ih => rw [matches_strict_or]; exact ih
+  | case10 form md args _ _ _ _ _ _ _ _ _ ihf iha =>
     have e : «matches?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («matches?/1» form) («matches?/1» args) true := by
       rw [«matches?/1».eq_def]
       split <;> simp_all
     rw [e]
     exact orElse_bool ihf iha
-  | case10 a b iha ihb =>
+  | case11 a b iha ihb =>
     rw [matches_pair]
     exact orElse_bool iha ihb
-  | case11 a b iha ihb =>
-    rw [matches_cons]
+  | case12 md args k body ih =>
+    rw [matches_with_clauses]
+    exact ih
+  | case13 a b hn iha ihb =>
+    have e : «matches?/1» (.cons a b) =
+        Lynx.Except.orElse («matches?/1» a) («matches?/1» b) true := by
+      rw [«matches?/1».eq_def]
+      split
+      all_goals first
+        | (simp_all; done)
+        | (rename_i heq
+           simp only [Term.cons.injEq] at heq
+           obtain ⟨rfl, rfl⟩ := heq
+           exact absurd rfl (hn _ _ _ _ rfl))
+    rw [e]
     exact orElse_bool iha ihb
-  | case12 =>
+  | case14 =>
     rw [«matches?/1».eq_def]
     split <;> simp_all [IsBool, Term.false]
 
@@ -1053,6 +1094,33 @@ theorem orElse_false_both {a b : Except Exception Term} (ha : IsBool a)
     (h : Lynx.Except.orElse a b true = .ok Term.false) : a = .ok Term.false ∧ b = .ok Term.false := by
   rcases ha with rfl | rfl <;> simp_all [Term.false]
 
+/-- A pair whose elements hold no match holds none. -/
+theorem matches_pair_false {a b : Term} (ha : «matches?/1» a = .ok Term.false)
+    (hb : «matches?/1» b = .ok Term.false) : «matches?/1» (.tuple ⟨[a, b]⟩) = .ok Term.false := by
+  rw [matches_pair, ha, hb]
+  simp [Term.false]
+
+/-- A list that holds no match has a head that holds none. -/
+theorem matches_head_false {a b : Term} (h : «matches?/1» (.cons a b) = .ok Term.false) :
+    «matches?/1» a = .ok Term.false := by
+  rw [«matches?/1».eq_def] at h
+  split at h
+  all_goals first
+    | exact h
+    | exact (orElse_false_both (matches_bool _) h).1
+    | (simp_all; done)
+    | (rename_i heq; simp at heq; obtain ⟨rfl, -⟩ := heq
+       first | exact h | exact (orElse_false_both (matches_bool _) h).1)
+
+/-- A list whose head and tail hold no match holds none. -/
+theorem matches_cons_false {a b : Term} (ha : «matches?/1» a = .ok Term.false)
+    (hb : «matches?/1» b = .ok Term.false) : «matches?/1» (.cons a b) = .ok Term.false := by
+  rw [«matches?/1».eq_def]
+  split
+  all_goals first
+    | (simp_all [Term.false]; done)
+    | (rename_i heq; simp at heq; obtain ⟨rfl, -⟩ := heq; exact ha)
+
 -- A case per clause of `binds?/1`, more than Lean's default budget.
 set_option maxHeartbeats 800000 in
 /-- Where `binds?/1` finds no match, `matches?/1` finds none: it looks
@@ -1061,14 +1129,15 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
     «matches?/1» x = .ok Term.false := by
   induction x using «binds?/1».induct with
   | case1 => simp [«binds?/1», Term.false] at h
-  | case2 md c cl ih => rw [binds_scope "if" (by decide)] at h; rw [matches_if]; exact ih h
-  | case3 md c cl ih => rw [binds_scope "unless" (by decide)] at h; rw [matches_unless]; exact ih h
-  | case4 md hd b ih => rw [binds_scope "->" (by decide)] at h; rw [matches_clause]; exact ih h
-  | case5 md a b ih => rw [binds_scope "&&" (by decide)] at h; rw [matches_and]; exact ih h
-  | case6 md a b ih => rw [binds_scope "||" (by decide)] at h; rw [matches_or]; exact ih h
-  | case7 md a b ih => rw [binds_scope "and" (by decide)] at h; rw [matches_strict_and]; exact ih h
-  | case8 md a b ih => rw [binds_scope "or" (by decide)] at h; rw [matches_strict_or]; exact ih h
-  | case9 form md args nq _ _ _ _ _ _ _ ihf iha =>
+  | case2 md args => exact matches_with md args
+  | case3 md c cl ih => rw [binds_scope "if" (by decide)] at h; rw [matches_if]; exact ih h
+  | case4 md c cl ih => rw [binds_scope "unless" (by decide)] at h; rw [matches_unless]; exact ih h
+  | case5 md hd b ih => rw [binds_scope "->" (by decide)] at h; rw [matches_clause]; exact ih h
+  | case6 md a b ih => rw [binds_scope "&&" (by decide)] at h; rw [matches_and]; exact ih h
+  | case7 md a b ih => rw [binds_scope "||" (by decide)] at h; rw [matches_or]; exact ih h
+  | case8 md a b ih => rw [binds_scope "and" (by decide)] at h; rw [matches_strict_and]; exact ih h
+  | case9 md a b ih => rw [binds_scope "or" (by decide)] at h; rw [matches_strict_or]; exact ih h
+  | case10 form md args nq nw _ _ _ _ _ _ _ ihf iha =>
     have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
       rw [«binds?/1».eq_def]
@@ -1079,13 +1148,15 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
     have hma := iha ha
     have head : ∀ {a b : Term}, args = .cons a (.cons b .nil) → «matches?/1» a = .ok Term.false := by
       rintro a b rfl
-      rw [matches_cons] at hma
-      exact (orElse_false_both (matches_bool _) hma).1
+      exact matches_head_false hma
     rw [«matches?/1».eq_def]
     split
     · rename_i heq
       simp at heq
       exact absurd heq.1 nq
+    · rename_i heq
+      simp at heq
+      exact absurd heq.1 nw
     · rename_i heq
       simp at heq
       exact head heq.2.2
@@ -1116,19 +1187,20 @@ theorem matches_of_binds (x : Term) (h : «binds?/1» x = .ok Term.false) :
       simp at heq
     · rename_i heq
       simp at heq
-    · rename_i _ _ _ _ _ _ _ _ hg _ _
+    · rename_i heq
+      simp at heq
+    · rename_i _ _ _ _ _ _ _ _ _ hg _ _ _
       exact absurd rfl (hg form md args)
-  | case10 a b iha ihb =>
+  | case11 a b iha ihb =>
     rw [binds_pair] at h
     obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
     rw [matches_pair, iha h1, ihb h2]
     simp [Term.false]
-  | case11 a b iha ihb =>
+  | case12 a b iha ihb =>
     rw [binds_cons] at h
     obtain ⟨h1, h2⟩ := orElse_false_both (binds_bool a) h
-    rw [matches_cons, iha h1, ihb h2]
-    simp [Term.false]
-  | case12 x n1 n2 n3 n4 =>
+    exact matches_cons_false (iha h1) (ihb h2)
+  | case13 x =>
     rw [«matches?/1».eq_def]
     split <;> simp_all
 
@@ -1151,6 +1223,113 @@ theorem literal_ok {x t : Term} (h : «literal/1» x = .ok (.tuple #[.atom "ok",
       | exact matches_bitstring _ _ _
       | exact matches_nil
 
+/-- A pattern `pattern/1` reads holds no match: it refuses one. -/
+theorem pattern_matches (p : Term) :
+    ∀ q, «pattern/1» p = .ok (.tuple ⟨[.atom "ok", q]⟩) → «matches?/1» p = .ok Term.false := by
+  induction p using «pattern/1».induct with
+  | case1 md v ih =>
+    intro q h
+    rw [«pattern/1».eq_1] at h
+    rw [matches_node (by decide), matches_cons_false (ih q h) matches_nil]
+  | case2 md els ih =>
+    intro q h
+    rw [«pattern/1».eq_2] at h
+    simp only [bind, Except.bind] at h
+    rw [matches_node (by decide)]
+    repeat' split at h
+    all_goals first | (simp at h; done) | exact ih _ (by assumption)
+  | case3 name md ctx n1 n2 =>
+    intro q h
+    rw [«pattern/1».eq_3 _ _ _ n1 n2] at h
+    cases name <;> simp [Erlang.erlang.«is_atom/1»] at h
+    split at h
+    · rename_i heq
+      simp at heq
+      obtain ⟨-, rfl⟩ := heq
+      exact matches_variable _ _ _
+    · simp at h
+  | case4 a b iha ihb =>
+    intro q h
+    rw [«pattern/1».eq_4] at h
+    simp only [bind, Except.bind] at h
+    rw [matches_pair]
+    repeat' split at h
+    all_goals first
+      | (simp at h; done)
+      | (rw [iha _ (by assumption), ihb _ (by assumption)]; simp [Term.false])
+  | case5 md hd tl ihh iht =>
+    intro q h
+    rw [«pattern/1».eq_5] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first
+      | (simp at h; done)
+      | (refine matches_cons_false ?_ matches_nil
+         rw [matches_node (by decide)]
+         exact matches_cons_false (ihh _ (by assumption))
+           (matches_cons_false (iht _ (by assumption)) matches_nil))
+  | case6 hd tl n ihh iht =>
+    intro q h
+    rw [«pattern/1».eq_6 _ _ n] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first
+      | (simp at h; done)
+      | exact matches_cons_false (ihh _ (by assumption)) (iht _ (by assumption))
+  | case7 v n1 n2 n3 n4 n5 n6 =>
+    intro q h
+    rw [«pattern/1».eq_7 _ n1 n2 n3 n4 n5 n6] at h
+    unfold «literal_pattern/1» at h
+    cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1»,
+      Erlang.erlang.«is_binary/1», Erlang.erlang.«=:=/2»] at h
+    all_goals first
+      | exact matches_atom _
+      | exact matches_integer _
+      | exact matches_bitstring _ _ _
+      | exact matches_nil
+      | (split at h <;> simp_all [matches_nil])
+
+/-- What `clause/3` built: its pattern holds no match, and what it was
+given to try next is a term. -/
+theorem clause_matches {p b r t : Term} (h : «clause/3» p b r = .ok (.tuple ⟨[.atom "ok", t]⟩)) :
+    «matches?/1» p = .ok Term.false ∧ ∃ t', r = .tuple ⟨[.atom "ok", t']⟩ := by
+  unfold «clause/3» at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first
+      | (simp at h; done)
+      | exact ⟨pattern_matches _ _ (by assumption), _, rfl⟩
+  · simp at h
+
+theorem binding_matches {k p s t r : Term}
+    (h : «binding/4» k p s t = .ok (.tuple ⟨[.atom "ok", r]⟩)) : «matches?/1» p = .ok Term.false := by
+  unfold «binding/4» at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    split at h
+    · simp at h
+    · split at h
+      · exact (clause_matches (by assumption)).1
+      · simp at h
+  · simp at h
+
+theorem matched_matches {code s p1 b1 p2 b2 t : Term}
+    (h : «matched/6» code s p1 b1 p2 b2 = .ok (.tuple ⟨[.atom "ok", t]⟩)) :
+    («matches?/1» p1 = .ok Term.false ∧ «matches?/1» p2 = .ok Term.false) ∨
+      «matches?/1» code = .ok Term.false := by
+  unfold «matched/6» at h
+  obtain ⟨r2, hr2⟩ := clause_returns p2 b2 (.tuple #[.atom "ok", .tuple #[.atom "fail"]])
+  obtain ⟨r1, hr1⟩ := clause_returns p1 b1 r2
+  rw [hr2] at h
+  simp only [bind, Except.bind, hr1] at h
+  split at h
+  · left
+    rename_i chain
+    obtain ⟨m1, t2, rfl⟩ := clause_matches hr1
+    exact ⟨m1, (clause_matches hr2).1⟩
+  · exact .inr (opaque_ok h)
+
 /-- A key `lower/1` reads holds no match. -/
 theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
     «matches?/1» k = .ok Term.false := by
@@ -1158,7 +1337,7 @@ theorem key_ok {k : Term} {n : String} (h : «key/1» k = .ok (.atom n)) :
   split at h
   · simp at h
     subst h
-    rw [matches_node (by decide), matches_cons, matches_atom, matches_nil]
+    rw [matches_node (by decide), matches_cons_nil, matches_atom, matches_nil]
     simp [Term.false]
   · simp at h
     subst h
@@ -1171,7 +1350,7 @@ theorem key_ok_atomOrBinary {k v : Term} (h : «key/1» k = .ok v)
   split at h
   · simp at h
     subst h
-    rw [matches_node (by decide), matches_cons, matches_of_atomOrBinary ha, matches_nil]
+    rw [matches_node (by decide), matches_cons_nil, matches_of_atomOrBinary ha, matches_nil]
     simp [Term.false]
   · simp at h
     subst h
@@ -1207,6 +1386,26 @@ theorem key_false {k : Term} (h : «key/1» k = .ok (.atom "false")) :
     «matches?/1» k = .ok Term.false :=
   key_ok h
 
+/-- Closes a goal that some code holds no match, splitting the lists the
+simp set cannot: whether a list is the clause list of a `with` depends
+on its head. -/
+macro "matches_simp" : tactic => `(tactic| (
+  try simp_all [matches_node, matches_if, matches_unless, matches_clause, matches_and, matches_or,
+    matches_strict_and, matches_strict_or, matches_with, matches_with_clauses,
+    matches_nil, matches_atom, key_do, key_else,
+    key_true, key_false, key_ok, key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary,
+    Term.false]
+  all_goals repeat' (first
+    | (simp_all [matches_nil, matches_atom, key_do, key_else, key_true, key_false, key_ok,
+        key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary, Term.false]; done)
+    | exact key_ok (by assumption)
+    | exact wildcard_matches (by assumption)
+    | exact key_ok_atomOrBinary (by assumption) (by assumption)
+    | apply matches_cons_false
+    | apply matches_pair_false
+    | rw [matches_clause]
+    | rw [matches_node (by decide)])))
+
 /-- A clause of `lower/1` that returned: each part it lowered returned
 too, and by `ih` holds no match; a part read as a key holds none either. -/
 macro "no_match_clause" h:ident : tactic => `(tactic| (
@@ -1217,11 +1416,12 @@ macro "no_match_clause" h:ident : tactic => `(tactic| (
     | exact opaque_ok $h
     | exact literal_ok $h
     | (simp at $h:ident; done)
-    | (simp_all [matches_node, matches_if, matches_unless, matches_clause, matches_and, matches_or,
-        matches_strict_and, matches_strict_or, matches_cons, matches_pair,
-        matches_nil, matches_atom, key_do, key_else,
-        key_true, key_false, key_ok, key_ok_atomOrBinary, wildcard_matches, matches_of_atomOrBinary,
-        Term.false])))
+    | (refine (fun hm => ?_) (binding_matches $h)
+       matches_simp
+       done)
+    | (refine (fun (hm : _ ∨ _) => ?_) (matched_matches $h)
+       rcases hm with ⟨_, _⟩ | _ <;> matches_simp <;> done)
+    | matches_simp))
 
 theorem lower_block' (md v : Term) :
     «lower/1» (.tuple ⟨[.atom "__block__", md, .cons v .nil]⟩) = «lower/1» v := by
@@ -1229,14 +1429,14 @@ theorem lower_block' (md v : Term) :
   all_goals first | rfl | simp
 
 -- A case per clause of `lower/1`, more than Lean's default budget.
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 4000000 in
 theorem lower_binds_nothing (x : Term) :
     (∃ t, «lower/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩)) → «matches?/1» x = .ok Term.false := by
   induction x using «lower/1».induct with
   | case1 m v ih =>
     rintro ⟨t, h⟩
     rw [lower_block'] at h
-    rw [matches_node (by decide), matches_cons, ih ⟨t, h⟩, matches_nil]
+    rw [matches_node (by decide), matches_cons_nil, ih ⟨t, h⟩, matches_nil]
     simp [Term.false]
   | case2 x nb ih =>
     rintro ⟨t, h⟩

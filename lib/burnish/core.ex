@@ -10,11 +10,22 @@ defmodule Burnish.Core do
   `{:call, code}` stands for code the core does not model, usually a
   call. It may raise, have effects, or return something different each
   time, so evaluation does not look inside it. The world answers each
-  call by its code and the calls made before it, and the call is logged.
-  A world is any such answering, so it may react to everything the
-  program has done. Two expressions that evaluate alike in every world
-  make the same calls in the same order, so they behave alike wherever a
-  call's result depends only on the call and the calls before it.
+  call by its code, the values of the variables the code names (of
+  every variable, if it calls `binding/0`) and the calls made before it,
+  and the call is logged. A world is any such answering, so it may react
+  to everything the program has done. Two expressions that evaluate
+  alike in every world make the same calls in the same order, so they
+  behave alike wherever a call's result depends only on the call, the
+  variables it reads and the calls before it.
+
+  `{:case, s, clauses}` evaluates `s` once and binds it as the subject
+  of `clauses`, a chain of `{:match, pattern, then, else}`: `then` runs
+  with the pattern's variables bound if the subject matches, `else`
+  otherwise. The chain ends in `{:fail}`, which raises a `case_clause`
+  error as an unmatched `case` does, or in `{:subject}`, which gives the
+  subject back as a `with` does. Bindings are kept to the code they
+  scope: evaluation passes no environment back out. `{:cons, h, t}` and
+  `{:tuple, list}` build a list cell and a tuple of a list's elements.
 
   A world answers a call that `returns_boolean?/1` names, such as
   `is_atom(x)` or `Map.has_key?(m, k)`, with a boolean or a raise; any
@@ -46,6 +57,24 @@ defmodule Burnish.Core do
           | {:or, t(), t()}
           | {:if, t(), t(), t()}
           | {:call, term()}
+          | {:case, t(), t()}
+          | {:match, pattern(), t(), t()}
+          | {:subject}
+          | {:fail}
+          | {:cons, t(), t()}
+          | {:tuple, t()}
+
+  @typedoc """
+  A pattern: a variable, which binds what it matches, the wildcard `_`, a
+  literal, matched exactly (`===`), a list cell, or a tuple of a list of
+  patterns' elements.
+  """
+  @type pattern() ::
+          {:pvar, atom()}
+          | {:pwild}
+          | {:plit, term()}
+          | {:pcons, pattern(), pattern()}
+          | {:ptuple, pattern()}
 
   @typedoc "The values of an expression's variables."
   @type env() :: %{optional(atom()) => term()}
@@ -54,10 +83,11 @@ defmodule Burnish.Core do
   @type result() :: {:ok, term()} | {:raise, atom(), term()}
 
   @typedoc """
-  The world's answer to each call, keyed by the call's code and the calls
-  before it (latest first), and the calls made so far.
+  The world's answer to each call, keyed by the call's code, the
+  environment it runs in and the calls before it (latest first), and the
+  calls made so far.
   """
-  @type state() :: {%{optional({term(), [term()]}) => result()}, [term()]}
+  @type state() :: {%{optional({term(), env(), [term()]}) => result()}, [term()]}
 
   @doc """
   What `expr` gives under `env` and `state`, and the state after it.
@@ -68,7 +98,7 @@ defmodule Burnish.Core do
   # A variable is always bound in the code an expression stands for, so
   # reading one never raises.
   def eval({:var, name}, env, state), do: {{:ok, Map.get(env, name)}, state}
-  def eval({:call, code}, _env, state), do: call(code, state)
+  def eval({:call, code}, env, state), do: call(code, env, state)
 
   def eval({:op, op, a, b}, env, state) do
     case eval(a, env, state) do
@@ -111,12 +141,162 @@ defmodule Burnish.Core do
     end
   end
 
+  def eval({:case, s, clauses}, env, state) do
+    case eval(s, env, state) do
+      {{:ok, v}, state} -> eval(clauses, Map.put(env, 0, v), state)
+      raised -> raised
+    end
+  end
+
+  def eval({:match, p, t, e}, env, state) do
+    case match(p, Map.get(env, 0), env) do
+      {:ok, bound} -> eval(t, bound, state)
+      :error -> eval(e, env, state)
+    end
+  end
+
+  def eval({:subject}, env, state), do: {{:ok, Map.get(env, 0)}, state}
+
+  def eval({:fail}, env, state),
+    do: {{:raise, :error, {:case_clause, Map.get(env, 0)}}, state}
+
+  def eval({:cons, h, t}, env, state) do
+    case eval(h, env, state) do
+      {{:ok, x}, state} ->
+        case eval(t, env, state) do
+          {{:ok, y}, state} -> {{:ok, [x | y]}, state}
+          raised -> raised
+        end
+
+      raised ->
+        raised
+    end
+  end
+
+  def eval({:tuple, list}, env, state) do
+    case eval(list, env, state) do
+      {{:ok, xs}, state} -> {tupled(xs), state}
+      raised -> raised
+    end
+  end
+
+  @doc """
+  `env` with `pattern`'s variables bound to the parts of `value` they
+  match, or `:error` if `value` does not match. The subject is bound
+  under `0`, which names no variable of the source.
+  """
+  @spec match(pattern(), term(), env()) :: {:ok, env()} | :error
+  def match({:pvar, name}, value, env), do: {:ok, Map.put(env, name, value)}
+  def match({:pwild}, _value, env), do: {:ok, env}
+
+  def match({:plit, lit}, value, env) do
+    case value === lit do
+      true -> {:ok, env}
+      false -> :error
+    end
+  end
+
+  def match({:pcons, ph, pt}, [h | t], env) do
+    case match(ph, h, env) do
+      {:ok, env} -> match(pt, t, env)
+      :error -> :error
+    end
+  end
+
+  def match({:ptuple, plist}, value, env) do
+    case is_tuple(value) do
+      true -> match(plist, Tuple.to_list(value), env)
+      false -> :error
+    end
+  end
+
+  def match(_pattern, _value, _env), do: :error
+
+  @doc "The variables `pattern` binds, in the order it binds them, before `acc`."
+  @spec names(pattern(), [term()]) :: [term()]
+  def names({:pvar, v}, acc), do: [v | acc]
+  def names({:pcons, ph, pt}, acc), do: names(ph, names(pt, acc))
+  def names({:ptuple, pl}, acc), do: names(pl, acc)
+  def names(_pattern, acc), do: acc
+
+  @doc "Whether no name appears twice in `names`."
+  @spec distinct?([term()]) :: boolean()
+  def distinct?([name | rest]), do: not member?(name, rest) and distinct?(rest)
+  def distinct?(_names), do: true
+
+  @doc "Whether `name` is one of `names`."
+  @spec member?(term(), [term()]) :: boolean()
+  def member?(name, [other | rest]), do: name === other or member?(name, rest)
+  def member?(_name, _names), do: false
+
+  @doc """
+  The bindings of `env` that `code` can read: those of the variables it
+  names, or all of them if it calls `binding/0`, which reads every one.
+  """
+  @spec visible(Macro.t(), env()) :: env()
+  def visible(code, env) do
+    case reads_binding?(code) do
+      true -> env
+      false -> taken(names_in(code, []), env, %{})
+    end
+  end
+
+  @doc "The variables `code` names, before `acc`."
+  @spec names_in(Macro.t(), [atom()]) :: [atom()]
+  # Decided in the clause body rather than by a guard, as Lynx translates
+  # a guard that falls through to a form Lean's proofs cannot take apart.
+  def names_in({form, _meta, args}, acc) do
+    case {is_atom(form), is_atom(args)} do
+      {true, true} -> [form | acc]
+      _other -> names_in(form, names_in(args, acc))
+    end
+  end
+
+  def names_in({a, b}, acc), do: names_in(a, names_in(b, acc))
+  def names_in([h | t], acc), do: names_in(h, names_in(t, acc))
+  def names_in(_leaf, acc), do: acc
+
+  defp reads_binding?({form, _meta, args}) do
+    case {form, is_list(args)} do
+      {:binding, true} -> true
+      _other -> reads_binding?(form) or reads_binding?(args)
+    end
+  end
+
+  defp reads_binding?({a, b}), do: reads_binding?(a) or reads_binding?(b)
+  defp reads_binding?([h | t]), do: reads_binding?(h) or reads_binding?(t)
+  defp reads_binding?(_leaf), do: false
+
+  defp taken([name | rest], env, acc) do
+    case Map.fetch(env, name) do
+      {:ok, value} -> taken(rest, env, Map.put(acc, name, value))
+      :error -> taken(rest, env, acc)
+    end
+  end
+
+  defp taken(_names, _env, acc), do: acc
+
+  # A tuple of a proper list's elements; anything else raises as
+  # `List.to_tuple/1` does.
+  defp tupled(xs) do
+    case proper?(xs) do
+      true -> {:ok, List.to_tuple(xs)}
+      false -> {:raise, :error, :badarg}
+    end
+  end
+
+  defp proper?([_x | rest]), do: proper?(rest)
+  defp proper?([]), do: true
+  defp proper?(_other), do: false
+
   # An unanswered call, or a state that is no world, raises; either way
   # the call is logged.
-  defp call(code, {answers, log}) do
+  defp call(code, env, {answers, log}) do
     case is_map(answers) do
       true ->
-        {typed(code, Map.get(answers, {code, log}, {:raise, :error, :no_result})),
+        key = {code, visible(code, env), log}
+
+        {typed(code, Map.get(answers, key, {:raise, :error, :no_result})),
          {answers, [code | log]}}
 
       false ->
@@ -124,7 +304,7 @@ defmodule Burnish.Core do
     end
   end
 
-  defp call(code, state), do: {{:raise, :error, :no_result}, {%{}, [code, state]}}
+  defp call(code, _env, state), do: {{:raise, :error, :no_result}, {%{}, [code, state]}}
 
   # A call that returns a boolean answered with another value is no
   # answer, so it raises.
@@ -261,6 +441,13 @@ defmodule Burnish.Core do
   def replace({:if, c, t, e}, [1 | path], new), do: {:if, replace(c, path, new), t, e}
   def replace({:if, c, t, e}, [2 | path], new), do: {:if, c, replace(t, path, new), e}
   def replace({:if, c, t, e}, [3 | path], new), do: {:if, c, t, replace(e, path, new)}
+  def replace({:case, s, c}, [1 | path], new), do: {:case, replace(s, path, new), c}
+  def replace({:case, s, c}, [2 | path], new), do: {:case, s, replace(c, path, new)}
+  def replace({:match, p, t, e}, [1 | path], new), do: {:match, p, replace(t, path, new), e}
+  def replace({:match, p, t, e}, [2 | path], new), do: {:match, p, t, replace(e, path, new)}
+  def replace({:cons, h, t}, [1 | path], new), do: {:cons, replace(h, path, new), t}
+  def replace({:cons, h, t}, [2 | path], new), do: {:cons, h, replace(t, path, new)}
+  def replace({:tuple, l}, [1 | path], new), do: {:tuple, replace(l, path, new)}
 
   @doc "Whether every value of `expr` is an integer (it may still raise)."
   @spec integer?(t()) :: boolean()

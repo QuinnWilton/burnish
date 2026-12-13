@@ -111,7 +111,7 @@ defmodule Burnish.SimplifyTest do
       check all(
               term <- CoreGen.expr(),
               env <- CoreGen.env(),
-              state <- CoreGen.state(),
+              state <- CoreGen.state(env),
               max_runs: runs(300)
             ) do
         assert outcome(Simplify.simplify(term).term, env, state) === outcome(term, env, state)
@@ -125,9 +125,9 @@ defmodule Burnish.SimplifyTest do
                {{:raise, :error, :badarith}, {%{}, []}}
     end
 
-    test "answers each call by its code and the calls before it, and logs it" do
+    test "answers each call by its code, the variables it names and the calls before it, and logs it" do
       sum = {:op, :add, {:call, :f}, {:call, :g}}
-      world = %{{:f, []} => {:ok, 1}, {:g, [:f]} => {:ok, 2}, {:g, []} => {:ok, 5}}
+      world = %{{:f, %{}, []} => {:ok, 1}, {:g, %{}, [:f]} => {:ok, 2}, {:g, %{}, []} => {:ok, 5}}
 
       assert Core.eval(sum, %{}, {world, []}) == {{:ok, 3}, {world, [:g, :f]}}
 
@@ -135,17 +135,35 @@ defmodule Burnish.SimplifyTest do
       assert Core.eval({:call, :g}, %{}, {world, []}) == {{:ok, 5}, {world, [:g]}}
 
       # The first raise stops evaluation: `g` is never called.
-      raising = %{{:f, []} => {:raise, :error, :boom}}
+      raising = %{{:f, %{}, []} => {:raise, :error, :boom}}
       assert Core.eval(sum, %{}, {raising, []}) == {{:raise, :error, :boom}, {raising, [:f]}}
 
       # A call the world does not answer raises.
       assert Core.eval({:call, :h}, %{}, {world, []}) ==
                {{:raise, :error, :no_result}, {world, [:h]}}
+
+      # A call that names a variable is answered by its value; other
+      # variables do not change the call.
+      assert Core.eval({:call, :f}, %{x: 1}, {world, []}) == {{:ok, 1}, {world, [:f]}}
+      x = {:x, [], nil}
+      seen = %{{{:h, [], [x]}, %{x: 1}, []} => {:ok, 7}}
+
+      assert Core.eval({:call, {:h, [], [x]}}, %{x: 1, y: 2}, {seen, []}) ==
+               {{:ok, 7}, {seen, [{:h, [], [x]}]}}
+
+      assert Core.eval({:call, {:h, [], [x]}}, %{x: 2}, {seen, []}) ==
+               {{:raise, :error, :no_result}, {seen, [{:h, [], [x]}]}}
+
+      # `binding/0` reads every variable.
+      all = {:binding, [], []}
+
+      assert {{:raise, :error, :no_result}, _} =
+               Core.eval({:call, all}, %{x: 1}, {%{{all, %{}, []} => {:ok, 0}}, []})
     end
 
     test "answers a call that returns a boolean with a boolean or a raise" do
       call = quote(do: Map.has_key?(m, :k))
-      typed = fn answer -> Core.eval({:call, call}, %{}, {%{{call, []} => answer}, []}) end
+      typed = fn answer -> Core.eval({:call, call}, %{}, {%{{call, %{}, []} => answer}, []}) end
 
       assert {{:ok, true}, _state} = typed.({:ok, true})
       assert {{:raise, :error, :boom}, _state} = typed.({:raise, :error, :boom})

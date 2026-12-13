@@ -4,6 +4,8 @@ defmodule Burnish.LowerTest do
 
   import Burnish.Test.Runs, only: [runs: 1]
 
+  import ExUnit.CaptureIO, only: [with_io: 2]
+
   alias Burnish.Lower
   alias Burnish.Test.CoreGen
 
@@ -120,9 +122,103 @@ defmodule Burnish.LowerTest do
     assert Lower.lower(ast("cond do\n  (y = c) -> y\n  true -> 2\nend")) == :error
   end
 
+  # A pattern burnish models, as Elixir's AST, and a value to match it
+  # against, from the same few leaves so that they often match.
+  defp pattern_ast do
+    leaf =
+      one_of([
+        member_of([:x, :y, :_, :_z]) |> map(&{&1, [], nil}),
+        member_of([0, 1, :a, nil, "a", []])
+      ])
+
+    tree(leaf, fn child ->
+      one_of([
+        map(tuple({child, child}), & &1),
+        map(list_of(child, max_length: 3), &{:{}, [], &1}),
+        list_of(child, max_length: 3),
+        map(tuple({child, child}), fn {h, t} -> [{:|, [], [h, t]}] end)
+      ])
+    end)
+  end
+
+  defp value do
+    leaf = member_of([0, 1, 1.0, :a, nil, "a", [], :b])
+
+    tree(leaf, fn child ->
+      one_of([
+        map(list_of(child, max_length: 3), &List.to_tuple/1),
+        list_of(child, max_length: 3),
+        map(tuple({child, child}), fn {h, t} -> [h | t] end)
+      ])
+    end)
+  end
+
+  # A value of the pattern's shape, its variables filled in at random, so
+  # that a match turns on the variables and literals alone.
+  defp instance({name, _meta, nil}) when is_atom(name), do: value()
+  defp instance({:{}, _meta, elements}), do: map(instance(elements), &List.to_tuple/1)
+  defp instance({a, b}), do: map(tuple({instance(a), instance(b)}), & &1)
+
+  defp instance([{:|, _meta, [h, t]}]),
+    do: map(tuple({instance(h), instance(t)}), fn {h, t} -> [h | t] end)
+
+  defp instance([h | t]), do: map(tuple({instance(h), instance(t)}), fn {h, t} -> [h | t] end)
+  defp instance(literal), do: constant(literal)
+
+  property "a pattern matches in the core as it does in Elixir" do
+    check all(
+            ast <- pattern_ast(),
+            value <- one_of([value(), instance(ast)]),
+            max_runs: runs(500)
+          ) do
+      case Lower.pattern(ast) do
+        {:ok, pattern} ->
+          names = Burnish.Core.names(pattern, [])
+
+          if Burnish.Core.distinct?(names) do
+            clauses = [
+              {:->, [], [[ast], {:ok, {:binding, [], []}}]},
+              {:->, [], [[{:_, [], nil}], :error]}
+            ]
+
+            # Elixir warns of a repeated `_z`, which is what the case checks.
+            {elixir, _binding} =
+              with_io(:stderr, fn ->
+                Code.eval_quoted({:case, [], [Macro.escape(value), [do: clauses]]})
+              end)
+              |> elem(0)
+
+            core =
+              with {:ok, env} <- Burnish.Core.match(pattern, value, %{}),
+                   do: {:ok, Map.new(names, &{&1, Map.fetch!(env, &1)})}
+
+            elixir =
+              with {:ok, binding} <- elixir,
+                   do: {:ok, Map.new(names, &{&1, Keyword.fetch!(binding, &1)})}
+
+            assert core == elixir
+          end
+
+        :error ->
+          :ok
+      end
+    end
+  end
+
   property "lowering what raise_ast/2 builds gives back the expression" do
-    check all(expr <- CoreGen.expr(), max_runs: runs(300)) do
+    check all(expr <- CoreGen.expr(), not as_if?(expr), max_runs: runs(300)) do
       assert Lower.lower(Lower.raise_ast(expr, [])) == {:ok, expr}
     end
   end
+
+  # A `case` whose first clause is an atom, a string or `[]` may lower
+  # as the `if` it means.
+  defp as_if?({:case, _s, {:match, {:plit, a}, _t, _rest}})
+       when is_atom(a) or is_binary(a) or a == [],
+       do: true
+
+  defp as_if?(expr) when is_tuple(expr),
+    do: expr |> Tuple.to_list() |> Enum.any?(&as_if?/1)
+
+  defp as_if?(_leaf), do: false
 end

@@ -196,11 +196,14 @@ defmodule Burnish.Lower do
 
   # A `case` with `true` and `false` clauses (or one of them and a
   # wildcard) is an `if` only on a boolean subject, as no other value
-  # reaches it; on any other subject the two differ. On any subject, a clause for an atom, a
-  # string or `[]` and then a wildcard is an `if` on `==`, which is `===`
-  # where one side is an atom, a binary or `[]`. Any other `case` stays a
-  # call: `==` takes `1.0` for an integer pattern's `1`, and a clause that
-  # binds would need its variable substituted.
+  # reaches it; on any other subject the two differ. On any subject, a
+  # clause for an atom, a string or `[]` and then a wildcard is an `if`
+  # on `==`, which is `===` where one side is an atom, a binary or `[]`.
+  # Any other `case` whose patterns the core models is a match chain
+  # (`matched/6`), not an `if`: `==` takes `1.0` for an integer
+  # pattern's `1`. The lowering proofs follow this clause's branches one
+  # by one, so they stay in one clause.
+  # credo:disable-for-next-line Credo.Check.Refactor.CyclomaticComplexity
   def lower({:case, _meta, [s, [{k, [{:->, _m1, [[p1], b1]}, {:->, _m2, [[p2], b2]}]}]]} = code) do
     with {:ok, s} <- lower(s),
          {:ok, b1} <- scope(lower(b1), b1),
@@ -215,25 +218,49 @@ defmodule Burnish.Lower do
         {:do, true, _p2, true} ->
           case wildcard?(p2) do
             true -> {:ok, {:if, s, b1, b2}}
-            _false -> opaque(code)
+            _false -> matched(code, s, p1, b1, p2, b2)
           end
 
         {:do, false, _p2, true} ->
           case wildcard?(p2) do
             true -> {:ok, {:if, s, b2, b1}}
-            _false -> opaque(code)
+            _false -> matched(code, s, p1, b1, p2, b2)
           end
 
         {:do, a, _p2, _bool} when is_atom(a) or is_binary(a) or a === [] ->
           case wildcard?(p2) do
             true -> {:ok, {:if, {:op, :eq, s, {:lit, a}}, b1, b2}}
-            _false -> opaque(code)
+            _false -> matched(code, s, p1, b1, p2, b2)
           end
+
+        {:do, _p1, _p2, _bool} ->
+          matched(code, s, p1, b1, p2, b2)
 
         _ ->
           opaque(code)
       end
     end
+  end
+
+  # A `with` of `<-` clauses and a `do` alone gives back the first value
+  # that does not match: each clause is a `case` whose other branch is
+  # its subject. Its clause list is lowered by `lower/1` itself, as a
+  # `cond`'s is.
+  def lower({:with, _meta, args} = code), do: withed(lower(args), code)
+
+  def lower([{:<-, _m, [p, s]}, [{k, b}]]) do
+    with {:ok, s} <- lower(s),
+         {:ok, b} <- scope(lower(b), b),
+         do: binding(key(k), p, s, b)
+  end
+
+  # The rest is lowered as matched, as Lean finds no induction principle
+  # for a recursion on a tail the function rebuilds; only a rest of `<-`
+  # clauses lowers to a `case`, which `chained/1` checks after.
+  def lower([{:<-, _m, [p, s]} | rest]) do
+    with {:ok, s} <- lower(s),
+         {:ok, t} <- lower(rest),
+         do: binding(chained(t), p, s, t)
   end
 
   # A `cond`'s clauses, which no expression is (`[c -> t]` does not
@@ -266,6 +293,29 @@ defmodule Burnish.Lower do
   # the `cond` a call.
   def lower([{:->, _m, _args} | _rest]), do: :error
 
+  # A list is its cells, a tuple a list of its elements.
+  def lower([{:|, _m, [h, t]}]) do
+    with {:ok, h} <- lower(h),
+         {:ok, t} <- lower(t),
+         do: {:ok, {:cons, h, t}}
+  end
+
+  def lower([h | t]) do
+    with {:ok, h} <- lower(h),
+         {:ok, t} <- lower(t),
+         do: {:ok, {:cons, h, t}}
+  end
+
+  def lower({:{}, _meta, elements}) do
+    with {:ok, l} <- lower(elements), do: {:ok, {:tuple, l}}
+  end
+
+  def lower({a, b}) do
+    with {:ok, a} <- lower(a),
+         {:ok, b} <- lower(b),
+         do: {:ok, {:tuple, {:cons, a, {:cons, b, {:lit, []}}}}}
+  end
+
   def lower(value), do: literal(value)
 
   defp literal(value)
@@ -273,6 +323,111 @@ defmodule Burnish.Lower do
        do: {:ok, {:lit, value}}
 
   defp literal(value), do: opaque(value)
+
+  # The helpers below take what `lower/1` gave rather than calling it, so
+  # that `lower/1` recurses only on itself, and return on anything, so
+  # that the proofs need no facts about what they were given.
+
+  # A clause tried before `rest`: its pattern, which binds no variable
+  # twice (the core's match does not compare the two), and its body.
+  defp clause(p, b, {:ok, rest}) do
+    case pattern(p) do
+      {:ok, q} ->
+        case Core.distinct?(Core.names(q, [])) do
+          true -> {:ok, {:match, q, b, rest}}
+          _false -> :error
+        end
+
+      _error ->
+        :error
+    end
+  end
+
+  defp clause(_p, _b, _error), do: :error
+
+  # A `case` of two clauses whose patterns the core models, or a call.
+  defp matched(code, s, p1, b1, p2, b2) do
+    case clause(p1, b1, clause(p2, b2, {:ok, {:fail}})) do
+      {:ok, chain} -> {:ok, {:case, s, chain}}
+      _error -> opaque(code)
+    end
+  end
+
+  # A `<-` clause binding `p` to `s`, before `t`: under a `do` key, or
+  # before the `case` the rest of the clauses lowered to.
+  defp binding(:do, p, s, t) do
+    case clause(p, t, {:ok, {:subject}}) do
+      {:ok, chain} -> {:ok, {:case, s, chain}}
+      _error -> :error
+    end
+  end
+
+  defp binding(_key, _p, _s, _t), do: :error
+
+  defp chained({:case, _s, _c}), do: :do
+  defp chained(_t), do: :error
+
+  # A `with` whose clauses lowered, or a call.
+  defp withed({:ok, {:case, s, c}}, _code), do: {:ok, {:case, s, c}}
+  defp withed(_other, code), do: opaque(code)
+
+  @doc """
+  The core pattern `ast` stands for: variables, `_` and `_name`,
+  integer, atom, string and `[]` literals, tuples and lists of patterns.
+  Anything else (a pin, a map, a binary, a guard, a match) is `:error`.
+  """
+  @spec pattern(Macro.t()) :: {:ok, Core.pattern()} | :error
+  def pattern({:__block__, _meta, [value]}), do: pattern(value)
+
+  def pattern({:{}, _meta, elements}) do
+    case pattern(elements) do
+      {:ok, l} -> {:ok, {:ptuple, l}}
+      _error -> :error
+    end
+  end
+
+  # Decided in the body, as a guard that falls through is a form Lean's
+  # proofs cannot take apart.
+  def pattern({name, _meta, context}) do
+    case {is_atom(name), context} do
+      {true, nil} -> variable_pattern(name)
+      _other -> :error
+    end
+  end
+
+  def pattern({a, b}) do
+    case {pattern(a), pattern(b)} do
+      {{:ok, pa}, {:ok, pb}} -> {:ok, {:ptuple, {:pcons, pa, {:pcons, pb, {:plit, []}}}}}
+      _other -> :error
+    end
+  end
+
+  def pattern([{:|, _meta, [h, t]}]) do
+    case {pattern(h), pattern(t)} do
+      {{:ok, ph}, {:ok, pt}} -> {:ok, {:pcons, ph, pt}}
+      _other -> :error
+    end
+  end
+
+  def pattern([h | t]) do
+    case {pattern(h), pattern(t)} do
+      {{:ok, ph}, {:ok, pt}} -> {:ok, {:pcons, ph, pt}}
+      _other -> :error
+    end
+  end
+
+  def pattern(value), do: literal_pattern(value)
+
+  # Only `_` is a wildcard: `_name` binds, and twice in one pattern it
+  # matches only equal values, so the core sees it as a variable.
+  defp variable_pattern(:_), do: {:ok, {:pwild}}
+  defp variable_pattern(name), do: {:ok, {:pvar, name}}
+
+  defp literal_pattern(value)
+       when is_integer(value) or is_atom(value) or is_binary(value) or value === [],
+       do: {:ok, {:plit, value}}
+
+  defp literal_pattern(_value), do: :error
 
   # Code in a scope of its own binds only for that scope, so code that
   # does not lower there is a call. Takes `lower/1`'s result rather than
@@ -291,8 +446,9 @@ defmodule Burnish.Lower do
 
   # A match outside the scopes `scope/2` lowers as calls could reach the
   # code after it. A head that matches is refused too, as `cond`'s head
-  # is a condition.
+  # is a condition. Nothing a `with` binds reaches past it.
   defp binds?({:=, _meta, _args}), do: true
+  defp binds?({:with, _meta, _args}), do: false
   defp binds?({:if, _meta, [c, _clauses]}), do: binds?(c)
   defp binds?({:unless, _meta, [c, _clauses]}), do: binds?(c)
   defp binds?({:->, _meta, [head, _body]}), do: binds?(head)
@@ -475,6 +631,29 @@ defmodule Burnish.Lower do
   defp moved({:if, c, t, el} = e, o),
     do: found(e, o, {:if, line(o), [moved(c, o), [do: moved(t, o), else: moved(el, o)]]})
 
+  # A `case` whose clause gives the subject back otherwise is a `with`
+  # clause, and a `with` in its body joins it.
+  defp moved({:case, s, {:match, p, t, {:subject}}} = e, o) do
+    clause = {:<-, line(o), [unpattern(p), moved(s, o)]}
+
+    args =
+      case moved(t, o) do
+        {:with, _meta, [{:<-, _m, _a} | _rest] = inner} -> [clause | inner]
+        body -> [clause, [do: body]]
+      end
+
+    found(e, o, {:with, line(o), args})
+  end
+
+  defp moved({:case, s, c} = e, o),
+    do: found(e, o, {:case, line(o), [moved(s, o), [do: moved(c, o)]]})
+
+  # A chain of clauses, which no expression is, prints as their list.
+  defp moved({:match, p, t, rest}, o),
+    do: [{:->, line(o), [[unpattern(p)], moved(t, o)]} | moved(rest, o)]
+
+  defp moved({:fail}, _o), do: []
+
   defp moved(e, o), do: found(e, o, raise_ast(e, line(o)))
 
   defp found(e, {_form, _meta, args} = ast, built) do
@@ -629,6 +808,72 @@ defmodule Burnish.Lower do
 
   def raise_ast({:if, c, t, e}, meta),
     do: {:if, meta, [raise_ast(c, meta), [do: raise_ast(t, meta), else: raise_ast(e, meta)]]}
+
+  def raise_ast({:case, s, {:match, p, t, {:subject}}}, meta) do
+    clause = {:<-, meta, [unpattern(p), raise_ast(s, meta)]}
+
+    case raise_ast(t, meta) do
+      {:with, _meta, [{:<-, _m, _a} | _rest] = inner} -> {:with, meta, [clause | inner]}
+      body -> {:with, meta, [clause, [do: body]]}
+    end
+  end
+
+  def raise_ast({:case, s, c}, meta),
+    do: {:case, meta, [raise_ast(s, meta), [do: raise_ast(c, meta)]]}
+
+  def raise_ast({:match, p, t, rest}, meta),
+    do: [{:->, meta, [[unpattern(p)], raise_ast(t, meta)]} | raise_ast(rest, meta)]
+
+  def raise_ast({:fail}, _meta), do: []
+
+  # The subject has no name to print outside a `with`; what this builds
+  # lowers to a variable, so `Burnish.Rewrite` refuses it.
+  def raise_ast({:subject}, meta), do: {:subject, meta, nil}
+
+  def raise_ast({:cons, h, t}, meta) do
+    case raise_ast(t, meta) do
+      {:__block__, _meta, [tail]} when is_list(tail) -> [raise_ast(h, meta) | tail]
+      tail when is_list(tail) -> [raise_ast(h, meta) | tail]
+      tail -> [{:|, meta, [raise_ast(h, meta), tail]}]
+    end
+  end
+
+  # A tuple of anything but a list's cells is the call that makes one.
+  def raise_ast({:tuple, l}, meta) do
+    case {cells?(l), raise_ast(l, meta)} do
+      {true, {:__block__, _meta, [elements]}} -> tuple_ast(elements, meta)
+      {true, elements} -> tuple_ast(elements, meta)
+      {false, list} -> {{:., meta, [:erlang, :list_to_tuple]}, meta, [list]}
+    end
+  end
+
+  defp cells?({:cons, _h, t}), do: cells?(t)
+  defp cells?({:lit, []}), do: true
+  defp cells?(_expr), do: false
+
+  defp tuple_ast([a, b], _meta), do: {a, b}
+  defp tuple_ast(elements, meta), do: {:{}, meta, elements}
+
+  @doc "Elixir's AST for `pattern`."
+  @spec unpattern(Core.pattern()) :: Macro.t()
+  def unpattern({:pvar, name}), do: {name, [], nil}
+  def unpattern({:pwild}), do: {:_, [], nil}
+  def unpattern({:plit, value}), do: value
+
+  def unpattern({:pcons, h, t}) do
+    case unpattern(t) do
+      tail when is_list(tail) -> [unpattern(h) | tail]
+      tail -> [{:|, [], [unpattern(h), tail]}]
+    end
+  end
+
+  def unpattern({:ptuple, l}) do
+    case unpattern(l) do
+      [a, b] -> {a, b}
+      elements when is_list(elements) -> {:{}, [], elements}
+      other -> other
+    end
+  end
 
   defp symbol(:add), do: :+
   defp symbol(:sub), do: :-

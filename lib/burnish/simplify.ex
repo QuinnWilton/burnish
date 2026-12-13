@@ -457,7 +457,7 @@ defmodule Burnish.Simplify do
       {:not, _a} -> true
       {junction, _a, _b} when junction in [:and, :or] -> junction == tag
       {:call, code} -> predicate?(code)
-      {:if, _c, _t, _e} -> false
+      _other -> false
     end)
   end
 
@@ -575,4 +575,8 @@ defmodule Burnish.Simplify do
   defp rebuild_term({:not, _}, [a]), do: {:not, a}
   defp rebuild_term({tag, _, _}, [a, b]), do: {tag, a, b}
   defp rebuild_term({:if, _, _, _}, [c, t, e]), do: {:if, c, t, e}
+  defp rebuild_term({:subject} = node, []), do: node
+  defp rebuild_term({:fail} = node, []), do: node
+  defp rebuild_term({:match, p, _, _}, [t, e]), do: {:match, p, t, e}
+  defp rebuild_term({:tuple, _}, [l]), do: {:tuple, l}
 end

@@ -1250,6 +1250,8 @@ defmodule Burnish.FormatterTest do
   end
 
   test "prints a file with nothing to simplify as Elixir's formatter does" do
+    # burnish's own modules keep a `case` where a `with` would do, as
+    # Lynx translates them and the Lean proofs follow each translation.
     for file <- Path.wildcard("lib/**/*.ex") do
       source = File.read!(file)
       assert format(source) == IO.iodata_to_binary([Code.format_string!(source), ?\n]), file
@@ -1415,6 +1417,9 @@ defmodule Burnish.FormatterTest do
   defp unlined({:not, a}), do: {:not, unlined(a)}
   defp unlined({:if, c, t, e}), do: {:if, unlined(c), unlined(t), unlined(e)}
   defp unlined({tag, a, b}) when tag in [:and, :or], do: {tag, unlined(a), unlined(b)}
+  defp unlined({tag, a, b}) when tag in [:case, :cons], do: {tag, unlined(a), unlined(b)}
+  defp unlined({:match, p, t, e}), do: {:match, p, unlined(t), unlined(e)}
+  defp unlined({:tuple, l}), do: {:tuple, unlined(l)}
   defp unlined(leaf), do: leaf
 
   # Where the expression sits: a template around it and the way back to
@@ -1440,7 +1445,7 @@ defmodule Burnish.FormatterTest do
             {template, back} <- context(),
             seed <- StreamData.integer(),
             env <- CoreGen.env(),
-            state <- CoreGen.state(),
+            state <- CoreGen.state(env),
             max_runs: runs(500)
           ) do
       :rand.seed(:exsss, seed)
@@ -1525,6 +1530,12 @@ defmodule Burnish.FormatterTest do
 
   defp generated_calls?({:if, c, t, e}),
     do: generated_calls?(c) and generated_calls?(t) and generated_calls?(e)
+
+  defp generated_calls?({tag, a, b}) when tag in [:case, :cons],
+    do: generated_calls?(a) and generated_calls?(b)
+
+  defp generated_calls?({:match, _p, t, e}), do: generated_calls?(t) and generated_calls?(e)
+  defp generated_calls?({:tuple, l}), do: generated_calls?(l)
 
   defp generated_calls?(_leaf), do: true
 

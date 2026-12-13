@@ -60,27 +60,28 @@ set_option maxHeartbeats 800000 in
 theorem binds_bool (x : Term) : IsBool («binds?/1» x) := by
   induction x using «binds?/1».induct with
   | case1 => simp [«binds?/1», IsBool]
-  | case2 md c cl ih => rw [binds_scope "if" (by decide)]; exact ih
-  | case3 md c cl ih => rw [binds_scope "unless" (by decide)]; exact ih
-  | case4 md h b ih => rw [binds_scope "->" (by decide)]; exact ih
-  | case5 md a b ih => rw [binds_scope "&&" (by decide)]; exact ih
-  | case6 md a b ih => rw [binds_scope "||" (by decide)]; exact ih
-  | case7 md a b ih => rw [binds_scope "and" (by decide)]; exact ih
-  | case8 md a b ih => rw [binds_scope "or" (by decide)]; exact ih
-  | case9 form md args _ _ _ _ _ _ _ _ ihf iha =>
+  | case2 => simp [«binds?/1», IsBool]
+  | case3 md c cl ih => rw [binds_scope "if" (by decide)]; exact ih
+  | case4 md c cl ih => rw [binds_scope "unless" (by decide)]; exact ih
+  | case5 md h b ih => rw [binds_scope "->" (by decide)]; exact ih
+  | case6 md a b ih => rw [binds_scope "&&" (by decide)]; exact ih
+  | case7 md a b ih => rw [binds_scope "||" (by decide)]; exact ih
+  | case8 md a b ih => rw [binds_scope "and" (by decide)]; exact ih
+  | case9 md a b ih => rw [binds_scope "or" (by decide)]; exact ih
+  | case10 form md args _ _ _ _ _ _ _ _ _ ihf iha =>
     have e : «binds?/1» (.tuple ⟨[form, md, args]⟩) =
         Lynx.Except.orElse («binds?/1» form) («binds?/1» args) true := by
       rw [«binds?/1».eq_def]
       split <;> simp_all
     rw [e]
     exact orElse_bool ihf iha
-  | case10 a b iha ihb =>
+  | case11 a b iha ihb =>
     rw [binds_pair]
     exact orElse_bool iha ihb
-  | case11 a b iha ihb =>
+  | case12 a b iha ihb =>
     rw [binds_cons]
     exact orElse_bool iha ihb
-  | case12 =>
+  | case13 =>
     rw [«binds?/1».eq_def]
     split <;> simp_all [IsBool, Term.false]
 
@@ -518,6 +519,54 @@ theorem boolean_bool (x : Term) : IsBool («boolean?/1» x) := by
       | exact (n12 _ _ rfl).elim
       | simp [IsBool, pure, Except.pure]
 
+theorem names_returns (p acc : Term) : Returns («names/2» p acc) := by
+  induction p, acc using «names/2».induct with
+  | case1 acc v => rw [«names/2».eq_def]; simp
+  | case2 acc ph pt ih1 ih2 =>
+    rw [«names/2».eq_def]
+    exact ret_bind ih1 fun r => ih2 r
+  | case3 acc pl ih => rw [«names/2».eq_def]; exact ih
+  | case4 acc p n1 n2 n3 =>
+    rw [«names/2».eq_def]
+    split
+    · exact (n1 _ rfl).elim
+    · exact (n2 _ _ rfl).elim
+    · exact (n3 _ rfl).elim
+    · simp
+
+theorem orElse_any_bool {a b : Except Exception Term} {bb : Bool} (ha : IsBool a) (hb : IsBool b) :
+    IsBool (Lynx.Except.orElse a b bb) := by
+  rcases ha with rfl | rfl
+  · simp [IsBool, Lynx.Except.orElse_eq]
+  · simpa [Lynx.Except.orElse_eq] using hb
+
+theorem exact_bool (a b : Term) : IsBool (Erlang.erlang.«=:=/2» a b) := by
+  unfold Erlang.erlang.«=:=/2»
+  split <;> simp [IsBool, Term.true, Term.false]
+
+theorem member_bool' (n l : Term) : IsBool («member?/2» n l) := by
+  induction l using «member?/2».induct with
+  | case1 o rest ih =>
+    rw [«member?/2».eq_def]
+    exact orElse_any_bool (exact_bool _ _) ih
+  | case2 l n1 =>
+    rw [«member?/2».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · simp [IsBool]
+
+theorem distinct_returns (l : Term) : Returns («distinct?/1» l) := by
+  induction l using «distinct?/1».induct with
+  | case1 o rest ih =>
+    rw [«distinct?/1».eq_def]
+    rcases member_bool' o rest with h | h <;> simp [h, bind, Except.bind]
+    exact ih
+  | case2 l n1 =>
+    rw [«distinct?/1».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · simp
+
 theorem boolean_returns (x : Term) : Returns («boolean?/1» x) := by
   rcases boolean_bool x with h | h <;> simp [h]
 
@@ -640,6 +689,147 @@ theorem variable_returns (s : String) (context : Term) :
     exact ret_guard (by simp) (fun _ => by simp) (by simp)
   · simp
 
+/-! Patterns, and the helpers that build `case`s and `with`s from what
+`lower/1` gave. -/
+
+theorem literal_pattern_returns (v : Term) : Returns («literal_pattern/1» v) := by
+  unfold «literal_pattern/1»
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»,
+    Erlang.erlang.«=:=/2»]
+  all_goals first
+    | exact returns_ok _
+    | (split <;> simp)
+
+theorem variable_pattern_returns (s : String) : Returns («variable_pattern/1» (.atom s)) := by
+  unfold «variable_pattern/1»
+  split <;> exact returns_ok _
+
+theorem pattern_returns (p : Term) : Returns («pattern/1» p) := by
+  induction p using «pattern/1».induct with
+  | case1 md v ih => rw [«pattern/1».eq_1]; exact ih
+  | case2 md els ih =>
+    rw [«pattern/1».eq_2]
+    exact ret_bind ih fun r => by split <;> simp
+  | case3 name md ctx n1 n2 =>
+    rw [«pattern/1».eq_3 _ _ _ n1 n2]
+    cases name <;> simp [Erlang.erlang.«is_atom/1»]
+    split <;> first | exact variable_pattern_returns _ | simp
+  | case4 a b iha ihb =>
+    rw [«pattern/1».eq_4]
+    exact ret_bind iha fun _ => ret_bind ihb fun _ => by split <;> simp
+  | case5 md h t ihh iht =>
+    rw [«pattern/1».eq_5]
+    exact ret_bind ihh fun _ => ret_bind iht fun _ => by split <;> simp
+  | case6 h t n ihh iht =>
+    rw [«pattern/1».eq_6 _ _ n]
+    exact ret_bind ihh fun _ => ret_bind iht fun _ => by split <;> simp
+  | case7 v n1 n2 n3 n4 n5 n6 =>
+    rw [«pattern/1».eq_7 _ n1 n2 n3 n4 n5 n6]
+    exact literal_pattern_returns v
+
+theorem literal_pattern_canonical {v q : Term} (hv : Term.Canonical v)
+    (h : «literal_pattern/1» v = .ok (.tuple ⟨[.atom "ok", q]⟩)) : Term.Canonical q := by
+  unfold «literal_pattern/1» at h
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»,
+    Erlang.erlang.«=:=/2»] at h
+  all_goals first
+    | (subst h; simp [hv])
+    | (split at h <;> simp at h <;> (subst h; simp [hv]))
+
+theorem variable_pattern_canonical {s : String} {q : Term}
+    (h : «variable_pattern/1» (.atom s) = .ok (.tuple ⟨[.atom "ok", q]⟩)) : Term.Canonical q := by
+  unfold «variable_pattern/1» at h
+  split at h <;> simp at h <;> (subst h; simp)
+
+theorem pattern_canonical (p : Term) :
+    Term.Canonical p → ∀ q, «pattern/1» p = .ok (.tuple ⟨[.atom "ok", q]⟩) → Term.Canonical q := by
+  induction p using «pattern/1».induct with
+  | case1 md v ih =>
+    intro hc q h
+    rw [«pattern/1».eq_1] at h
+    exact ih (by simp_all) q h
+  | case2 md els ih =>
+    intro hc q h
+    rw [«pattern/1».eq_2] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first | (simp at h; done) | (simp at h; subst h; simp_all)
+  | case3 name md ctx n1 n2 =>
+    intro hc q h
+    rw [«pattern/1».eq_3 _ _ _ n1 n2] at h
+    cases name <;> simp [Erlang.erlang.«is_atom/1»] at h
+    split at h
+    · exact variable_pattern_canonical h
+    · simp at h
+  | case4 a b iha ihb =>
+    intro hc q h
+    rw [«pattern/1».eq_4] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first | (simp at h; done) | (simp at h; subst h; simp_all)
+  | case5 md hd tl ihh iht =>
+    intro hc q h
+    rw [«pattern/1».eq_5] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first | (simp at h; done) | (simp at h; subst h; simp_all)
+  | case6 hd tl n ihh iht =>
+    intro hc q h
+    rw [«pattern/1».eq_6 _ _ n] at h
+    simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first | (simp at h; done) | (simp at h; subst h; simp_all)
+  | case7 v n1 n2 n3 n4 n5 n6 =>
+    intro hc q h
+    rw [«pattern/1».eq_7 _ n1 n2 n3 n4 n5 n6] at h
+    exact literal_pattern_canonical hc h
+
+theorem clause_returns (p b r : Term) : Returns («clause/3» p b r) := by
+  unfold «clause/3»
+  split
+  · exact ret_bind (pattern_returns p) fun _ => by
+      split
+      · exact ret_bind (names_returns _ _) fun _ => ret_bind (distinct_returns _) fun _ => by
+          split <;> simp
+      · simp
+  · simp
+
+/-- What `clause/3` built from canonical parts is canonical. -/
+theorem clause_canonical {p b r t : Term} (hp : Term.Canonical p) (hb : Term.Canonical b)
+    (hr : ∀ t', r = .tuple ⟨[.atom "ok", t']⟩ → Term.Canonical t')
+    (h : «clause/3» p b r = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
+  have hq := pattern_canonical p hp
+  unfold «clause/3» at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    repeat' split at h
+    all_goals first | (simp at h; done) | (simp at h; subst h; simp_all)
+  · simp at h
+
+theorem matched_returns (code s p1 b1 p2 b2 : Term) :
+    Returns («matched/6» code s p1 b1 p2 b2) := by
+  unfold «matched/6»
+  exact ret_bind (clause_returns _ _ _) fun _ => ret_bind (clause_returns _ _ _) fun _ => by
+    split
+    · simp
+    · exact opaque_returns _
+
+theorem binding_returns (k p s t : Term) : Returns («binding/4» k p s t) := by
+  unfold «binding/4»
+  split
+  · exact ret_bind (clause_returns _ _ _) fun _ => by split <;> simp
+  · simp
+
+theorem chained_returns (t : Term) : Returns («chained/1» t) := by
+  unfold «chained/1»
+  split <;> simp
+
+theorem withed_returns (r code : Term) : Returns («withed/2» r code) := by
+  unfold «withed/2»
+  split
+  · simp
+  · exact opaque_returns _
+
 /-- Code in a scope of its own that lowers anywhere lowers to the same. -/
 @[simp] theorem scope_ok (t c : Term) :
     «scope/2» (.tuple #[.atom "ok", t]) c = .ok (.tuple #[.atom "ok", t]) := by
@@ -670,6 +860,10 @@ macro "returns_clause" ih:ident : tactic => `(tactic| repeat' (first
   | (apply ret_bind (wildcard_returns _))
   | (apply ret_guard (atom_or_binary_returns _))
   | (apply ret_bind (scope_returns _ _))
+  | exact matched_returns _ _ _ _ _ _
+  | exact binding_returns _ _ _ _
+  | (apply ret_bind (chained_returns _))
+  | exact withed_returns _ _
   | (apply ret_bind; from_ih $ih)
   | intro _
   | split))
@@ -746,6 +940,45 @@ theorem scope_canonical {r c t : Term} (hc : Term.Canonical c)
     subst h
     simp [hcy hc]
 
+theorem matched_canonical {code s p1 b1 p2 b2 t : Term} (hcode : Term.Canonical code)
+    (hs : Term.Canonical s) (hp1 : Term.Canonical p1) (hb1 : Term.Canonical b1)
+    (hp2 : Term.Canonical p2) (hb2 : Term.Canonical b2)
+    (h : «matched/6» code s p1 b1 p2 b2 = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
+  unfold «matched/6» at h
+  obtain ⟨r2, hr2⟩ := clause_returns p2 b2 (.tuple #[.atom "ok", .tuple #[.atom "fail"]])
+  have c2 : ∀ t', r2 = .tuple ⟨[.atom "ok", t']⟩ → Term.Canonical t' := fun t' e =>
+    clause_canonical hp2 hb2 (fun x ex => by simp at ex; subst ex; simp) (e ▸ hr2)
+  obtain ⟨r1, hr1⟩ := clause_returns p1 b1 r2
+  have c1 : ∀ t', r1 = .tuple ⟨[.atom "ok", t']⟩ → Term.Canonical t' := fun t' e =>
+    clause_canonical hp1 hb1 c2 (e ▸ hr1)
+  rw [hr2] at h
+  simp only [bind, Except.bind, hr1] at h
+  split at h
+  · simp at h; subst h; simp_all
+  · exact opaque_canonical hcode h
+
+theorem binding_canonical {k p s t r : Term} (hp : Term.Canonical p) (hs : Term.Canonical s)
+    (ht : Term.Canonical t)
+    (h : «binding/4» k p s t = .ok (.tuple ⟨[.atom "ok", r]⟩)) : Term.Canonical r := by
+  unfold «binding/4» at h
+  split at h
+  · obtain ⟨c, hc⟩ := clause_returns p t (.tuple #[.atom "ok", .tuple #[.atom "subject"]])
+    have cc : ∀ t', c = .tuple ⟨[.atom "ok", t']⟩ → Term.Canonical t' := fun t' e =>
+      clause_canonical hp ht (fun x ex => by simp at ex; subst ex; simp) (e ▸ hc)
+    simp only [bind, Except.bind, hc] at h
+    split at h
+    · simp at h; subst h; simp_all
+    · simp at h
+  · simp at h
+
+theorem withed_canonical {r code t : Term} (hcode : Term.Canonical code)
+    (hr : ∀ x, r = .tuple ⟨[.atom "ok", x]⟩ → Term.Canonical x)
+    (h : «withed/2» r code = .ok (.tuple ⟨[.atom "ok", t]⟩)) : Term.Canonical t := by
+  unfold «withed/2» at h
+  split at h
+  · simp at h; subst h; exact hr _ rfl
+  · exact opaque_canonical hcode h
+
 /-- A clause of `lower/1` that returned: what it built is canonical, its
 parts canonical as parts of a canonical term or by `ih`. -/
 macro "canonical_clause" h:ident : tactic => `(tactic| (
@@ -755,13 +988,17 @@ macro "canonical_clause" h:ident : tactic => `(tactic| (
   all_goals first
     | exact opaque_canonical (by assumption) $h
     | exact literal_canonical (by assumption) $h
+    | (refine matched_canonical (by assumption) ?_ ?_ ?_ ?_ ?_ $h)
+    | (refine binding_canonical ?_ ?_ ?_ $h)
+    | (refine withed_canonical (by assumption) ?_ $h; intro _ e; subst e; simp_all)
     | (simp at $h:ident; done)
     | (simp at $h:ident; subst $h; simp_all [canonical_of_atomOrBinary])
   all_goals (try (repeat' (first
     | (refine scope_canonical ?_ ?_ (by assumption) <;> simp_all; done)
+    | (simp_all; done)
     | refine ⟨?_, ?_⟩)))))
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 4000000 in
 theorem lower_canonical (x : Term) :
     Term.Canonical x → ∀ t, «lower/1» x = .ok (.tuple ⟨[.atom "ok", t]⟩) → Term.Canonical t := by
   induction x using «lower/1».induct with
