@@ -45,7 +45,8 @@ defmodule Burnish.Fusion do
   interleave with the function's, and an improper list raises after the
   function's first calls. So `fuse/1` takes only a subject known to be a
   proper list (a literal, or a call `list_calls/0` names), and `:raises`
-  any subject.
+  any subject. A stream whose elements depend on the function's effects
+  then yields other elements: the one way `:raises` changes a value.
 
   Written as plain clauses and recursion, without `Enum`, so that Lynx
   translates it: `Burnish.Lower` lowers every call through `fuse/1`.
@@ -55,7 +56,8 @@ defmodule Burnish.Fusion do
   What a rewrite keeps: `:same` keeps every value, exception and call;
   `:raises` keeps every value and whether the code raises, but not which
   exception, the calls before it, or the order in which an enumeration's
-  calls interleave with the function's.
+  calls interleave with the function's. A stream whose elements depend
+  on that order is the exception: its values can change too.
   """
   @type relation() :: :same | :raises
 

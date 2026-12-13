@@ -222,7 +222,7 @@ Options go under a `:burnish` key in `.formatter.exs`:
 ]
 ```
 
-- `:relation` is `:same` by default, which keeps every value, exception and call. `:raises` also allows rewrites that can change which exception is raised, or the order of a map's keys.
+- `:relation` is `:same` by default, which keeps every value, exception and call. `:raises` also allows rewrites that can change which exception is raised, or the order of a map's keys. On a stream whose elements depend on what the mapped function does, an indexed map can see other elements.
 - `:exclude` lists paths that burnish formats without rewriting.
 - `:rules` picks the checker rules the search may use. `Burnish.Check` lists them.
 

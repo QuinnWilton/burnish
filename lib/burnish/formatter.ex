@@ -26,10 +26,12 @@ defmodule Burnish.Formatter do
   rewrite keeps. Under the default, `:same`, it keeps every value,
   exception and call. `:raises` also lets a rewrite change which
   exception the code raises, what it calls before raising, and how a
-  stream's calls interleave with a function's, never whether it raises
-  or what it returns: it writes `xs |> Enum.map(f) |> Enum.join(", ")`
-  as `xs |> Enum.map_join(", ", f)`, and indexes any subject with
-  `Enum.with_index/2`.
+  stream's calls interleave with a function's: it writes
+  `xs |> Enum.map(f) |> Enum.join(", ")` as `xs |> Enum.map_join(", ", f)`,
+  and indexes any subject with `Enum.with_index/2`. It never changes
+  whether the code raises or what it returns, except on a stream whose
+  elements depend on what the function does, which `Enum.with_index/1`
+  runs to the end before the function sees any of it.
   A test's `assert_raise` tells those exceptions apart, so a
   `.formatter.exs` in `lib/` may choose `:raises` where the one in
   `test/` does not:

@@ -16,6 +16,7 @@
 - `__MODULE__`, `__DIR__`, `__ENV__`, `__CALLER__` and `__STACKTRACE__` in a pattern are no longer taken for variables by the loop and `Map.fetch/2` rewrites.
 - Local calls are trusted as functions only in a file that holds its one module and nothing else, as a script's code may import a macro of the same name.
 - `:exclude` paths also count from the nearest `.formatter.exs`, so an umbrella app's exclusions hold when `mix format` runs at the umbrella's root.
+- The docs name what the syntax checks decide without a proof, and the one place `:raises` can change a value: indexing a stream whose elements depend on the mapped function's effects.
 
 ## 0.1.0
 

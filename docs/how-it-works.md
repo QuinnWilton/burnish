@@ -360,7 +360,13 @@ You're trusting Elixir, the BEAM and Lean, and Lynx's translation of Elixir into
 
 Then there is the table of which arguments Elixir evaluates, reviewed but not proved, and Elixir's printer and parser, which burnish checks by parsing its output back.
 
-A few rewrites rest on tests where the others have proofs: `map_join` on ranges and structs, `with_index/2` on streams, and the loop rewrites on anything but a list. Lynx stops at Elixir's `Enumerable` protocol, so those depend on the protocol's contract and on property tests. The library rewrites, fusions and loops alike, are made outside the checker and trusted by the laws of the functions they call, where the checker's rules are replayed step by step.
+A few rewrites rest on tests where the others have proofs: `map_join` on ranges and structs, `with_index/2` on streams, and the loop rewrites on anything but a list. Lynx stops at Elixir's `Enumerable` protocol, so those depend on the protocol's contract and on property tests.
+
+The library rewrites, fusions and loops alike, are made outside the checker, where the checker's rules are replayed step by step. Their laws hold for any function standing for the code's parts, but whether a piece of code is such a function is decided by syntax that no law covers: that a step reads its accumulator nowhere else, that a name in a pattern is a variable (`__MODULE__` isn't), that a `fn` takes its pair apart without a guard. The same goes for the lowering's own syntax check that a condition binds no variable, which looks for `=`.
+
+Those checks see the code, not what a macro expands to. A macro can read or bind its caller's variables with `var!/1`, so burnish leaves alone any expression that calls a macro the file defines, Kernel's `destructure/2`, `binding/0` or `var!/1`, or reads `__ENV__`. A macro imported from another module, or brought in by `use`, it can't see: one that reads or binds a variable by name in the code around it could still be moved past that variable's scope. The table of evaluated arguments has the same blind spot for aliases and imports a `use` brings in.
+
+`:raises` lets a rewrite change how a stream's elements interleave with a function's calls. `Enum.with_index/1` builds its list before the map runs, and `Enum.with_index/2` doesn't, so on a stream whose elements depend on the function's effects the two give different values, and that's the one place `:raises` can change what code returns.
 
 The e-graph, the extraction, the cost function and the taste rules need no trust at all. If one of them is wrong, the worst outcome is a rewrite that reads badly or one that burnish misses. A rewrite that changes what the program does can't come out of them.
 
