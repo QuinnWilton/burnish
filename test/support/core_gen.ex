@@ -11,11 +11,13 @@ defmodule Burnish.Test.CoreGen do
   # a variable, which lowers there as a call.
   @spec expr() :: StreamData.t(Burnish.Core.t())
   def expr do
+    literal = member_of([true, false, nil, :a, "a"])
+
     leaf =
       one_of([
         map(integer(0..3), &{:lit, &1}),
         constant({:lit, 0}),
-        map(member_of([true, false, nil, :a, "a"]), &{:lit, &1}),
+        map(literal, &{:lit, &1}),
         map(member_of([:x, :y]), &{:var, &1}),
         map(member_of([:f, :g]), &{:call, {&1, [], []}}),
         constant({:call, {:is_atom, [], [:x]}}),
@@ -26,19 +28,23 @@ defmodule Burnish.Test.CoreGen do
       scoped = frequency([{4, child}, {1, constant({:call, binds()})}])
 
       one_of([
-        map({member_of([:add, :sub, :mul, :eq, :ne, :lt, :gt, :le, :ge]), child, child}, fn {op,
-                                                                                             a, b} ->
-          {:op, op, a, b}
-        end),
+        map(
+          tuple({member_of([:add, :sub, :mul, :eq, :ne, :lt, :gt, :le, :ge]), child, child}),
+          fn {op, a, b} ->
+            {:op, op, a, b}
+          end
+        ),
         map(child, &{:not, &1}),
-        map({member_of([:and, :or]), child, scoped}, fn {tag, a, b} -> {tag, a, b} end),
-        map({child, scoped, scoped}, fn {c, t, e} -> {:if, c, t, e} end),
-        map({child, scoped}, fn {c, t} -> {:if, c, t, t} end),
-        map({child, member_of([true, false, nil, :a, "a"]), scoped, scoped}, fn {s, a, t, e} ->
+        map(tuple({member_of([:and, :or]), child, scoped}), fn {tag, a, b} -> {tag, a, b} end),
+        map(tuple({child, scoped, scoped}), fn {c, t, e} -> {:if, c, t, e} end),
+        map(tuple({child, scoped}), fn {c, t} -> {:if, c, t, t} end),
+        map(tuple({child, literal, scoped, scoped}), fn {s, a, t, e} ->
           {:if, {:op, :eq, s, {:lit, a}}, t, e}
         end),
-        map({member_of([:sub, :eq, :ne, :lt, :ge]), child}, fn {op, a} -> {:op, op, a, a} end),
-        map({member_of([:and, :or]), child}, fn {tag, a} -> {tag, a, a} end)
+        map(tuple({member_of([:sub, :eq, :ne, :lt, :ge]), child}), fn {op, a} ->
+          {:op, op, a, a}
+        end),
+        map(tuple({member_of([:and, :or]), child}), fn {tag, a} -> {tag, a, a} end)
       ])
     end)
   end
