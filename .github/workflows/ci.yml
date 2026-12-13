@@ -146,6 +146,8 @@ jobs:
         with:
           elixir-version: ${{ env.ELIXIR_VERSION }}
           otp-version: ${{ env.OTP_VERSION }}
+      # elan installs the Lean that `lean-toolchain` names, which is
+      # Lynx's own, the first time Lake asks for it.
       - name: Install elan
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh |
@@ -157,7 +159,7 @@ jobs:
             ~/.elan
             deps
             _build/laws
-          key: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}-${{ hashFiles('lib/**', 'test/laws/**') }}
-          restore-keys: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}-
+          key: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'lean-toolchain') }}-${{ hashFiles('lib/**', 'test/laws/**') }}
+          restore-keys: laws-${{ runner.os }}-${{ steps.setup-beam.outputs.otp-version }}-${{ steps.setup-beam.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'lean-toolchain') }}-
       - run: mix deps.get
       - run: mix test --only laws
