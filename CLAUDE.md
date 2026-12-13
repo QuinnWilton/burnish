@@ -32,7 +32,9 @@ literal patterns and structural recursion.
   syntax shows each side condition, and `explain/3` the steps between
   two members.
 - `Burnish.Simplify`: saturates with the checker's rules, extracts the
-  smallest term and has `Burnish.Check` replay its explanation; a
+  smallest term and has `Burnish.Check` replay its explanation. A
+  matcher names a rule and the term it rewrites; the right side is
+  `Check.rewrite/2`'s (`checked/2`); a
   refused explanation keeps the original. Among terms of one size it
   prefers the fewest `if`s with the author's branches swapped, then the
   fewest nodes the rules made.

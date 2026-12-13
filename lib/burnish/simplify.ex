@@ -91,8 +91,9 @@ defmodule Burnish.Simplify do
       {next, changed?} =
         g.nodes
         |> Stream.flat_map(fn {_id, node} -> matches(g, node, witnesses, members) end)
-        |> Stream.filter(fn {rule, _lhs, _rhs} -> rule in rules end)
+        |> Stream.filter(fn {rule, _lhs} -> rule in rules end)
         |> Stream.uniq()
+        |> Stream.flat_map(fn {rule, lhs} -> checked(rule, lhs) end)
         |> Enum.reduce_while({g, false}, fn {rule, lhs, rhs}, {g, changed?} ->
           {g, l} = EGraph.add(g, lhs)
           {g, r} = EGraph.add(g, rhs)
@@ -104,6 +105,16 @@ defmodule Burnish.Simplify do
 
       next = EGraph.rebuild(next)
       if changed?, do: saturate(next, rounds - 1, budget, rules), else: next
+    end
+  end
+
+  # A matcher names a rule and the term it rewrites; what the term becomes
+  # is `Burnish.Check`'s, so the engine cannot add a step the checker
+  # would refuse.
+  defp checked(rule, lhs) do
+    case Check.rewrite(rule, lhs) do
+      {:ok, rhs} -> [{rule, lhs, rhs}]
+      :error -> []
     end
   end
 
@@ -141,14 +152,13 @@ defmodule Burnish.Simplify do
 
     add_zero =
       if 0 in lb and wa[:int],
-        do: [{:add_zero, {:op, :add, wa[:int], {:lit, 0}}, wa[:int]}],
+        do: [{:add_zero, {:op, :add, wa[:int], {:lit, 0}}}],
         else: []
 
     add_comm =
       if wa[:int_total] && wb[:int_total],
         do: [
-          {:add_comm, {:op, :add, wa[:int_total], wb[:int_total]},
-           {:op, :add, wb[:int_total], wa[:int_total]}}
+          {:add_comm, {:op, :add, wa[:int_total], wb[:int_total]}}
         ],
         else: []
 
@@ -157,7 +167,7 @@ defmodule Burnish.Simplify do
           n <- lb,
           is_integer(m),
           is_integer(n),
-          do: {:fold_add, {:op, :add, {:lit, m}, {:lit, n}}, {:lit, m + n}}
+          do: {:fold_add, {:op, :add, {:lit, m}, {:lit, n}}}
 
     add_zero ++ add_comm ++ fold_add
   end
@@ -168,12 +178,12 @@ defmodule Burnish.Simplify do
 
     mul_zero =
       if 0 in lb and wa[:int_total],
-        do: [{:mul_zero, {:op, :mul, wa[:int_total], {:lit, 0}}, {:lit, 0}}],
+        do: [{:mul_zero, {:op, :mul, wa[:int_total], {:lit, 0}}}],
         else: []
 
     mul_one =
       if 1 in lb and wa[:int],
-        do: [{:mul_one, {:op, :mul, wa[:int], {:lit, 1}}, wa[:int]}],
+        do: [{:mul_one, {:op, :mul, wa[:int], {:lit, 1}}}],
         else: []
 
     mul_zero ++ mul_one
@@ -184,12 +194,12 @@ defmodule Burnish.Simplify do
 
     sub_zero =
       if 0 in lits(g, m, b) and wa[:int],
-        do: [{:sub_zero, {:op, :sub, wa[:int], {:lit, 0}}, wa[:int]}],
+        do: [{:sub_zero, {:op, :sub, wa[:int], {:lit, 0}}}],
         else: []
 
     sub_same =
       if EGraph.find(g, a) == EGraph.find(g, b) and wa[:int_total],
-        do: [{:sub_same, {:op, :sub, wa[:int_total], wa[:int_total]}, {:lit, 0}}],
+        do: [{:sub_same, {:op, :sub, wa[:int_total], wa[:int_total]}}],
         else: []
 
     sub_zero ++ sub_same
@@ -201,17 +211,17 @@ defmodule Burnish.Simplify do
 
     eq_same =
       if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
-        do: [{:eq_same, {:op, :eq, wa[:total], wa[:total]}, {:lit, true}}],
+        do: [{:eq_same, {:op, :eq, wa[:total], wa[:total]}}],
         else: []
 
     eq_true =
       if true in lb and wa[:bool],
-        do: [{:eq_true, {:op, :eq, wa[:bool], {:lit, true}}, wa[:bool]}],
+        do: [{:eq_true, {:op, :eq, wa[:bool], {:lit, true}}}],
         else: []
 
     eq_false =
       if false in lb and wa[:bool],
-        do: [{:eq_false, {:op, :eq, wa[:bool], {:lit, false}}, {:not, wa[:bool]}}],
+        do: [{:eq_false, {:op, :eq, wa[:bool], {:lit, false}}}],
         else: []
 
     eq_same ++ eq_true ++ eq_false
@@ -223,17 +233,17 @@ defmodule Burnish.Simplify do
 
     ne_same =
       if EGraph.find(g, a) == EGraph.find(g, b) and wa[:total],
-        do: [{:ne_same, {:op, :ne, wa[:total], wa[:total]}, {:lit, false}}],
+        do: [{:ne_same, {:op, :ne, wa[:total], wa[:total]}}],
         else: []
 
     ne_true =
       if true in lb and wa[:bool],
-        do: [{:ne_true, {:op, :ne, wa[:bool], {:lit, true}}, {:not, wa[:bool]}}],
+        do: [{:ne_true, {:op, :ne, wa[:bool], {:lit, true}}}],
         else: []
 
     ne_false =
       if false in lb and wa[:bool],
-        do: [{:ne_false, {:op, :ne, wa[:bool], {:lit, false}}, wa[:bool]}],
+        do: [{:ne_false, {:op, :ne, wa[:bool], {:lit, false}}}],
         else: []
 
     ne_same ++ ne_true ++ ne_false
@@ -243,21 +253,21 @@ defmodule Burnish.Simplify do
     not_not =
       for x <- nots(g, m, a),
           wx = witness(g, w, x)[:bool],
-          do: {:not_not, {:not, {:not, wx}}, wx}
+          do: {:not_not, {:not, {:not, wx}}}
 
     negated =
-      for {op, rule, flipped} <- [
-            {:eq, :not_eq, :ne},
-            {:ne, :not_ne, :eq},
-            {:lt, :not_lt, :ge},
-            {:gt, :not_gt, :le},
-            {:le, :not_le, :gt},
-            {:ge, :not_ge, :lt}
+      for {op, rule} <- [
+            eq: :not_eq,
+            ne: :not_ne,
+            lt: :not_lt,
+            gt: :not_gt,
+            le: :not_le,
+            ge: :not_ge
           ],
           {x, y} <- compares(g, m, a, op) do
         wx = witness(g, w, x)[:any]
         wy = witness(g, w, y)[:any]
-        {rule, {:not, {:op, op, wx, wy}}, {:op, flipped, wx, wy}}
+        {rule, {:not, {:op, op, wx, wy}}}
       end
 
     not_not ++ negated
@@ -270,26 +280,26 @@ defmodule Burnish.Simplify do
 
     if_same =
       if EGraph.find(g, t) == EGraph.find(g, e) and wc[:total],
-        do: [{:if_same, {:if, wc[:total], t_any, t_any}, t_any}],
+        do: [{:if_same, {:if, wc[:total], t_any, t_any}}],
         else: []
 
     if_not =
       for inner <- nots(g, m, c),
           c_any = witness(g, w, inner)[:any],
-          do: {:if_not, {:if, {:not, c_any}, t_any, e_any}, {:if, c_any, e_any, t_any}}
+          do: {:if_not, {:if, {:not, c_any}, t_any, e_any}}
 
     if_lit =
       for v <- lits(g, m, c),
-          do: {:if_lit, {:if, {:lit, v}, t_any, e_any}, if(v, do: t_any, else: e_any)}
+          do: {:if_lit, {:if, {:lit, v}, t_any, e_any}}
 
     if_negate =
       if false in lits(g, m, t) and true in lits(g, m, e),
-        do: [{:if_negate, {:if, wc[:any], {:lit, false}, {:lit, true}}, {:not, wc[:any]}}],
+        do: [{:if_negate, {:if, wc[:any], {:lit, false}, {:lit, true}}}],
         else: []
 
     if_bool =
       if true in lits(g, m, t) and false in lits(g, m, e) and wc[:bool],
-        do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}, wc[:bool]}],
+        do: [{:if_bool, {:if, wc[:bool], {:lit, true}, {:lit, false}}}],
         else: []
 
     if_same ++
@@ -307,13 +317,13 @@ defmodule Burnish.Simplify do
 
     lit =
       for v <- lits(g, m, a),
-          do: {:"#{tag}_lit", {tag, {:lit, v}, b_any}, decided(tag, v, b_any)}
+          do: {junction(tag, :and_lit, :or_lit), {tag, {:lit, v}, b_any}}
 
     b_total = witness(g, w, b)[:total]
 
     same =
       if EGraph.find(g, a) == EGraph.find(g, b) and b_total,
-        do: [{:"#{tag}_same", {tag, b_total, b_total}, b_total}],
+        do: [{junction(tag, :and_same, :or_same), {tag, b_total, b_total}}],
         else: []
 
     neutral = tag == :and
@@ -321,16 +331,14 @@ defmodule Burnish.Simplify do
 
     unit =
       if neutral in lits(g, m, b) and wa,
-        do: [{if(neutral, do: :and_true, else: :or_false), {tag, wa, {:lit, neutral}}, wa}],
+        do: [{if(neutral, do: :and_true, else: :or_false), {tag, wa, {:lit, neutral}}}],
         else: []
 
     assoc =
       for {^tag, b1, b2} <- Map.get(m, EGraph.find(g, b), []),
           a_any = witness(g, w, a)[:any],
           {b1_any, b2_any} = {witness(g, w, b1)[:any], witness(g, w, b2)[:any]},
-          do:
-            {:"#{tag}_assoc", {tag, a_any, {tag, b1_any, b2_any}},
-             {tag, {tag, a_any, b1_any}, b2_any}}
+          do: {junction(tag, :and_assoc, :or_assoc), {tag, a_any, {tag, b1_any, b2_any}}}
 
     lit ++ same ++ unit ++ assoc
   end
@@ -344,7 +352,7 @@ defmodule Burnish.Simplify do
       case p do
         {:pvar, v} ->
           if {:var, v} in Map.get(m, EGraph.find(g, t), []),
-            do: [{:match_var, {:match, p, {:var, v}, e_any}, {:subject}}],
+            do: [{:match_var, {:match, p, {:var, v}, e_any}}],
             else: []
 
         _other ->
@@ -357,7 +365,7 @@ defmodule Burnish.Simplify do
 
     self =
       if Check.rebuilds?(p, t_any) and Core.distinct?(names) and bare?,
-        do: [{:match_self, {:match, p, t_any, e_any}, {:match, p, {:subject}, e_any}}],
+        do: [{:match_self, {:match, p, t_any, e_any}}],
         else: []
 
     subject_class = Map.get(m, EGraph.find(g, t), [])
@@ -365,7 +373,7 @@ defmodule Burnish.Simplify do
 
     same =
       if bare? and {:subject} in subject_class and {:subject} in else_class,
-        do: [{:match_same, {:match, p, {:subject}, {:subject}}, {:subject}}],
+        do: [{:match_same, {:match, p, {:subject}, {:subject}}}],
         else: []
 
     var ++ self ++ same
@@ -374,7 +382,7 @@ defmodule Burnish.Simplify do
   defp matches(g, {:case, s, c}, w, m) do
     if {:subject} in Map.get(m, EGraph.find(g, c), []) do
       s_any = witness(g, w, s)[:any]
-      [{:case_subject, {:case, s_any, {:subject}}, s_any}]
+      [{:case_subject, {:case, s_any, {:subject}}}]
     else
       []
     end
@@ -389,16 +397,12 @@ defmodule Burnish.Simplify do
     ands =
       for {b, x, e1} <- ifs(g, m, t),
           EGraph.find(g, e1) == EGraph.find(g, e),
-          do:
-            {:nested_and, {:if, a, {:if, any.(b), any.(x), e_any}, e_any},
-             {:if, {:and, a, any.(b)}, any.(x), e_any}}
+          do: {:nested_and, {:if, a, {:if, any.(b), any.(x), e_any}, e_any}}
 
     ors =
       for {b, x, e1} <- ifs(g, m, e),
           EGraph.find(g, x) == EGraph.find(g, t),
-          do:
-            {:nested_or, {:if, a, t_any, {:if, any.(b), t_any, any.(e1)}},
-             {:if, {:or, a, any.(b)}, t_any, any.(e1)}}
+          do: {:nested_or, {:if, a, t_any, {:if, any.(b), t_any, any.(e1)}}}
 
     ands ++ ors
   end
@@ -413,17 +417,16 @@ defmodule Burnish.Simplify do
     le = lits(g, m, e)
 
     for {applies?, instance} <- [
-          {true in lt and wc[:bool],
-           fn -> {:if_true, {:if, wc[:bool], {:lit, true}, e_any}, {:or, wc[:bool], e_any}} end},
+          {true in lt and wc[:bool], fn -> {:if_true, {:if, wc[:bool], {:lit, true}, e_any}} end},
           {false in le and wc[:bool],
-           fn -> {:if_false, {:if, wc[:bool], t_any, {:lit, false}}, {:and, wc[:bool], t_any}} end},
+           fn -> {:if_false, {:if, wc[:bool], t_any, {:lit, false}}} end},
           {false in lt and plain?(g, m, c) and bare?(g, m, e, :and),
            fn ->
-             {:if_not_and, {:if, wc[:any], {:lit, false}, e_any}, {:and, {:not, wc[:any]}, e_any}}
+             {:if_not_and, {:if, wc[:any], {:lit, false}, e_any}}
            end},
           {true in le and plain?(g, m, c) and bare?(g, m, t, :or),
            fn ->
-             {:if_not_or, {:if, wc[:any], t_any, {:lit, true}}, {:or, {:not, wc[:any]}, t_any}}
+             {:if_not_or, {:if, wc[:any], t_any, {:lit, true}}}
            end}
         ],
         applies?,
@@ -483,7 +486,7 @@ defmodule Burnish.Simplify do
     if nil in lits(g, m, t) and nil not in lits(g, m, e) do
       c_any = witness(g, w, c)[:any]
       e_any = witness(g, w, e)[:any]
-      [{:if_not, {:if, {:not, c_any}, e_any, {:lit, nil}}, {:if, c_any, {:lit, nil}, e_any}}]
+      [{:if_not, {:if, {:not, c_any}, e_any, {:lit, nil}}}]
     else
       []
     end
@@ -497,19 +500,20 @@ defmodule Burnish.Simplify do
 
     if_or =
       if EGraph.find(g, c) == EGraph.find(g, t) and nil not in lits(g, m, e) and a,
-        do: [{:if_or, {:if, a, a, e_any}, {:or, a, e_any}}],
+        do: [{:if_or, {:if, a, a, e_any}}],
         else: []
 
     if_and =
       if EGraph.find(g, c) == EGraph.find(g, e) and a,
-        do: [{:if_and, {:if, a, t_any, a}, {:and, a, t_any}}],
+        do: [{:if_and, {:if, a, t_any, a}}],
         else: []
 
     if_or ++ if_and
   end
 
-  defp decided(:and, v, b), do: if(v, do: b, else: {:lit, v})
-  defp decided(:or, v, b), do: if(v, do: {:lit, v}, else: b)
+  # The `&&` rule or its `||` twin, named whole so a search finds each.
+  defp junction(:and, rule, _twin), do: rule
+  defp junction(:or, _rule, twin), do: twin
 
   # What a node adds to its children's cost in `cost/1`. An `if` with an
   # `else` of `nil` takes back the one the `nil` literal costs.
