@@ -5,6 +5,7 @@ public import Elixir.Burnish.CheckLawsTest
 public import Semantics.Core
 public import Analyses
 public import Lowering
+public import Patterns
 public import Elixir.Burnish.Rewrite
 
 @[expose] public section
@@ -1613,5 +1614,143 @@ theorem rewrite_valid (ast steps : Term)
   split at requires
   · next p => exact rewrite_ok hr
   · simp [pure, Except.pure] at requires
+
+/-! The patterns `Lower` gives are the ones `Patterns.match_spec` covers. -/
+
+section patterns
+
+open Elixir.Burnish.Lower Patterns
+open Lowering (pattern_returns elements_bool)
+
+/-- The elements of a canonical tuple are canonical. -/
+theorem canon_tuple {l : List Term} (h : Term.Canonical (.tuple ⟨l⟩)) :
+    ∀ x ∈ l, Term.Canonical x := by
+  cases h with
+  | tuple _ hx => intro x m; exact hx x (by simpa using m)
+
+/-- A literal pattern `Lower` gives is a canonical literal. -/
+theorem literal_pat {v q : Term} (hv : Term.Canonical v)
+    (h : «literal_pattern/1» v = .ok (.tuple ⟨[.atom "ok", q]⟩)) : Pat q := by
+  unfold «literal_pattern/1» at h
+  cases v <;> simp [Erlang.erlang.«is_integer/1», Erlang.erlang.«is_atom/1», Erlang.erlang.«is_binary/1»,
+    Erlang.erlang.«=:=/2»] at h
+  all_goals first
+    | (subst h; exact .lit _ hv)
+    | (split at h <;> simp at h <;> (subst h; exact .lit _ hv))
+
+/-- A variable pattern is `_` or a name. -/
+theorem variable_pat {s : String} {q : Term}
+    (h : «variable_pattern/1» (.atom s) = .ok (.tuple ⟨[.atom "ok", q]⟩)) : Pat q := by
+  unfold «variable_pattern/1» at h
+  split at h <;> simp at h <;> (subst h; first | exact .wild | exact .var _)
+
+/-- A cons pattern's head and tail are patterns. -/
+theorem pat_cons {p r : Term} (h : Pat (.tuple ⟨[.atom "pcons", p, r]⟩)) : Pat p ∧ Pat r := by
+  generalize e : Term.tuple ⟨[.atom "pcons", p, r]⟩ = t at h
+  cases h <;> simp_all
+
+/-- Elements `elements?/1` accepts end in `[]`. -/
+theorem elems_of {l : Term} (hl : Pat l) (h : «elements?/1» l = .ok (.atom "true")) : Elems l := by
+  induction l using «elements?/1».induct with
+  | case1 p rest ih =>
+    rw [«elements?/1».eq_1] at h
+    exact .cons _ _ (pat_cons hl).1 (ih (pat_cons hl).2 h)
+  | case2 => exact .nil
+  | case3 l n1 n2 =>
+    rw [«elements?/1».eq_3 _ n1 n2] at h
+    simp [pure, Except.pure] at h
+
+/-- Every pattern `Lower.pattern/1` gives from a canonical AST is one
+`match_spec` covers: a variable, `_`, a canonical literal, a cons of
+patterns, or a tuple of a proper list of them. -/
+theorem pattern_pat (p : Term) :
+    Term.Canonical p → ∀ q, «pattern/1» p = .ok (.tuple ⟨[.atom "ok", q]⟩) → Pat q := by
+  induction p using «pattern/1».induct with
+  | case1 md v ih =>
+    intro hc q h
+    rw [«pattern/1».eq_1] at h
+    have hv := canon_tuple hc (v.cons .nil) (by simp)
+    cases hv with
+    | cons _ _ hv _ => exact ih hv q h
+  | case2 md els ih =>
+    intro hc q h
+    rw [«pattern/1».eq_2] at h
+    obtain ⟨r, e⟩ := pattern_returns els
+    simp only [e, bind, Except.bind] at h
+    split at h
+    · next l =>
+      rcases elements_bool l with b | b <;> simp [b, pure, Except.pure] at h
+      subst h
+      have pl := ih (canon_tuple hc _ (by simp)) l e
+      exact .tuple _ (elems_of pl b)
+    · simp [pure, Except.pure] at h
+  | case3 name md ctx n1 n2 =>
+    intro hc q h
+    rw [«pattern/1».eq_3 _ _ _ n1 n2] at h
+    cases name <;> simp [Erlang.erlang.«is_atom/1»] at h
+    split at h
+    · exact variable_pat h
+    · simp at h
+  | case4 a b iha ihb =>
+    intro hc q h
+    rw [«pattern/1».eq_4] at h
+    obtain ⟨r1, e1⟩ := pattern_returns a
+    obtain ⟨r2, e2⟩ := pattern_returns b
+    simp only [e1, e2, bind, Except.bind] at h
+    split at h
+    · next pa pb =>
+      simp [pure, Except.pure] at h
+      subst h
+      have ca := canon_tuple hc a (by simp)
+      have cb := canon_tuple hc b (by simp)
+      exact .tuple _ (.cons _ _ (iha ca pa e1) (.cons _ _ (ihb cb pb e2) .nil))
+    · simp [pure, Except.pure] at h
+  | case5 md hd tl ihh iht =>
+    intro hc q h
+    rw [«pattern/1».eq_5] at h
+    obtain ⟨r1, e1⟩ := pattern_returns hd
+    obtain ⟨r2, e2⟩ := pattern_returns tl
+    simp only [e1, e2, bind, Except.bind] at h
+    split at h
+    · next ph pt =>
+      simp [pure, Except.pure] at h
+      subst h
+      cases hc with
+      | cons _ _ hbar _ =>
+        have hl := canon_tuple hbar (hd.cons (tl.cons .nil)) (by simp)
+        cases hl with
+        | cons _ _ chd hrest =>
+          cases hrest with
+          | cons _ _ ctl _ => exact .cons _ _ (ihh chd ph e1) (iht ctl pt e2)
+    · simp [pure, Except.pure] at h
+  | case6 hd tl n ihh iht =>
+    intro hc q h
+    rw [«pattern/1».eq_6 _ _ n] at h
+    obtain ⟨r1, e1⟩ := pattern_returns hd
+    obtain ⟨r2, e2⟩ := pattern_returns tl
+    simp only [e1, e2, bind, Except.bind] at h
+    split at h
+    · next ph pt =>
+      simp [pure, Except.pure] at h
+      subst h
+      cases hc with
+      | cons _ _ chd ctl => exact .cons _ _ (ihh chd ph e1) (iht ctl pt e2)
+    · simp [pure, Except.pure] at h
+  | case7 v n1 n2 n3 n4 n5 n6 =>
+    intro hc q h
+    rw [«pattern/1».eq_7 _ n1 n2 n3 n4 n5 n6] at h
+    exact literal_pat hc h
+
+/-- So `Core.match/3` matches as Elixir does on every pattern `Lower`
+gives: what `elixirMatch` states, which the matching laws hold against
+Lynx's translation of real Elixir patterns. -/
+theorem lowered_match {p q : Term} (hp : Term.Canonical p)
+    (h : «pattern/1» p = .ok (.tuple ⟨[.atom "ok", q]⟩)) (v : Term) (es : List (Term × Term))
+    (hv : Term.Canonical v) :
+    Elixir.Burnish.Core.«match/3» q v (.map es) = .ok (result (elixirMatch q v es)) :=
+  match_spec (pattern_pat p hp q h) v es hv
+
+
+end patterns
 
 end CheckLaws

@@ -25,6 +25,14 @@ defmodule Burnish.LowerTest do
     assert Lower.lower(ast("x")) == {:ok, {:var, :x}}
   end
 
+  # `{a | b}` parses as a tuple of one `|`, which Elixir refuses in a
+  # pattern; as a list pattern it would match any non-empty tuple.
+  test "refuses a tuple pattern whose elements are not a proper list" do
+    assert Lower.pattern(ast("{a | b}")) == :error
+    assert Lower.pattern(ast("{a, b, c}")) |> elem(0) == :ok
+    assert {:ok, {:call, _code}} = Lower.lower(ast("case v do\n  {a | b} -> b\n  _ -> 0\nend"))
+  end
+
   # The deprecated form is the subject here.
   # credo:disable-for-lines:12 Credo.Check.Refactor.UnlessWithElse
   test "lowers unless as an if over a negation, as Kernel defines it" do

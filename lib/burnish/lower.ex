@@ -381,8 +381,14 @@ defmodule Burnish.Lower do
 
   def pattern({:{}, _meta, elements}) do
     case pattern(elements) do
-      {:ok, l} -> {:ok, {:ptuple, l}}
-      _error -> :error
+      {:ok, l} ->
+        case elements?(l) do
+          true -> {:ok, {:ptuple, l}}
+          _false -> :error
+        end
+
+      _error ->
+        :error
     end
   end
 
@@ -417,6 +423,13 @@ defmodule Burnish.Lower do
   end
 
   def pattern(value), do: literal_pattern(value)
+
+  # A tuple pattern's elements end in `[]`, as a tuple has a fixed size.
+  # `{a | b}` parses, as a tuple of one `|`, but Elixir refuses it, and
+  # it would give a list pattern ending in `b`.
+  defp elements?({:pcons, _p, rest}), do: elements?(rest)
+  defp elements?({:plit, []}), do: true
+  defp elements?(_pattern), do: false
 
   # Only `_` is a wildcard: `_name` binds, and twice in one pattern it
   # matches only equal values, so the core sees it as a variable.

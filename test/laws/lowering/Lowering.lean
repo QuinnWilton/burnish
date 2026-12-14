@@ -693,12 +693,22 @@ theorem variable_pattern_returns (s : String) : Returns («variable_pattern/1» 
   unfold «variable_pattern/1»
   split <;> exact returns_ok _
 
+/-- Whether a tuple pattern's elements end in `[]` is a boolean. -/
+theorem elements_bool (l : Term) : IsBool («elements?/1» l) := by
+  induction l using «elements?/1».induct with
+  | case1 p rest ih => rw [«elements?/1».eq_1]; exact ih
+  | case2 => rw [«elements?/1».eq_2]; simp [IsBool, pure, Except.pure]
+  | case3 l n1 n2 => rw [«elements?/1».eq_3 _ n1 n2]; simp [IsBool, pure, Except.pure]
+
 theorem pattern_returns (p : Term) : Returns («pattern/1» p) := by
   induction p using «pattern/1».induct with
   | case1 md v ih => rw [«pattern/1».eq_1]; exact ih
   | case2 md els ih =>
     rw [«pattern/1».eq_2]
-    exact ret_bind ih fun r => by split <;> simp
+    refine ret_bind ih fun r => ?_
+    split
+    · exact ret_bind (by rcases elements_bool _ with e | e <;> exact ⟨_, e⟩) fun _ => by split <;> simp
+    · simp
   | case3 name md ctx n1 n2 =>
     rw [«pattern/1».eq_3 _ _ _ n1 n2]
     cases name <;> simp [Erlang.erlang.«is_atom/1»]

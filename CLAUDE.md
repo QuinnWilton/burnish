@@ -50,11 +50,12 @@ literal patterns and structural recursion.
   to `&&`, `||` and `!` when `Core.boolean?/1` holds of the subject or
   left operand. `is_nil(x)`, a macro, lowers as `x == nil`. Any other
   `case` of two clauses whose patterns `pattern/1` models (no pin, map,
-  guard, match or name bound twice; `_name` is a variable) lowers to a
-  match chain ending in `{:fail}`, and a `with` without `else` to nested
-  `case`s ending in `{:subject}`; the printer writes such a chain as a
-  `with` or a `case`. A `cond` lowers by `lower/1` on the clause list
-  itself, so the recursion stays structural. `raise_like/2` prints back:
+  guard, match, name bound twice or `{a | b}`; `_name` is a variable)
+  lowers to a match chain ending in `{:fail}`, and a `with` without
+  `else` to nested `case`s ending in `{:subject}`; the printer writes
+  such a chain as a `with` or a `case`. A `cond` lowers by `lower/1` on
+  the clause list itself, so the recursion stays structural.
+  `raise_like/2` prints back:
   the original AST where the rewrite left it alone, a moved or built
   term as the original part that lowers to it (`moved/2`), a `cond` as
   the original's clauses (`chain/3`), such a `case` as a `case` (on an
@@ -232,7 +233,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   and each law here holds a real Elixir pattern (a variable, `_`, a pin,
   literals, `[h | t]`, tuples of each small size, and one nested)
   against it, so each clause of `elixirMatch` is checked against
-  Lynx's translation rather than read. A property test in
+  Lynx's translation rather than read. The check postlude proves every
+  pattern `Lower.pattern/1` gives is one `match_spec` covers
+  (`pattern_pat`, `lowered_match`). A property test in
   `test/burnish/lower_test.exs` checks it against the BEAM too.
 - `test/laws/union_find_test.exs`: `find/2` returns from every id and is
   idempotent; a union joins its two classes, keeps every earlier join
