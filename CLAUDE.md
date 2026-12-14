@@ -19,8 +19,9 @@ literal patterns and structural recursion.
   the program. `{:case, s, clauses}` binds `s` as the subject, under
   `0`, for a chain of `{:match, pattern, then, else}` ending in
   `{:fail}` (a `case`'s `case_clause`) or `{:subject}` (a `with` giving
-  it back); `match/3` binds a pattern's variables in the environment,
-  always a map. A call `returns_boolean?/1` names is answered with a
+  it back). `0` names no variable, so `visible/2` drops it: no call,
+  not even `binding/0`, sees the subject. `match/3` binds a pattern's
+  variables in the environment, always a map. A call `returns_boolean?/1` names is answered with a
   boolean or a raise, so `boolean?/1` holds of it. `<`, `>`, `<=` and
   `>=` are operators, not calls: the term order is total, so they never
   raise and each is its complement negated. One clause per form: Lean's

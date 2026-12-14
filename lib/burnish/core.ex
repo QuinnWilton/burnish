@@ -235,9 +235,12 @@ defmodule Burnish.Core do
   @doc """
   The bindings of `env` that `code` can read: those of the variables it
   names, or all of them if it calls `binding/0`, which reads every one.
+  The subject, under `0`, is no variable, so no call sees it.
   """
   @spec visible(Macro.t(), env()) :: env()
   def visible(code, env) do
+    env = Map.delete(env, 0)
+
     case reads_binding?(code) do
       true -> env
       false -> taken(names_in(code, []), env, %{})

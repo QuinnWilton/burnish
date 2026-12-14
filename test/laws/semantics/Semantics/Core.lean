@@ -538,9 +538,12 @@ theorem taken_nx (ns env acc : Term) : NX («taken/3» ns env acc) := by
     · exact (n1 _ _ rfl).elim
     · simp [NX, pure, Except.pure]
 
+theorem remove_nx (k m : Term) : NX (Erlang.maps.«remove/2» k m) := by
+  unfold Erlang.maps.«remove/2»; split <;> simp [NX]
+
 theorem visible_nx (c env : Term) : NX («visible/2» c env) := by
   unfold «visible/2»
-  exact bind_nx (reads_binding_nx c) fun v => by
+  exact bind_nx (remove_nx _ _) fun _ => bind_nx (reads_binding_nx c) fun v => by
     split
     · simp [NX, pure, Except.pure]
     · exact bind_nx (names_in_nx _ _) fun _ => taken_nx _ _ _
