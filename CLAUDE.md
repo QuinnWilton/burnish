@@ -246,7 +246,14 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   other than itself means that term (`is_nil(a)` is `a == nil`).
   Elixir's own form, run over its operands' outcomes in Elixir's order,
   gives the term's outcome for any operands. Forms whose `eval/3` clause
-  is written with the form itself hold by construction.
+  is written with the form itself hold by construction. A `case` of two
+  clauses and a `with` clause mean their match chains for any core
+  patterns, matched as `Core.match/3` matches (`case_chain_lowers`,
+  `with_chain_lowers`: the first match wins, an unmatched `case` raises
+  `case_clause` with the subject, an unmatched `with` gives it back),
+  and Elixir's own `case` and `with` agree on the common shapes
+  (`case_pairs_lowers`, `with_ok_lowers`), clause order and raise
+  included.
 - `test/laws/closures_test.exs`: what a closure body as a core binder
   would mean, which the engine does not have yet, is what
   `Enum.map_reduce/3` gives with a closure computing it, for any body.

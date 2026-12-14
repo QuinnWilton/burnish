@@ -433,4 +433,207 @@ theorem or_else_lowers (a b env s : Term) :
   obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "or", a, b]) env s
   simp [«or_else_lowers:ensures/4», h, hv]
 
+/-! A `case` and a `with`, which `Lower` gives as chains of matches. -/
+
+/-- The subject a `case` binds under `0` reads back. -/
+theorem get_put_self (k v : Term) (es : List (Term × Term)) :
+    Elixir.Map.«get/2» (.map (Term.mapPut k v es)) k = .ok v := by
+  have h : Term.mapLookup (Term.mapPut k v es) k = some v := by
+    simp [Std.ReflCmp.compare_self (cmp := Term.compareExact (Term.fuel k k))]
+  simp only [Term.mapLookup, Term.equalExact_eq_decide] at h
+  unfold Elixir.Map.«get/2» Elixir.Map.«get/3»
+  simp [Term.getMapKeys, h]
+
+/-- What `Core.match/3` gives on a map: the map with the pattern's
+names bound, or `:error`. -/
+abbrev MatchRet (r : Except Exception Term) : Prop :=
+  r = .ok (.atom "error") ∨ ∃ es', r = .ok (.tuple #[.atom "ok", .map es'])
+
+theorem match_ret (p v env : Term) : ∀ es, env = .map es → MatchRet («match/3» p v env) := by
+  induction p, v, env using «match/3».induct with
+  | case1 env n v =>
+    intro es h; subst h; right
+    rw [«match/3».eq_def]; simp [Erlang.maps.«put/3», pure, Except.pure]
+  | case2 env v =>
+    intro es h; subst h; right
+    rw [«match/3».eq_def]; simp [pure, Except.pure]
+  | case3 env l v =>
+    intro es h; subst h
+    rw [«match/3».eq_def]
+    rcases exact_bool v l with e | e <;> simp [e, pure, Except.pure, MatchRet]
+  | case4 env ph pt h t ihh iht =>
+    intro es he
+    rw [«match/3».eq_def]
+    rcases ihh es he with e | ⟨es', e⟩
+    · simp [e, pure, Except.pure, MatchRet]
+    · simp only [e, bind, Except.bind]
+      exact iht _ es' rfl
+  | case5 env pl v ih =>
+    intro es he
+    rw [«match/3».eq_def]
+    cases v <;> simp [Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_to_list/1», pure,
+      Except.pure, MatchRet, Term.true, Term.false]
+    exact ih _ es he
+  | case6 env p v n1 n2 n3 n4 n5 =>
+    intro es he
+    left
+    rw [«match/3».eq_def]
+    split <;> simp_all [pure, Except.pure]
+    exact (n4 _ _ _ _ rfl rfl rfl rfl).elim
+
+/-- A law whose two sides are one outcome holds. -/
+theorem same_outcome {r : Except Exception Term} {x env st : Term}
+    (h : r = «outcome/3» x env st) :
+    (do let a ← r; let b ← «outcome/3» x env st; Erlang.erlang.«=:=/2» a b) = .ok Term.true := by
+  obtain ⟨v, hv⟩ := outcome_ret x env st
+  simp [h, hv, Erlang.erlang.«=:=/2», Term.true]
+
+/-- A `try` around an outcome gives the outcome: it never raises. -/
+theorem try_outcome (x env st : Term) (h : Exception → Except Exception Term) :
+    Lynx.Except.tryWith («outcome/3» x env st) (fun a => .ok a) h = «outcome/3» x env st := by
+  obtain ⟨v, hv⟩ := outcome_ret x env st
+  simp [hv]
+
+/-- A map, as `is_map/1` accepts it, is a map of some entries. -/
+theorem map_of {env : Term} (h : Erlang.erlang.«is_map/1» env = .ok Term.true) :
+    ∃ es, env = .map es := by
+  cases env <;> simp_all [Erlang.erlang.«is_map/1», Term.true, Term.false]
+
+/-- A two-clause `case`, for any core patterns: the first clause whose
+pattern matches runs, and a subject neither matches raises
+`case_clause`. -/
+theorem case_chain_lowers (s q1 b1 q2 b2 env st : Term)
+    (requires : «case_chain_lowers:requires/7» s q1 b1 q2 b2 env st = .ok Term.true) :
+    «case_chain_lowers:ensures/7» s q1 b1 q2 b2 env st = .ok Term.true := by
+  obtain ⟨es, rfl⟩ := map_of requires
+  have h : «case_chain/7» s q1 b1 q2 b2 (.map es) st =
+      «outcome/3» (.tuple #[.atom "case", s, .tuple #[.atom "match", q1, b1,
+        .tuple #[.atom "match", q2, b2, .tuple #[.atom "fail"]]]]) (.map es) st := by
+    rw [outcome_eq, eval_case, caught_andThen (eval_nx _ _ _)]
+    simp only [«case_chain/7», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next v st1 =>
+      simp only [Erlang.maps.«put/3», bind, Except.bind]
+      rw [eval_match]
+      simp only [get_put_self, bind, Except.bind]
+      rcases match_ret q1 v _ ((Term.integer 0).mapPut v es) rfl with e | ⟨es', e⟩
+      · simp only [e]
+        rw [eval_match]
+        simp only [get_put_self, bind, Except.bind]
+        rcases match_ret q2 v _ ((Term.integer 0).mapPut v es) rfl with e2 | ⟨es2, e2⟩
+        · simp [e2, eval_fail, get_put_self, pure, Except.pure]
+        · simp [e2]
+      · simp [e]
+    · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "case", s, .tuple #[.atom "match", q1, b1,
+    .tuple #[.atom "match", q2, b2, .tuple #[.atom "fail"]]]]) (.map es) st
+  simp [«case_chain_lowers:ensures/7», h, hv]
+
+/-- A `with` clause, for any core pattern: an unmatched subject is the value. -/
+theorem with_chain_lowers (s q b env st : Term)
+    (requires : «with_chain_lowers:requires/5» s q b env st = .ok Term.true) :
+    «with_chain_lowers:ensures/5» s q b env st = .ok Term.true := by
+  obtain ⟨es, rfl⟩ := map_of requires
+  have h : «with_chain/5» s q b (.map es) st =
+      «outcome/3» (.tuple #[.atom "case", s, .tuple #[.atom "match", q, b,
+        .tuple #[.atom "subject"]]]) (.map es) st := by
+    rw [outcome_eq, eval_case, caught_andThen (eval_nx _ _ _)]
+    simp only [«with_chain/5», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next v st1 =>
+      simp only [Erlang.maps.«put/3», bind, Except.bind]
+      rw [eval_match]
+      simp only [get_put_self, bind, Except.bind]
+      rcases match_ret q v _ ((Term.integer 0).mapPut v es) rfl with e | ⟨es', e⟩
+      · simp [e, eval_subject, get_put_self, pure, Except.pure]
+      · simp [e]
+    · split <;> simp_all
+  obtain ⟨v, hv⟩ := outcome_ret (.tuple #[.atom "case", s, .tuple #[.atom "match", q, b,
+    .tuple #[.atom "subject"]]]) (.map es) st
+  simp [«with_chain_lowers:ensures/5», h, hv]
+
+/-- `case s do {:ok, x} -> b1; {y, _} -> b2 end`, by Elixir's own `case`,
+case by case on the subject's shape. -/
+theorem case_pairs_lowers (s b1 b2 env st : Term)
+    (requires : «case_pairs_lowers:requires/5» s b1 b2 env st = .ok Term.true) :
+    «case_pairs_lowers:ensures/5» s b1 b2 env st = .ok Term.true := by
+  obtain ⟨es, rfl⟩ := map_of requires
+  have h : «case_pairs/5» s b1 b2 (.map es) st =
+      «outcome/3» (.tuple #[.atom "case", s, .tuple #[.atom "match",
+        .tuple #[.atom "ptuple", .tuple #[.atom "pcons", .tuple #[.atom "plit", .atom "ok"],
+          .tuple #[.atom "pcons", .tuple #[.atom "pvar", .atom "x"], .tuple #[.atom "plit", .nil]]]],
+        b1, .tuple #[.atom "match",
+          .tuple #[.atom "ptuple", .tuple #[.atom "pcons", .tuple #[.atom "pvar", .atom "y"],
+            .tuple #[.atom "pcons", .tuple #[.atom "pwild"], .tuple #[.atom "plit", .nil]]]],
+          b2, .tuple #[.atom "fail"]]]]) (.map es) st := by
+    rw [outcome_eq, eval_case, caught_andThen (eval_nx _ _ _)]
+    simp only [«case_pairs/5», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next v st1 =>
+      simp only [Erlang.maps.«put/3», bind, Except.bind]
+      rw [eval_match]
+      simp only [get_put_self, bind, Except.bind]
+      cases v with
+      | tuple elements =>
+        rcases elements with ⟨_ | ⟨a, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
+        all_goals try (by_cases ha : a = .atom "ok"; subst ha)
+        all_goals
+          simp [«pairs/5», «match/3».eq_1, «match/3».eq_2, «match/3».eq_3, «match/3».eq_4,
+            «match/3».eq_5, «match/3».eq_6, Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_to_list/1»,
+            Term.true, Term.false, Erlang.erlang.«=:=/2», Term.list, eval_match, eval_fail,
+            get_put_self, Erlang.maps.«put/3», try_outcome, ← outcome_eq, pure, Except.pure,
+            Exception.classTerm, Exception.reason, *]
+      | _ =>
+        simp [«pairs/5», «match/3».eq_5, Erlang.erlang.«is_tuple/1», Term.false, eval_match,
+          eval_fail, get_put_self, pure, Except.pure, Exception.classTerm, Exception.reason]
+    · split <;> simp_all
+  rw [«case_pairs_lowers:ensures/5»]
+  exact same_outcome h
+
+/-- `with {:ok, x} <- s do b end`, by Elixir's own `with`. -/
+theorem with_ok_lowers (s b env st : Term)
+    (requires : «with_ok_lowers:requires/4» s b env st = .ok Term.true) :
+    «with_ok_lowers:ensures/4» s b env st = .ok Term.true := by
+  obtain ⟨es, rfl⟩ := map_of requires
+  have h : «with_ok/4» s b (.map es) st =
+      «outcome/3» (.tuple #[.atom "case", s, .tuple #[.atom "match",
+        .tuple #[.atom "ptuple", .tuple #[.atom "pcons", .tuple #[.atom "plit", .atom "ok"],
+          .tuple #[.atom "pcons", .tuple #[.atom "pvar", .atom "x"], .tuple #[.atom "plit", .nil]]]],
+        b, .tuple #[.atom "subject"]]]) (.map es) st := by
+    rw [outcome_eq, eval_case, caught_andThen (eval_nx _ _ _)]
+    simp only [«with_ok/4», outcome_eq, andThen]
+    congr 1
+    funext g
+    split
+    · next v st1 =>
+      simp only [Erlang.maps.«put/3», bind, Except.bind]
+      rw [eval_match]
+      simp only [get_put_self, bind, Except.bind]
+      cases v with
+      | tuple elements =>
+        rcases elements with ⟨_ | ⟨a, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩
+        all_goals try (by_cases ha : a = .atom "ok"; subst ha)
+        all_goals
+          simp [«match/3».eq_1, «match/3».eq_2, «match/3».eq_3, «match/3».eq_4,
+            «match/3».eq_5, «match/3».eq_6, Erlang.erlang.«is_tuple/1», Erlang.erlang.«tuple_to_list/1»,
+            Term.true, Term.false, Erlang.erlang.«=:=/2», Term.list, eval_subject,
+            get_put_self, Erlang.maps.«put/3», ← outcome_eq, pure, Except.pure, *]
+        -- What is left is `{:ok, x}` itself, whose body's outcome the
+        -- `with` wraps and unwraps.
+        obtain ⟨o, ho⟩ := outcome_ret b (.map ((Term.atom "x").mapPut c
+          ((Term.integer 0).mapPut (.tuple ⟨[.atom "ok", c]⟩) es))) st1
+        simp [ho]
+      | _ =>
+        simp [«match/3».eq_5, Erlang.erlang.«is_tuple/1», Term.false, eval_subject, get_put_self,
+          pure, Except.pure]
+    · split <;> simp_all
+  rw [«with_ok_lowers:ensures/4»]
+  exact same_outcome h
+
 end MeaningLaws

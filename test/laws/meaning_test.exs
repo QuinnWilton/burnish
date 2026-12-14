@@ -4,6 +4,8 @@ defmodule Burnish.MeaningLawsTest do
 
   import Burnish.Test.Outcome
 
+  alias Burnish.Core
+
   @moduletag timeout: :infinity
 
   # The core laws say nothing of the step from an Elixir form to the core
@@ -274,8 +276,134 @@ defmodule Burnish.MeaningLawsTest do
     end
   end
 
+  # A `case` of two clauses whose patterns the core models, which
+  # `Lower` gives as a chain of matches ending in `{:fail}`: the subject
+  # runs once, the first clause whose pattern matches it runs its body
+  # with the pattern's names bound, and a subject no clause matches
+  # raises `CaseClauseError`. For any core patterns `q1` and `q2`,
+  # matched as `Core.match/3` matches them, which the patterns postlude
+  # proves is Elixir's matching. A body runs with the subject bound
+  # under `0`, a name no source code reads.
+  @doc false
+  def case_chain(s, q1, b1, q2, b2, env, st) do
+    case outcome(s, env, st) do
+      {{:ok, v}, st1} ->
+        scope = Map.put(env, 0, v)
+
+        case Core.match(q1, v, scope) do
+          {:ok, bound} ->
+            outcome(b1, bound, st1)
+
+          :error ->
+            case Core.match(q2, v, scope) do
+              {:ok, bound} -> outcome(b2, bound, st1)
+              :error -> {{:raise, :error, {:case_clause, v}}, st1}
+            end
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `with p <- s do b end`, which `Lower` gives as a match ending in
+  # `{:subject}`: a subject the pattern does not match is the value.
+  @doc false
+  def with_chain(s, q, b, env, st) do
+    case outcome(s, env, st) do
+      {{:ok, v}, st1} ->
+        case Core.match(q, v, Map.put(env, 0, v)) do
+          {:ok, bound} -> outcome(b, bound, st1)
+          :error -> {{:ok, v}, st1}
+        end
+
+      other ->
+        other
+    end
+  end
+
+  # `case s do {:ok, x} -> b1; {y, _} -> b2 end`, by Elixir's own
+  # `case`: both patterns match `{:ok, 1}`, and the first wins. Anything
+  # but a pair raises what Elixir raises, caught as `outcome/3` catches.
+  @doc false
+  def case_pairs(s, b1, b2, env, st) do
+    case outcome(s, env, st) do
+      {{:ok, v}, st1} -> pairs(v, b1, b2, Map.put(env, 0, v), st1)
+      other -> other
+    end
+  end
+
+  @doc false
+  def pairs(v, b1, b2, scope, st) do
+    case v do
+      {:ok, x} -> outcome(b1, Map.put(scope, :x, x), st)
+      {y, _} -> outcome(b2, Map.put(scope, :y, y), st)
+    end
+  catch
+    kind, reason -> {{:raise, kind, reason}, st}
+  end
+
+  # `with {:ok, x} <- s do b end`, by Elixir's own `with`. Its `do` gives
+  # `{:ok, outcome}`, which tells it from a subject `{:ok, x}` did not
+  # match, as no such subject is an `:ok` pair.
+  @doc false
+  def with_ok(s, b, env, st) do
+    case outcome(s, env, st) do
+      {{:ok, v}, st1} ->
+        ran = with {:ok, x} <- v, do: {:ok, outcome(b, Map.put(Map.put(env, 0, v), :x, x), st1)}
+
+        case ran do
+          {:ok, o} -> o
+          unmatched -> {{:ok, unmatched}, st1}
+        end
+
+      other ->
+        other
+    end
+  end
+
   laws "the core means Elixir" do
     postlude ["terms", "semantics", "patterns", "meaning"]
+
+    law case_chain_lowers(s, q1, b1, q2, b2, env, st),
+      requires: is_map(env),
+      ensures:
+        case_chain(s, q1, b1, q2, b2, env, st) ===
+          outcome({:case, s, {:match, q1, b1, {:match, q2, b2, {:fail}}}}, env, st),
+      proof: ~LEAN"exact MeaningLaws.case_chain_lowers _ _ _ _ _ _ _ requires"
+
+    law with_chain_lowers(s, q, b, env, st),
+      requires: is_map(env),
+      ensures:
+        with_chain(s, q, b, env, st) === outcome({:case, s, {:match, q, b, {:subject}}}, env, st),
+      proof: ~LEAN"exact MeaningLaws.with_chain_lowers _ _ _ _ _ requires"
+
+    law case_pairs_lowers(s, b1, b2, env, st),
+      requires: is_map(env),
+      ensures:
+        case_pairs(s, b1, b2, env, st) ===
+          outcome(
+            {:case, s,
+             {:match, {:ptuple, {:pcons, {:plit, :ok}, {:pcons, {:pvar, :x}, {:plit, []}}}}, b1,
+              {:match, {:ptuple, {:pcons, {:pvar, :y}, {:pcons, {:pwild}, {:plit, []}}}}, b2,
+               {:fail}}}},
+            env,
+            st
+          ),
+      proof: ~LEAN"exact MeaningLaws.case_pairs_lowers _ _ _ _ _ requires"
+
+    law with_ok_lowers(s, b, env, st),
+      requires: is_map(env),
+      ensures:
+        with_ok(s, b, env, st) ===
+          outcome(
+            {:case, s,
+             {:match, {:ptuple, {:pcons, {:plit, :ok}, {:pcons, {:pvar, :x}, {:plit, []}}}}, b,
+              {:subject}}},
+            env,
+            st
+          ),
+      proof: ~LEAN"exact MeaningLaws.with_ok_lowers _ _ _ _ requires"
 
     law if_then_lowers(c, t, env, s),
       ensures: if_then(c, t, env, s) === outcome({:if, c, t, {:lit, nil}}, env, s),
