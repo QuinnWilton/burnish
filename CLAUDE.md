@@ -231,6 +231,11 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/union_find_test.exs`: `find/2` returns from every id and is
   idempotent; a union joins its two classes, keeps every earlier join
   and joins nothing else.
+- `test/burnish/differential_test.exs` ties `eval/3` to the BEAM, where
+  no law does: generated Elixir, run by `Code.eval_quoted/2` and by
+  `lower/1` then `eval/3`, gives the same value or raise after the same
+  calls (`Burnish.Test.World` answers the calls by the core's key). It
+  fails if it skips more cases than it compares.
 - `test/laws/meaning_test.exs`: each form `Lower` gives a core term
   other than itself means that term (`is_nil(a)` is `a == nil`).
   Elixir's own form, run over its operands' outcomes in Elixir's order,
