@@ -275,7 +275,7 @@ defmodule Burnish.MeaningLawsTest do
   end
 
   laws "the core means Elixir" do
-    postlude ["terms", "semantics", "meaning"]
+    postlude ["terms", "semantics", "patterns", "meaning"]
 
     law if_then_lowers(c, t, env, s),
       ensures: if_then(c, t, env, s) === outcome({:if, c, t, {:lit, nil}}, env, s),

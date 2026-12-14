@@ -267,7 +267,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `andThen`, and evaluation never exhausts) for the groups that reason
   about `Burnish.Core`; `test/laws/lowering` (`lower/1` returns and
   keeps canonical terms canonical) for the groups that lower;
-  `test/laws/analyses` (the analyses are sound); and `test/laws/lists`
+  `test/laws/analyses` (the analyses are sound); `test/laws/patterns`
+  (`elixirMatch`, Elixir's matching as Lynx translates a pattern, one
+  constructor at a time, and `match_spec`: `Core.match/3` gives it for
+  every pattern, by induction); and `test/laws/lists`
   (facts about lists and `:lists.reverse/2` that mention only Lynx) for
   the groups about `Enum` and `Map` over lists. Lynx translates only
   what a group reaches, and a postlude may mention nothing else.
