@@ -44,7 +44,8 @@ literal patterns and structural recursion.
   operand of `&&`, `||`, `and` or `or`). Every call goes through
   `Fusion.fuse/1` and then `Defaults.drop/1` (`called/1`). A `case` with
   a `true` and a `false` clause, or one of them and a wildcard
-  (`wildcard?/1`), lowers to an `if`; a `case` on another atom, a string
+  (`wildcard?/1`: `_` alone, as `_name` binds a name its body may read
+  through a call), lowers to an `if`; a `case` on another atom, a string
   or `[]` and a wildcard to an `if` on `==`; and `and`, `or` and `not`
   to `&&`, `||` and `!` when `Core.boolean?/1` holds of the subject or
   left operand. `is_nil(x)`, a macro, lowers as `x == nil`. Any other

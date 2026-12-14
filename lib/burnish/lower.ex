@@ -479,12 +479,18 @@ defmodule Burnish.Lower do
     end
   end
 
-  @doc "Whether `pattern` matches any value and binds nothing code may read."
+  @doc """
+  Whether `pattern` matches any value and binds nothing code may read.
+
+  Only `_` itself: `_name` binds `name`, which the clause's body may
+  still read, and a call reading it there must see the subject, not a
+  variable of the same name outside the `case`.
+  """
   @spec wildcard?(Macro.t()) :: boolean()
   def wildcard?({name, _meta, context}) when is_atom(name) and is_atom(context) do
-    case readable?(name) do
-      true -> false
-      false -> true
+    case name do
+      :_ -> true
+      _named -> false
     end
   end
 

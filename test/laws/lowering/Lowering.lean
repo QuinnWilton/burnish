@@ -661,8 +661,7 @@ theorem wildcard_bool (p : Term) : IsBool («wildcard?/1» p) := by
     obtain ⟨v, hv⟩ := atoms_returns n c
     rw [hv, Lynx.Except.guard_ok]
     split
-    · obtain ⟨s, rfl⟩ := atoms_true hv
-      rcases readable_bool s with h | h <;> simp [h, IsBool]
+    · split <;> simp [IsBool]
     · simp [IsBool]
   · simp [IsBool]
 

@@ -762,12 +762,34 @@ defmodule Burnish.FormatterTest do
            """
   end
 
+  # `_name` binds `name`, and the clause's body may read it: only `_` is
+  # a wildcard, so `_path ->` stays a `case`.
+  test "keeps the binding of an underscored name in a case clause" do
+    code = """
+    def f(mode, _other) do
+      case mode do
+        :new -> nil
+        _other -> handle(_other)
+      end
+    end
+
+    def g(name) do
+      case System.find_executable(name) do
+        nil -> false
+        _path -> true
+      end
+    end
+    """
+
+    assert format(code) == code
+  end
+
   test "simplifies a case on an atom with a wildcard clause" do
     assert format("""
            def f(name) do
              case System.find_executable(name) do
                nil -> false
-               _path -> true
+               _ -> true
              end
            end
 

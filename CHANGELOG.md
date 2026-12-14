@@ -17,6 +17,7 @@
 - Local calls are trusted as functions only in a file that holds its one module and nothing else, as a script's code may import a macro of the same name.
 - `:exclude` paths also count from the nearest `.formatter.exs`, so an umbrella app's exclusions hold when `mix format` runs at the umbrella's root.
 - The docs name what the syntax checks decide without a proof, and the one place `:raises` can change a value: indexing a stream whose elements depend on the mapped function's effects.
+- A `case` clause matching an underscored name (`_other -> handle(_other)`) is no longer read as a wildcard. Elixir binds the name, so a body that read it through a call was rewritten to read a variable of the same name outside the `case`, or one that didn't exist. Only `_` is a wildcard now.
 - The formatter refuses a `:rules` option naming a rule burnish doesn't have, and an option it doesn't know, with an `ArgumentError` saying which: `rules: [:not_nott]` used to do nothing, and `rules: :not_not` to raise a `Protocol.UndefinedError` partway through formatting.
 
 ## 0.1.0
