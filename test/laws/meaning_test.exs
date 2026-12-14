@@ -283,7 +283,8 @@ defmodule Burnish.MeaningLawsTest do
   # raises `CaseClauseError`. For any core patterns `q1` and `q2`,
   # matched as `Core.match/3` matches them, which the patterns postlude
   # proves is Elixir's matching. A body runs with the subject bound
-  # under `0`, a name no source code reads.
+  # under `0`, which no lowered code can tell (`subject_unseen` in
+  # `test/laws/subject_test.exs`).
   @doc false
   def case_chain(s, q1, b1, q2, b2, env, st) do
     case outcome(s, env, st) do

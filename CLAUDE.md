@@ -258,6 +258,14 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   and Elixir's own `case` and `with` agree on the common shapes
   (`case_pairs_lowers`, `with_ok_lowers`), clause order and raise
   included.
+- `test/laws/subject_test.exs`: no lowered code can tell the subject
+  is bound under `0`: whatever `0` holds, or whether it is bound at
+  all, what `lower/1` gives evaluates the same (`subject_unseen`). So a
+  clause body sees only the variables Elixir gives it, and the meaning
+  laws can state Elixir's side with `0` bound. The postlude proves code
+  that reads `0` only inside a `case` of its own ignores it
+  (`blind_eval`), and that `lower/1` gives only such code
+  (`lower_blind`).
 - `test/laws/closures_test.exs`: what a closure body as a core binder
   would mean, which the engine does not have yet, is what
   `Enum.map_reduce/3` gives with a closure computing it, for any body.
@@ -290,8 +298,9 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   `test/laws/analyses` (the analyses are sound); `test/laws/patterns`
   (`elixirMatch`, Elixir's matching as Lynx translates a pattern, one
   constructor at a time, and `match_spec`: `Core.match/3` gives it for
-  every pattern, by induction); and `test/laws/lists`
-  (facts about lists and `:lists.reverse/2` that mention only Lynx) for
+  every pattern, by induction); `test/laws/subject` (`Blind`, code
+  that reads the subject only inside a `case` of its own); and
+  `test/laws/lists` (facts about lists and `:lists.reverse/2` that mention only Lynx) for
   the groups about `Enum` and `Map` over lists. Lynx translates only
   what a group reaches, and a postlude may mention nothing else.
 
