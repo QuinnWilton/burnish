@@ -265,7 +265,10 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
 - `test/laws/relation_test.exs` shows why burnish keeps the strict
   relation: a `catch` tells apart two expressions that both raise.
 - `test/laws/lower_test.exs`: `lower/1` never raises, each form lowers
-  to the core term the meaning laws start from, literals and source
+  to the core term the meaning laws start from (a two-clause `case` and
+  a `with` of one or two clauses to their match chains, for any
+  patterns `pattern/1` models, unless the `case`'s first is an atom, a
+  string or `[]`, which may give an `if`), literals and source
   variables lower to themselves, lowered code holds no match outside
   the scopes Elixir keeps a match's bindings to, and what `raise_like/2`
   builds lowers back to the term it was given. Elixir's printer and

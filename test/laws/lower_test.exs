@@ -147,6 +147,73 @@ defmodule Burnish.LowerLawsTest do
     end
   end
 
+  # A `case` of two clauses whose patterns `Lower.pattern/1` models
+  # lowers to the match chain its meaning law starts from
+  # (`case_chain_lowers`), whatever the patterns, unless the first is an
+  # atom, a string or `[]`, which may lower to an `if` (`case_atom_shape`
+  # and the boolean laws), or a pattern binds a name twice, which the
+  # core's matching cannot compare.
+  @doc false
+  # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
+  def case_chain_lowers?(s, p1, t, p2, e, meta, m1, m2, kd) do
+    case {Lower.lower(s), Lower.lower(t), Lower.lower(e), Lower.pattern(p1), Lower.pattern(p2)} do
+      {{:ok, s1}, {:ok, t1}, {:ok, e1}, {:ok, q1}, {:ok, q2}} ->
+        clauses = [{:->, m1, [[p1], t]}, {:->, m2, [[p2], e]}]
+
+        atomic?(p1) or not distinct?(q1) or not distinct?(q2) or
+          Lower.lower({:case, meta, [s, [{kd, clauses}]]}) ===
+            {:ok, {:case, s1, {:match, q1, t1, {:match, q2, e1, {:fail}}}}}
+
+      _parts ->
+        true
+    end
+  end
+
+  # `with p <- s do b end` lowers to the match its meaning law starts
+  # from (`with_chain_lowers`), whatever the pattern.
+  @doc false
+  def with_lowers?(s, p, b, meta, m, kd) do
+    case {Lower.lower(s), Lower.lower(b), Lower.pattern(p)} do
+      {{:ok, s1}, {:ok, b1}, {:ok, q}} ->
+        not distinct?(q) or
+          Lower.lower({:with, meta, [{:<-, m, [p, s]}, [{kd, b}]]}) ===
+            {:ok, {:case, s1, {:match, q, b1, {:subject}}}}
+
+      _parts ->
+        true
+    end
+  end
+
+  # `with p1 <- s1, p2 <- s2 do b end`: the second clause is the first's
+  # body, so it runs with the first's names bound, and either clause
+  # gives back what it does not match.
+  @doc false
+  # credo:disable-for-next-line Credo.Check.Refactor.FunctionArity
+  def with_two_lowers?(s1, p1, s2, p2, b, meta, m1, m2, kd) do
+    case {Lower.lower(s1), Lower.lower(s2), Lower.lower(b), Lower.pattern(p1), Lower.pattern(p2)} do
+      {{:ok, l1}, {:ok, l2}, {:ok, lb}, {:ok, q1}, {:ok, q2}} ->
+        clauses = [{:<-, m1, [p1, s1]}, {:<-, m2, [p2, s2]}, [{kd, b}]]
+
+        not distinct?(q1) or not distinct?(q2) or
+          Lower.lower({:with, meta, clauses}) ===
+            {:ok,
+             {:case, l1, {:match, q1, {:case, l2, {:match, q2, lb, {:subject}}}, {:subject}}}}
+
+      _parts ->
+        true
+    end
+  end
+
+  # Whether a clause's pattern is an atom, a string or `[]`, as written
+  # or as the formatter wraps it.
+  @doc false
+  def atomic?({:__block__, _meta, [v]}), do: is_atom(v) or is_binary(v) or v === []
+  def atomic?(v), do: is_atom(v) or is_binary(v) or v === []
+
+  # Whether a core pattern binds each name once.
+  @doc false
+  def distinct?(q), do: Core.distinct?(Core.names(q, []))
+
   # `and`, `or` and `not`, on a left operand that lowers to a boolean,
   # lower to `&&`, `||` and `!`.
   @doc false
@@ -284,6 +351,21 @@ defmodule Burnish.LowerLawsTest do
           Lower.wildcard?(w),
       ensures: case_atom_lowers?(s, t, e, meta, m1, m2, kd, pa, a, w),
       proof: ~LEAN"exact LowerLaws.case_atom_shape _ _ _ _ _ _ _ _ _ _ requires"
+
+    law case_chain_shape(s, p1, t, p2, e, meta, m1, m2, kd),
+      requires: key?(kd, :do),
+      ensures: case_chain_lowers?(s, p1, t, p2, e, meta, m1, m2, kd),
+      proof: ~LEAN"exact LowerLaws.case_chain_shape _ _ _ _ _ _ _ _ _ requires"
+
+    law with_shape(s, p, b, meta, m, kd),
+      requires: key?(kd, :do),
+      ensures: with_lowers?(s, p, b, meta, m, kd),
+      proof: ~LEAN"exact LowerLaws.with_shape _ _ _ _ _ _ requires"
+
+    law with_two_shape(s1, p1, s2, p2, b, meta, m1, m2, kd),
+      requires: key?(kd, :do),
+      ensures: with_two_lowers?(s1, p1, s2, p2, b, meta, m1, m2, kd),
+      proof: ~LEAN"exact LowerLaws.with_two_shape _ _ _ _ _ _ _ _ _ requires"
 
     law strict_shape(a, b, meta),
       ensures: strict_lowers?(a, b, meta),

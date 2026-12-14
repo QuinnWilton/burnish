@@ -1480,3 +1480,212 @@ theorem raise_lowers (e o : Term) (h : «printable?/1» e = .ok Term.true) :
     simp only [LowersTo] at hlr
     rw [false_]
     simp [hr, hlr, Erlang.erlang.«=:=/2»]
+
+/-! A `case` and a `with` lower to the match chains their meaning laws
+start from (`case_chain_lowers`, `with_chain_lowers`). -/
+
+/-- Whether a core pattern binds each name once is a boolean. -/
+theorem core_distinct_bool (l : Term) : IsBool (Elixir.Burnish.Core.«distinct?/1» l) := by
+  induction l using Elixir.Burnish.Core.«distinct?/1».induct with
+  | case1 o rest ih =>
+    rw [Elixir.Burnish.Core.«distinct?/1».eq_def]
+    rcases Lowering.member_bool' o rest with h | h <;> simp [h, IsBool]
+    exact ih
+  | case2 l n1 =>
+    rw [Elixir.Burnish.Core.«distinct?/1».eq_def]
+    split
+    · exact (n1 _ _ rfl).elim
+    · simp [IsBool, pure, Except.pure]
+
+/-- An `or` of booleans that gives `false` had both sides give it. -/
+theorem orElse_false {a b : Except Exception Term} {bb : Bool} (ha : IsBool a)
+    (h : Lynx.Except.orElse a b bb = .ok (.atom "false")) :
+    a = .ok (.atom "false") ∧ b = .ok (.atom "false") := by
+  rcases ha with rfl | rfl <;> simp_all
+
+theorem is_atom_bool (x : Term) : IsBool (Erlang.erlang.«is_atom/1» x) := by
+  unfold Erlang.erlang.«is_atom/1»; split <;> simp [IsBool, Term.true, Term.false]
+
+theorem is_binary_bool (x : Term) : IsBool (Erlang.erlang.«is_binary/1» x) := by
+  unfold Erlang.erlang.«is_binary/1»; split <;> simp [IsBool, Term.true, Term.false]
+
+/-- A first pattern `atomic?/1` refuses has a key that is no atom, no
+binary and not `[]`, which is what `lower/1`'s guard tests. -/
+theorem atomic_false {p : Term} (h : «atomic?/1» p = .ok (.atom "false")) :
+    ∃ k, «key/1» p = .ok k ∧ Erlang.erlang.«is_atom/1» k = .ok (.atom "false") ∧
+      Erlang.erlang.«is_binary/1» k = .ok (.atom "false") ∧
+      Erlang.erlang.«=:=/2» k .nil = .ok (.atom "false") := by
+  unfold «atomic?/1» at h
+  split at h
+  · next md v =>
+    obtain ⟨h12, h3⟩ := orElse_false (orElse_bool (is_atom_bool _) (is_binary_bool _)) h
+    obtain ⟨h1, h2⟩ := orElse_false (is_atom_bool _) h12
+    exact ⟨v, by unfold «key/1»; simp, h1, h2, h3⟩
+  · next hne =>
+    obtain ⟨h12, h3⟩ := orElse_false (orElse_bool (is_atom_bool _) (is_binary_bool _)) h
+    obtain ⟨h1, h2⟩ := orElse_false (is_atom_bool _) h12
+    refine ⟨p, ?_, h1, h2, h3⟩
+    unfold «key/1»
+    split
+    · next md k => exact (hne md k rfl).elim
+    · simp
+
+theorem atomic_bool (p : Term) : IsBool («atomic?/1» p) := by
+  unfold «atomic?/1»
+  split <;> exact orElse_bool (orElse_bool (is_atom_bool _) (is_binary_bool _)) (exact_bool _ _)
+
+/-- A `case` of two clauses whose first pattern is no atom, binary or
+`[]`, and whose patterns each bind a name once, lowers to the match
+chain. -/
+theorem lower_case_chain {s b1 b2 md kd m1 m2 p1 p2 s1 l1 l2 q1 q2 n1 n2 k : Term}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (h1 : «lower/1» b1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (h2 : «lower/1» b2 = .ok (.tuple ⟨[.atom "ok", l2]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do"))
+    (hq1 : «pattern/1» p1 = .ok (.tuple ⟨[.atom "ok", q1]⟩))
+    (hq2 : «pattern/1» p2 = .ok (.tuple ⟨[.atom "ok", q2]⟩))
+    (hn1 : Elixir.Burnish.Core.«names/2» q1 .nil = .ok n1)
+    (hd1 : Elixir.Burnish.Core.«distinct?/1» n1 = .ok (.atom "true"))
+    (hn2 : Elixir.Burnish.Core.«names/2» q2 .nil = .ok n2)
+    (hd2 : Elixir.Burnish.Core.«distinct?/1» n2 = .ok (.atom "true"))
+    (hk : «key/1» p1 = .ok k) (hia : Erlang.erlang.«is_atom/1» k = .ok (.atom "false"))
+    (hib : Erlang.erlang.«is_binary/1» k = .ok (.atom "false"))
+    (hie : Erlang.erlang.«=:=/2» k .nil = .ok (.atom "false")) :
+    «lower/1» (caseNode md s kd m1 p1 b1 m2 p2 b2) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "case", s1, .tuple #[.atom "match", q1, l1,
+        .tuple #[.atom "match", q2, l2, .tuple #[.atom "fail"]]]]]) := by
+  obtain ⟨k2, hk2⟩ := key_returns p2
+  have ha : ∀ n, k ≠ .atom n := by
+    rintro n rfl; simp [Erlang.erlang.«is_atom/1», Term.true] at hia
+  rw [«lower/1».eq_def]
+  simp only [caseNode, Term.list]
+  rcases boolean_bool s1 with hb' | hb' <;>
+    simp_all [«matched/6», «clause/3», Lynx.Except.orElse]
+
+/-- What `distinct?/1` in the law asks, through `Core.names/2`. -/
+theorem distinct_cases (q : Term) :
+    «distinct?/1» q = .ok (.atom "false") ∨
+      ∃ n, Elixir.Burnish.Core.«names/2» q .nil = .ok n ∧
+        Elixir.Burnish.Core.«distinct?/1» n = .ok (.atom "true") ∧
+        «distinct?/1» q = .ok (.atom "true") := by
+  obtain ⟨n, hn⟩ := Lowering.names_returns q .nil
+  rcases core_distinct_bool n with hd | hd
+  · exact .inr ⟨n, hn, hd, by simp [«distinct?/1», hn, hd]⟩
+  · exact .inl (by simp [«distinct?/1», hn, hd])
+
+theorem case_chain_shape (s p1 t p2 e md m1 m2 kd : Term)
+    (requires : «case_chain_shape:requires/9» s p1 t p2 e md m1 m2 kd = .ok Term.true) :
+    «case_chain_shape:ensures/9» s p1 t p2 e md m1 m2 kd = .ok Term.true := by
+  have hkd := key_of requires
+  obtain ⟨ls, hs⟩ := lower_returns s
+  obtain ⟨lt, hlt⟩ := lower_returns t
+  obtain ⟨le, hle⟩ := lower_returns e
+  obtain ⟨r1, hr1⟩ := pattern_returns p1
+  obtain ⟨r2, hr2⟩ := pattern_returns p2
+  simp only [«case_chain_shape:ensures/9», «case_chain_lowers?/9», hs, hlt, hle, hr1, hr2, bind,
+    Except.bind, pure, Except.pure]
+  split
+  · rename_i s1 t1 e1 q1 q2
+    rcases atomic_bool p1 with ha | ha
+    · simp [ha, Term.true]
+    · rcases distinct_cases q1 with d1 | ⟨n1, hn1, hd1, d1⟩
+      · simp [ha, d1, Erlang.erlang.«not/1», Term.true]
+      · rcases distinct_cases q2 with d2 | ⟨n2, hn2, hd2, d2⟩
+        · simp [ha, d1, d2, Erlang.erlang.«not/1», Term.true]
+        · obtain ⟨k, hk, hia, hib, hie⟩ := atomic_false ha
+          have low := lower_case_chain (md := md) (m1 := m1) (m2 := m2) hs hlt hle hkd hr1 hr2
+            hn1 hd1 hn2 hd2 hk hia hib hie
+          simp only [caseNode, Term.list] at low
+          simp [ha, d1, d2, low, Erlang.erlang.«not/1», Erlang.erlang.«=:=/2», Term.true]
+  · rfl
+
+/-- The clause list of `with p <- s do b end`. -/
+theorem lower_with_clause {s b m kd p s1 b1 q n : Term}
+    (hs : «lower/1» s = .ok (.tuple ⟨[.atom "ok", s1]⟩))
+    (hb : «lower/1» b = .ok (.tuple ⟨[.atom "ok", b1]⟩))
+    (hkd : «key/1» kd = .ok (.atom "do"))
+    (hq : «pattern/1» p = .ok (.tuple ⟨[.atom "ok", q]⟩))
+    (hn : Elixir.Burnish.Core.«names/2» q .nil = .ok n)
+    (hd : Elixir.Burnish.Core.«distinct?/1» n = .ok (.atom "true")) :
+    «lower/1» (Term.list [.tuple #[.atom "<-", m, Term.list [p, s]], Term.list [.tuple #[kd, b]]]) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "case", s1, .tuple #[.atom "match", q, b1,
+        .tuple #[.atom "subject"]]]]) := by
+  rw [«lower/1».eq_def]
+  simp only [Term.list]
+  simp_all [«binding/4», «clause/3»]
+
+theorem with_shape (s p b md m kd : Term)
+    (requires : «with_shape:requires/6» s p b md m kd = .ok Term.true) :
+    «with_shape:ensures/6» s p b md m kd = .ok Term.true := by
+  have hkd := key_of requires
+  obtain ⟨ls, hs⟩ := lower_returns s
+  obtain ⟨lb, hb⟩ := lower_returns b
+  obtain ⟨r, hr⟩ := pattern_returns p
+  simp only [«with_shape:ensures/6», «with_lowers?/6», hs, hb, hr, bind, Except.bind, pure,
+    Except.pure]
+  split
+  · rename_i s1 b1 q
+    rcases distinct_cases q with d | ⟨n, hn, hd, d⟩
+    · simp [d, Term.true]
+    · have inner := lower_with_clause (m := m) hs hb hkd hr hn hd
+      have outer : «lower/1» (.tuple #[.atom "with", md, Term.list [.tuple #[.atom "<-", m,
+          Term.list [p, s]], Term.list [.tuple #[kd, b]]]]) =
+          .ok (.tuple #[.atom "ok", .tuple #[.atom "case", s1, .tuple #[.atom "match", q, b1,
+            .tuple #[.atom "subject"]]]]) := by
+        rw [«lower/1».eq_def]
+        simp only [Term.list] at inner ⊢
+        simp [inner, «withed/2»]
+      simp only [Term.list] at outer
+      simp [d, outer, Erlang.erlang.«=:=/2», Term.true]
+  · rfl
+
+/-- The clause list of `with p1 <- s1, p2 <- s2 do b end`: the second
+clause is the first's body. -/
+theorem lower_with_two {s1 s2 b m1 m2 kd p1 p2 l1 rest : Term} {q1 n1 : Term}
+    (hs : «lower/1» s1 = .ok (.tuple ⟨[.atom "ok", l1]⟩))
+    (hrest : «lower/1» (Term.list [.tuple #[.atom "<-", m2, Term.list [p2, s2]],
+      Term.list [.tuple #[kd, b]]]) = .ok (.tuple #[.atom "ok", rest]))
+    (hcase : ∃ x c, rest = .tuple ⟨[.atom "case", x, c]⟩)
+    (hq : «pattern/1» p1 = .ok (.tuple ⟨[.atom "ok", q1]⟩))
+    (hn : Elixir.Burnish.Core.«names/2» q1 .nil = .ok n1)
+    (hd : Elixir.Burnish.Core.«distinct?/1» n1 = .ok (.atom "true")) :
+    «lower/1» (Term.list [.tuple #[.atom "<-", m1, Term.list [p1, s1]],
+      .tuple #[.atom "<-", m2, Term.list [p2, s2]], Term.list [.tuple #[kd, b]]]) =
+      .ok (.tuple #[.atom "ok", .tuple #[.atom "case", l1, .tuple #[.atom "match", q1, rest,
+        .tuple #[.atom "subject"]]]]) := by
+  obtain ⟨x, c, rfl⟩ := hcase
+  rw [«lower/1».eq_def]
+  simp only [Term.list] at hrest ⊢
+  simp_all [«binding/4», «clause/3», «chained/1»]
+
+theorem with_two_shape (s1 p1 s2 p2 b md m1 m2 kd : Term)
+    (requires : «with_two_shape:requires/9» s1 p1 s2 p2 b md m1 m2 kd = .ok Term.true) :
+    «with_two_shape:ensures/9» s1 p1 s2 p2 b md m1 m2 kd = .ok Term.true := by
+  have hkd := key_of requires
+  obtain ⟨r1, hs1⟩ := lower_returns s1
+  obtain ⟨r2, hs2⟩ := lower_returns s2
+  obtain ⟨rb, hb⟩ := lower_returns b
+  obtain ⟨u1, hp1⟩ := pattern_returns p1
+  obtain ⟨u2, hp2⟩ := pattern_returns p2
+  simp only [«with_two_shape:ensures/9», «with_two_lowers?/9», hs1, hs2, hb, hp1, hp2, bind,
+    Except.bind, pure, Except.pure]
+  split
+  · rename_i l1 l2 lb q1 q2
+    rcases distinct_cases q1 with d1 | ⟨n1, hn1, hd1, d1⟩
+    · simp [d1, Erlang.erlang.«not/1», Term.true]
+    · rcases distinct_cases q2 with d2 | ⟨n2, hn2, hd2, d2⟩
+      · simp [d1, d2, Erlang.erlang.«not/1», Term.true]
+      · have inner := lower_with_clause (m := m2) hs2 hb hkd hp2 hn2 hd2
+        have two := lower_with_two (m1 := m1) hs1 inner ⟨_, _, rfl⟩ hp1 hn1 hd1
+        have outer : «lower/1» (.tuple #[.atom "with", md, Term.list [.tuple #[.atom "<-", m1,
+            Term.list [p1, s1]], .tuple #[.atom "<-", m2, Term.list [p2, s2]],
+            Term.list [.tuple #[kd, b]]]]) =
+            .ok (.tuple #[.atom "ok", .tuple #[.atom "case", l1, .tuple #[.atom "match", q1,
+              .tuple #[.atom "case", l2, .tuple #[.atom "match", q2, lb, .tuple #[.atom "subject"]]],
+              .tuple #[.atom "subject"]]]]) := by
+          rw [«lower/1».eq_def]
+          simp only [Term.list] at two ⊢
+          simp [two, «withed/2»]
+        simp only [Term.list] at outer
+        simp [d1, d2, outer, Erlang.erlang.«not/1», Erlang.erlang.«=:=/2», Term.true]
+  · rfl
