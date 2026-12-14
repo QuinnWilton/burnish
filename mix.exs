@@ -93,9 +93,11 @@ defmodule Burnish.MixProject do
           # upstream: {:lynx, github: "josevalim/lynx", ref: "2c7da1134dc7a65e4a5852935328cd0fa873d22a", only: :test}
           # The fork cuts off calls into a module that cannot be loaded,
           # which a law reaching `Enum.group_by/3` needs (`grouped_test.exs`).
+          # It also carries upstream's fbe4558, without which Lynx's workers
+          # never exit under glibc 2.39, so the laws hang on ubuntu-latest.
           {:lynx,
            github: "quinnwilton/lynx",
-           ref: "16a028e5658b0df6d78a1cc6d653805550f69fbe",
+           ref: "49463a7f7b93850fb1280c485dc8712ba9983b6c",
            only: :test,
            override: true}
         ]
