@@ -225,9 +225,15 @@ proves the laws in `test/laws` in Lean with Lynx (needs elan:
   accepts evaluates as the original does. Any AST `Rewrite.valid?/3`
   accepts lowers to a term that evaluates as the original's does
   (`valid_sound`), and `Rewrite.rewrite/2` returns only such ASTs
-  (`rewrite_valid`). That `Core.match/3` matches as Elixir's `case`
-  does is checked by a property test in `test/burnish/lower_test.exs`,
-  as a law cannot range over patterns.
+  (`rewrite_valid`).
+- `test/laws/matching_test.exs`: `Core.match/3` matches as Elixir's
+  `case` does. A law cannot range over patterns, so the patterns
+  postlude proves `Core.match/3` gives `elixirMatch` for every pattern,
+  and each law here holds a real Elixir pattern (a variable, `_`, a pin,
+  literals, `[h | t]`, tuples of each small size, and one nested)
+  against it, so each clause of `elixirMatch` is checked against
+  Lynx's translation rather than read. A property test in
+  `test/burnish/lower_test.exs` checks it against the BEAM too.
 - `test/laws/union_find_test.exs`: `find/2` returns from every id and is
   idempotent; a union joins its two classes, keeps every earlier join
   and joins nothing else.

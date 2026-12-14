@@ -25,9 +25,11 @@ Lean pattern one constructor at a time (`term` in Lynx's
 `{:pwild}`, `{:plit, l}`, `{:pcons, h, t}` and `{:ptuple, ps}`, `ps`
 being the elements as a list pattern ending in `{:plit, []}`), with a
 variable bound into the environment's entries as `Map.put/3` binds it.
-It is the one thing in this file read rather than proved: check it
-against Lynx's translator. `match_spec` proves that `Core.match/3`
-gives what it gives, for every pattern, by induction on the pattern.
+`match_spec` proves that `Core.match/3` gives what it gives, for every
+pattern, by induction on the pattern. The laws in
+`test/laws/matching_test.exs` hold each constructor as a real Elixir
+pattern against it, so Lynx's translation, not a reading of it, is
+what each clause answers to.
 -/
 
 namespace Patterns
